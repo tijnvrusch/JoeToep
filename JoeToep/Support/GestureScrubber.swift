@@ -62,12 +62,18 @@ final class GestureScrubber {
         // As vastzetten: de eerste ±6 pt beslissen of dit scrubben of volume is (geen gemengde bewegingen).
         if axis == .none {
             lockDistanceX += abs(dx); lockDistanceY += abs(dy)
-            let lock = double("axisLockPointsV191", 6)
+            let lock = double("axisLockPointsV191", 3)   // V27.1: was 6 — sneller beslissen
             // V21: inline ook al tijdens het "beslissen" horizontale bewegingen inslikken, anders
             // begint WebKit's elastische overscroll en schuift de pagina mee.
             if max(lockDistanceX, lockDistanceY) < lock && device == .trackpad { return fullscreen || lockDistanceX >= lockDistanceY }
             let ratio = double("axisRatioV191", 1.3)
             axis = lockDistanceX >= lockDistanceY * ratio ? .horizontal : (lockDistanceY >= lockDistanceX * ratio ? .vertical : (lockDistanceX >= lockDistanceY ? .horizontal : .vertical))
+            // V27.1: de beweging die nodig was om de richting te kiezen niet weggooien: die telt nu mee,
+            // zodat het volume/de tijd vanaf de allereerste millimeter meebeweegt.
+            if device == .trackpad {
+                if axis == .vertical { dy = (dy < 0 ? -1 : 1) * max(abs(dy), lockDistanceY) }
+                else { dx = (dx < 0 ? -1 : 1) * max(abs(dx), lockDistanceX) }
+            }
         }
 
         if inline && axis != .horizontal { return false }     // inline: verticaal = pagina scrollen

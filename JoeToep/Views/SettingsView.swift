@@ -1257,7 +1257,7 @@ private struct AdvancedGestureSettings: View {
     @AppStorage("volumePerPointTrackpadV191") private var volumeTrackpad = 0.3
     @AppStorage("volumePerPointMouseV191") private var volumeMouse = 1.0
     @AppStorage("ignoreMomentumV191") private var ignoreMomentum = true
-    @AppStorage("axisLockPointsV191") private var axisLock = 6.0
+    @AppStorage("axisLockPointsV191") private var axisLock = 3.0   // V27.1
     @AppStorage("axisRatioV191") private var axisRatio = 1.3
     @AppStorage("stepThresholdV191") private var stepThreshold = 28.0
     @AppStorage("gesturesInWindowFullscreenV191") private var windowFullscreen = true

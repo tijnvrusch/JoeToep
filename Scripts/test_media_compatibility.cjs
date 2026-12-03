@@ -679,6 +679,9 @@ test('V18 arrow keys drive YouTube\'s own player API and keep its controls hidde
   h.w.eval(fs.readFileSync(path.join(__dirname,'../JoeToep/Resources/playbackControls.js'),'utf8'));
   const c=h.w.JoeToepControls;
   c.seek(5);assert.equal(t,55);c.seek(-100);assert.equal(t,0);c.seek(500);assert.equal(t,100);
+  // V27.1: kleine trackpad-stapjes (0,3 %) tellen op in plaats van weggerond te worden.
+  for(let i=0;i<10;i++)c.volume(.003);assert.equal(vol,43,'ten 0.3% steps move the volume 3%');
+  vol=40;
   c.volume(.05);assert.equal(vol,45);c.volume(-1);assert.equal(vol,0);assert.equal(muted,true);c.volume(.1);assert.equal(muted,false);
   assert.ok(p.classList.contains('joetoep-quiet'),'YouTube controls stay invisible while we adjust');
   assert.ok(h.w.document.getElementById('joetoep-quiet-controls'));

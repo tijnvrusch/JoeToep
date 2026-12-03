@@ -1,3 +1,10 @@
+# 27.1.0 (42)
+
+**Volume regelen door verticaal te scrollen (Mac)**
+- Wat je merkte: in een video moest je eerst een stukje over het trackpad slepen voordat het volume veranderde. Langzaam scrollen deed soms helemaal niets.
+- Oorzaak: dit had twee oorzaken. Ten eerste kwam er per scroll-event maar 0,3 tot 0,9 % volume binnen, en dat werd naar hele procenten afgerond. Kleine bewegingen vielen daardoor weg. Ten tweede werden de eerste 6 punten gebruikt om de richting te bepalen, en die beweging ging verloren.
+- Oplossing: JoeToep onthoudt nu de fracties, zodat elke beweging meetelt. De richting ligt al na 3 punten vast, en die beweging telt ook mee. Het volume volgt je vingers nu vanaf de eerste millimeter, omhoog en omlaag.
+
 # 27.0.0 (41)
 
 **Zoeken in de instellingen (Mac)**

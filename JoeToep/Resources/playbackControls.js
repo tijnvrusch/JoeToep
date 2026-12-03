@@ -169,17 +169,23 @@
   }
   // Verandert het volume met "delta" (bijvoorbeeld 0.05 = 5%), afgerond op hele procenten
   // en geknepen tussen 0 en 1. Als het volume boven 0 komt, zetten we mute automatisch uit.
+  let exactVolume=NaN;
   function volume(delta, reveal=false) {
     const p=ytPlayer();
     if(p && typeof p.setVolume==='function' && typeof p.getVolume==='function'){ try {
-      const next=Math.round(Math.max(0,Math.min(100,Number(p.getVolume())+delta*100)));
+      // V27.1: fracties onthouden. Een trackpad levert per event maar ~0,3–0,9 %; Math.round gooide dat weg,
+      // waardoor je eerst moest "doortrekken" voordat het volume bewoog. Nu telt elke beweging mee.
+      const cur=Number(p.getVolume());
+      if(!(Math.abs(exactVolume-cur)<1))exactVolume=cur;   // iemand anders (YouTube, toetsen) veranderde het
+      exactVolume=Math.max(0,Math.min(100,exactVolume+delta*100));
+      const next=Math.round(exactVolume);
       p.setVolume(next); if(next>0) p.unMute?.(); else p.mute?.();
       if (reveal) revealAt(p, Number(p.getCurrentTime?.())||0, NaN); else hideOverlay();
       volumeHud(next, next === 0);
       return true;
     } catch(_){} }
     const v=pick();if(!v)return false;
-    v.volume=Math.round(Math.max(0,Math.min(1,v.volume+delta))*100)/100;
+    v.volume=Math.round(Math.max(0,Math.min(1,v.volume+delta))*10000)/10000;   // V27.1: fijner afronden (was op 1 %: kleine stapjes vielen weg)
     if(v.volume>0)v.muted=false;
     volumeHud(Math.round(v.volume*100), v.muted);
     return true;
