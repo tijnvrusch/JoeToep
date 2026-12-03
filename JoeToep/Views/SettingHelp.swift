@@ -155,6 +155,17 @@ extension SettingHelp {
         "Show topics": "Shows the main topics of the page; tap one to ask about it.",
     ]
 
+    /// V27: batterij- en prestatieprofielen (eigen pagina).
+    static let v27Page = "Battery & performance"
+    static let v27Texts: [String: String] = [
+        "Power profile": "Automatic, Performance, Balanced, Battery saver, Ultra saver or Custom: sets video quality, animations, visualizer and background time at once.",
+        "Highest video quality": "The highest quality JoeToep asks for while this profile is active (lower = less battery and data).",
+        "Interface animations": "Turn off to save energy and make the app feel snappier.",
+        "Moving visualizer": "The animated audio visualizer behind the controls.",
+        "Stay awake in the background": "How long the iPhone keeps JoeToep running after you leave it, for the Live Activity and sync. 0 = sleep right away.",
+        "Pause hidden tabs in the background": "Pauses videos in tabs you can't see when the app goes to the background; the playing tab and PiP keep going.",
+    ]
+
     /// V20: uitleg + pagina van de nieuwe instellingen (apart, zodat er nooit dubbele sleutels ontstaan).
     static let v20Texts: [String: String] = [
         "Spotify": "Control the Spotify app on your Mac from JoeToep: play, pause, next, volume, shuffle, repeat.",
@@ -332,12 +343,12 @@ extension SettingHelp {
         let q = query.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         guard !q.isEmpty else { return [] }
         let words = q.split(separator: " ").map(String.init)
-        let all = texts.merging(v20Texts) { a, _ in a }.merging(v26Texts) { a, _ in a }
+        let all = texts.merging(v20Texts) { a, _ in a }.merging(v26Texts) { a, _ in a }.merging(v27Texts) { a, _ in a }
         return all.compactMap { title, help in
             if !advanced && advancedOnly.contains(title) { return nil }
             let hay = (title + " " + help).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             guard words.allSatisfy({ hay.contains($0) }) else { return nil }
-            return (title, help, pages[title] ?? v20Pages[title] ?? (v26Texts[title] != nil ? v26Page : "Playback & Picture in Picture"))
+            return (title, help, pages[title] ?? v20Pages[title] ?? (v27Texts[title] != nil ? v27Page : v26Texts[title] != nil ? v26Page : "Playback & Picture in Picture"))
         }
         .sorted { a, b in
             let aTitle = a.title.lowercased().contains(q), bTitle = b.title.lowercased().contains(q)
@@ -360,11 +371,89 @@ struct SettingLabel: View {
     }
 }
 
+// MARK: V27 — zoekresultaat → pagina openen, naar de instelling scrollen en hem laten oplichten
+
+/// Welke instelling er net via het zoekveld gekozen is (gedeeld door alle instellingenpagina's).
+@MainActor final class SettingsFocus: ObservableObject {
+    static let shared = SettingsFocus()
+    @Published var target: String?
+    @Published var pulse = false
+    private var run: Task<Void, Never>?
+
+    /// Scrollt (via `scroll`) naar `title` en laat de rij drie keer oplichten; daarna vervaagt de markering.
+    func focus(_ title: String, scroll: @escaping (String) -> Void) {
+        run?.cancel()
+        target = title; pulse = false
+        run = Task { @MainActor [weak self] in
+            // Wacht tot de pagina staat (navigatie-animatie), dan scrollen — twee keer, want een Form tekent
+            // rijen ver beneden pas als ze bijna in beeld komen.
+            try? await Task.sleep(for: .milliseconds(Motion.off ? 60 : 380))
+            guard !Task.isCancelled else { return }
+            scroll(title)
+            try? await Task.sleep(for: .milliseconds(220))
+            guard !Task.isCancelled else { return }
+            scroll(title)
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled, let self else { return }
+                withAnimation(.easeInOut(duration: 0.28)) { self.pulse.toggle() }
+            }
+            try? await Task.sleep(for: .seconds(2.2))
+            guard !Task.isCancelled, let self else { return }
+            withAnimation(.easeOut(duration: 0.6)) { self.target = nil; self.pulse = false }
+        }
+    }
+    func clear() { run?.cancel(); target = nil; pulse = false }
+}
+
+/// Maakt een instellingsrij vindbaar (scroll-doel) en laat hem oplichten als hij gezocht is.
+struct SettingAnchor: ViewModifier {
+    let title: String
+    @ObservedObject private var focus = SettingsFocus.shared
+    func body(content: Content) -> some View {
+        let active = focus.target == title
+        content
+            .id(title)
+            .listRowBackground(active ? Color.accentColor.opacity(focus.pulse ? 0.30 : 0.14) : nil)
+            .overlay {
+                if active {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(focus.pulse ? 1 : 0.55), lineWidth: 2)
+                        .padding(-5)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+extension View {
+    func settingAnchor(_ title: String) -> some View { modifier(SettingAnchor(title: title)) }
+}
+
+/// Een instellingenpagina geopend vanuit een zoekresultaat: na het verschijnen naar `target` scrollen en oplichten.
+struct SettingsFocusPage<Content: View>: View {
+    let target: String
+    let content: Content
+    init(target: String, @ViewBuilder content: () -> Content) { self.target = target; self.content = content() }
+    var body: some View {
+        ScrollViewReader { proxy in
+            content
+                .onAppear {
+                    SettingsFocus.shared.focus(target) { id in
+                        withAnimation(Motion.off ? nil : .easeInOut(duration: 0.35)) { proxy.scrollTo(id, anchor: .center) }
+                    }
+                }
+                .onDisappear { if SettingsFocus.shared.target == target { SettingsFocus.shared.clear() } }
+        }
+    }
+}
+
 struct SettingToggle: View {
     let title: String
     @Binding var isOn: Bool
     init(_ title: String, isOn: Binding<Bool>) { self.title = title; self._isOn = isOn }
-    var body: some View { Toggle(isOn: $isOn) { SettingLabel(title: title) } }
+    var body: some View { Toggle(isOn: $isOn) { SettingLabel(title: title) }.settingAnchor(title) }
 }
 
 struct SettingPicker<Selection: Hashable, Content: View>: View {
@@ -375,6 +464,6 @@ struct SettingPicker<Selection: Hashable, Content: View>: View {
         self.title = title; self._selection = selection; self.content = content()
     }
     var body: some View {
-        Picker(selection: $selection) { content } label: { SettingLabel(title: title) }
+        Picker(selection: $selection) { content } label: { SettingLabel(title: title) }.settingAnchor(title)
     }
 }

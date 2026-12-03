@@ -112,7 +112,15 @@ enum SpaceLogic {
         let usedColors = Set(existing.map(\.color)), usedSymbols = Set(existing.map(\.symbol))
         let color = palette.first { !usedColors.contains($0) } ?? palette[existing.count % palette.count]
         let symbol = suggestedSymbols.first { !usedSymbols.contains($0) } ?? "circle.fill"
-        return BrowserSpace(name: cleanName(name), symbol: symbol, color: color)
+        return BrowserSpace(name: uniqueName(cleanName(name), existing: existing), symbol: symbol, color: color)
+    }
+    /// V27: "New Space", "New Space 2", "New Space 3" … zodat Spaces in menu's en het commandopalet te onderscheiden zijn.
+    static func uniqueName(_ name: String, existing: [BrowserSpace]) -> String {
+        let taken = Set(existing.map { $0.name.lowercased() })
+        guard taken.contains(name.lowercased()) else { return name }
+        var n = 2
+        while taken.contains("\(name) \(n)".lowercased()) { n += 1 }
+        return "\(name) \(n)"
     }
 }
 

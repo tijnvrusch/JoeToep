@@ -847,6 +847,17 @@ final class BrowserWorkspace: ObservableObject {
         persistWithoutSync()
     }
     static func flushAllPendingPersists() { registry.allObjects.forEach { $0.flushPendingPersist() } }
+    /// V27: batterijprofiel — video's in onzichtbare tabs pauzeren als de app naar de achtergrond gaat
+    /// (de zichtbare tab en PiP spelen door).
+    static func pauseHiddenTabsForBackground() {
+        guard PowerManager.shared.tuning.pauseHiddenTabsInBackground else { return }
+        for workspace in registry.allObjects {
+            for tab in workspace.tabs where !tab.session.isVisibleTab && tab.session.isPlaying
+                && !tab.session.isInPictureInPicture && !tab.session.isPiPRequesting {
+                tab.session.pauseForTabSwitch()
+            }
+        }
+    }
     /// V15: keep the screen on while any tab plays (setting).
     func updateIdleTimer() {
         if batchDepth > 0 { batchNeedsIdleUpdate = true; return }   // V22.2

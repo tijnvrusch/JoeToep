@@ -51,7 +51,7 @@ struct MusicSettings: View {
             }
             Section("Now playing button") {
                 Toggle("Show the Now playing button in the menu bar", isOn: $showMediaHub)
-                Toggle("Also list paused tabs", isOn: $showPaused)
+                Toggle("Also list paused tabs", isOn: $showPaused).settingAnchor("Also list paused tabs")
                 detail("One click shows every tab with video or audio (YouTube, Twitch, SoundCloud, Spotify Web …) and Spotify: play or pause each one, play only that one, and set its volume. Hold the button to pause everything.")
             }
             #if os(macOS)
@@ -188,7 +188,7 @@ struct AutoHideSettings: View {
             }
             Section("Showing them again") {
                 #if os(macOS)
-                Toggle("Show when the pointer reaches the top edge", isOn: $revealEdge)
+                Toggle("Show when the pointer reaches the top edge", isOn: $revealEdge).settingAnchor("Show when the pointer reaches the top edge")
                 #else
                 Toggle("Show when you tap the top or bottom edge", isOn: $revealEdge)
                 #endif
@@ -250,9 +250,9 @@ struct HandoffSettingsSection: View {
     @AppStorage("liveActivityV22") private var liveActivity = true
     var body: some View {
         Section {
-            Toggle("Keep playing when JoeToep reopens", isOn: $resumeOnLaunch)
+            Toggle("Keep playing when JoeToep reopens", isOn: $resumeOnLaunch).settingAnchor("Keep playing when JoeToep reopens")
             // V23: hoofdschakelaar. Uit = alleen overnemen met "Continue here" / "Play here".
-            Toggle("Switch devices automatically", isOn: $autoResume)
+            Toggle("Switch devices automatically", isOn: $autoResume).settingAnchor("Switch devices automatically")
                 .accessibilityIdentifier("settings.autoDeviceSwitch")
             #if os(iOS)
             Toggle("Live Activity on the Lock Screen", isOn: $liveActivity)
@@ -335,7 +335,7 @@ struct SidebarAndCommandBarSettings: View {
                 }
             }
             Section {
-                Toggle("Liquid Glass (tabs, sidebar, panels)", isOn: $glass)
+                Toggle("Liquid Glass (tabs, sidebar, panels)", isOn: $glass).settingAnchor("Liquid Glass (tabs, sidebar, panels)")
             } header: { Text("Look") }
             Section {
                 Toggle("New tab opens a floating search bar", isOn: $overlayNewTab)

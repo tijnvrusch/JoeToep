@@ -52,7 +52,8 @@ struct SettingsView: View {
                     let results = SettingHelp.search(search, advanced: advancedMode)  // V22.2
                     Section(results.isEmpty ? "No settings match “\(search)”" : "\(results.count) result\(results.count == 1 ? "" : "s")") {
                         ForEach(results, id: \.title) { result in
-                            NavigationLink { page(result.page).formStyle(.grouped) } label: {
+                            // V27: de pagina opent, scrollt naar de instelling en laat hem oplichten.
+                            NavigationLink { SettingsFocusPage(target: result.title) { page(result.page).formStyle(.grouped) } } label: {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(result.title)
                                     Text(result.help).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -105,6 +106,7 @@ struct SettingsView: View {
                     link("Top bar auto-hide", "rectangle.expand.vertical", .mint, "Hide tabs and buttons automatically") { AutoHideSettings() }
                     // V26: Arc/Dia-functies.
                     link(SettingHelp.v26Page, "square.stack.3d.up.fill", .purple, "Spaces, Split View, Peek, Boosts and the page assistant") { V26Settings() }
+                    link(SettingHelp.v27Page, "battery.75percent", .green, "Power profiles, video quality cap and background time") { PowerSettings() }
                 }
                 Section("Watching & listening") {
                     link("Playback & Picture in Picture", "pip.fill", .red, "Fullscreen, theater mode, speed, gestures, PiP") { PlaybackSettings(settings: settings, session: session) }
@@ -225,6 +227,7 @@ struct SettingsView: View {
         case "Focus filters": FocusSettings(settings: settings).navigationTitle(name)
         case "Internals & diagnostics": AdvancedSettings(settings: settings, session: session).navigationTitle(name)
         case SettingHelp.v26Page: V26Settings().navigationTitle(name)
+        case SettingHelp.v27Page: PowerSettings().navigationTitle(name)
         default: PlaybackSettings(settings: settings, session: session).navigationTitle("Playback & Picture in Picture")
         }
     }
@@ -872,12 +875,12 @@ private struct LayoutSettings: View {
         Form {
             #if os(macOS)
             Section {
-                Toggle("One bar: tabs and buttons together", isOn: $oneBar)
+                Toggle("One bar: tabs and buttons together", isOn: $oneBar).settingAnchor("One bar: tabs and buttons together")
             } footer: { Text("Like Safari: back, forward and the other buttons sit in the same bar as the tabs, right next to the window buttons. Uses the least vertical space.") }
             #else
             if UIDevice.current.userInterfaceIdiom == .pad {
                 Section {
-                    Toggle("One bar: tabs and buttons together", isOn: $oneBar)
+                    Toggle("One bar: tabs and buttons together", isOn: $oneBar).settingAnchor("One bar: tabs and buttons together")
                 } footer: { Text("Like Safari on iPad: all buttons sit in the tab bar at the top, so the page gets the most room.") }
             }
             #endif

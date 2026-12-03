@@ -20,7 +20,8 @@ struct AudioVisualizer: View {
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     /// Alleen tekenen als het zin heeft.
-    private var running: Bool { playing && scenePhase == .active && !lowPower }
+    @State private var profileOff = UserDefaults.standard.bool(forKey: "powerVisualizerOffV27")   // V27: batterijprofiel
+    private var running: Bool { playing && scenePhase == .active && !lowPower && !profileOff }
 
     var body: some View {
         if theme.visualizer != .off {
@@ -36,6 +37,9 @@ struct AudioVisualizer: View {
             .accessibilityHidden(true)        // VoiceOver slaat het over (het is alleen decoratie)
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
                 lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .joeToepPowerTuningChanged)) { _ in
+                profileOff = UserDefaults.standard.bool(forKey: "powerVisualizerOffV27")
             }
         }
     }

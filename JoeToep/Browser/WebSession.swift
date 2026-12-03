@@ -58,7 +58,8 @@ final class WebSession: NSObject, ObservableObject {
     private var forceRefreshing = false
     /// V16: quality to request right now (data saver only when enabled and on cellular/hotspot).
     var effectiveQuality: PlaybackQualityPreference {
-        settings.dataSaverOnCellular && onExpensiveNetwork ? settings.cellularQuality : settings.quality
+        let wanted = settings.dataSaverOnCellular && onExpensiveNetwork ? settings.cellularQuality : settings.quality
+        return PowerLogic.cap(wanted, to: PowerManager.shared.tuning.qualityCap)   // V27: plafond van het batterijprofiel
     }
     let webView: WKWebView
     #if os(macOS)

@@ -27,6 +27,8 @@ struct JoeToepApp: App {
         // V22.2: de opstartfase begint NU (de static let is lui en startte pas bij de eerste tab).
         _ = LaunchPrefs.started
         PrivacyCleaner.clearPendingAtLaunch()
+        // V27: batterij-/prestatieprofiel meteen toepassen.
+        MainActor.assumeIsolated { PowerManager.shared.start() }
         // V22.3: eenmalig de sync-"grafstenen" wissen. Een andere build (QA-kopie) kon via de sync
         // tabs sluiten; die grafstenen zouden anders verhinderen dat een apparaat dat ze nog heeft
         // (bijv. de iPhone) ze bij het volgende samenvoegen terugbrengt.
@@ -77,7 +79,12 @@ struct JoeToepApp: App {
         let away = UIApplication.didEnterBackgroundNotification
         #endif
         NotificationCenter.default.addObserver(forName: away, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { BrowserWorkspace.flushAllPendingPersists() }
+            MainActor.assumeIsolated {
+                BrowserWorkspace.flushAllPendingPersists()
+                #if os(iOS)
+                BrowserWorkspace.pauseHiddenTabsForBackground()   // V27
+                #endif
+            }
         }
     }
     var body: some Scene {

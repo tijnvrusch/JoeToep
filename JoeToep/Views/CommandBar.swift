@@ -385,11 +385,15 @@ struct PaletteCommand {
         }
         if V26Prefs.spacesEnabled() {
             list.append(PaletteCommand(title: "New Space", symbol: "plus.square.on.square", keywords: ["space", "new space", "ruimte"]) { _ = $0.addSpace() })
+            // V27: zelfde naam (bijv. hernoemd) → volgnummer erachter, zodat elk commando uniek blijft.
+            var seenNames: [String: Int] = [:]
             for space in SpaceStore.load() {
+                seenNames[space.name, default: 0] += 1
+                let label = seenNames[space.name]! > 1 ? "\(space.name) (\(seenNames[space.name]!))" : space.name
                 let symbol = space.symbolIsEmoji ? "square.stack" : space.symbol
-                list.append(PaletteCommand(title: "Switch to Space “\(space.name)”", symbol: symbol, keywords: ["space", space.name.lowercased()]) {
+                list.append(PaletteCommand(title: "Switch to Space “\(label)”", symbol: symbol, keywords: ["space", space.name.lowercased()]) {
                     $0.switchSpace(to: space.id) })
-                list.append(PaletteCommand(title: "Move Tab to Space “\(space.name)”", symbol: "arrow.right.square", keywords: ["move", "space", space.name.lowercased()]) {
+                list.append(PaletteCommand(title: "Move Tab to Space “\(label)”", symbol: "arrow.right.square", keywords: ["move", "space", space.name.lowercased()]) {
                     $0.moveTab($0.selected, toSpace: space.id) })
             }
         }
@@ -398,7 +402,15 @@ struct PaletteCommand {
     /// "Verder op iPhone" / "Hier verder (van Mac)" voor elk verbonden apparaat.
     @MainActor private static var deviceCommands: [PaletteCommand] {
         let sync = TabSyncService.shared
-        return sync.devices.filter { $0.key != sync.deviceID }.sorted { $0.value < $1.value }.flatMap { id, name in [
+        // V27: één regel per apparaatnaam. Hetzelfde apparaat kon met een oud én een nieuw id in de lijst staan
+        // (bijv. na opnieuw installeren), waardoor "Continue on eiFoon" dubbel verscheen; het laatst geziene id wint.
+        var newest: [String: String] = [:]   // naam → id
+        for (id, name) in sync.devices where id != sync.deviceID {
+            let seen = sync.peerStates[id]?.lastSeen ?? .distantPast
+            if let other = newest[name], (sync.peerStates[other]?.lastSeen ?? .distantPast) >= seen { continue }
+            newest[name] = id
+        }
+        return newest.map { (key: $0.value, value: $0.key) }.sorted { $0.value < $1.value }.flatMap { id, name in [
             PaletteCommand(title: "Continue on \(name)", symbol: "arrow.up.forward.app", keywords: ["continue", "send", "handoff", name.lowercased()]) {
                 $0.continuePlayback(on: id) },
             PaletteCommand(title: "Take Over from \(name)", symbol: "arrow.down.backward.circle", keywords: ["take over", "here", "handoff", name.lowercased()]) {

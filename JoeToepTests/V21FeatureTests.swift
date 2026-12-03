@@ -40,7 +40,7 @@ final class V21FeatureTests: XCTestCase {
 
     func testPaletteCommandsAreUniqueAndFindable() {
         let titles = PaletteCommand.all.map(\.title)
-        XCTAssertEqual(Set(titles).count, titles.count)
+        XCTAssertEqual(Set(titles).count, titles.count, "dubbel: \(Dictionary(grouping: titles, by: { $0 }).filter { $0.value.count > 1 }.keys.sorted())")
         XCTAssertTrue(PaletteCommand.all.contains { $0.keywords.contains("pin") })
         XCTAssertTrue(PaletteCommand.all.contains { $0.keywords.contains("audio") })
         XCTAssertGreaterThanOrEqual(PaletteCommand.all.count, 20)

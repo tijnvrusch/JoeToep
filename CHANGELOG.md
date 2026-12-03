@@ -1,3 +1,25 @@
+# 27.0.0 (41)
+
+**Zoeken in de instellingen (Mac)**
+- Wat je merkte: na het aanklikken van een zoekresultaat opende de pagina bovenaan, en je moest de instelling zelf zoeken.
+- Oorzaak: het zoekresultaat opende alleen de pagina; er was geen koppeling met de plek van de instelling.
+- Oplossing: instellingen hebben nu een anker. JoeToep opent de juiste pagina, scrolt naar de instelling en laat hem een paar keer oplichten.
+
+**Batterij- en prestatieprofielen (nieuw)**
+- Een nieuwe pagina, *Battery & performance*, met de profielen Automatic, Performance, Balanced, Battery saver, Ultra saver en Custom.
+- Een profiel stelt in één keer in: de hoogste videokwaliteit, animaties, de visualizer, hoe lang de iPhone op de achtergrond wakker blijft, en of video's in verborgen tabs pauzeren als je de app wegzet.
+- *Automatic* kijkt naar het batterijniveau, laden, Energiebesparingsmodus en de temperatuur. Als het apparaat te warm wordt, schakelt JoeToep altijd naar een lichter profiel (behalve bij Custom).
+- Alles is te vinden via het zoekveld in de instellingen.
+
+**Dubbele regels in het commandopalet**
+- Wat je merkte: "Switch to Space “New Space”" en "Continue on eiFoon" konden meerdere keren in het palet staan.
+- Oorzaak: nieuwe Spaces kregen allemaal dezelfde naam, en een apparaat dat opnieuw was geïnstalleerd stond met een oud én een nieuw id in de lijst.
+- Oplossing: nieuwe Spaces heten "New Space 2", "New Space 3" enzovoort. Per apparaatnaam blijft alleen het laatst geziene id over.
+
+**Automatisch opnieuw bouwen voor de eiFoon**
+- Met een gratis Apple-account verloopt de app na 7 dagen. `Scripts/install_auto_rebuild.sh` installeert een launchd-taak die elke 3 uur kijkt of er iets te doen is. Als het profiel 4 dagen of ouder is, of als er nieuwe code op `main` staat, bouwt de taak de app en zet hem op de eiFoon. Dit gaat zonder Xcode-venster en zonder Claude.
+- Status opvragen: `zsh ~/Library/Application\ Support/JoeToep-AutoBuild/auto_rebuild_eifoon.sh --status`
+
 # 26.1.0 (40)
 
 Eerste test van V26 op echte apparaten (Mac). Gebouwd en geïnstalleerd op de Mac en de eiFoon; `JoeToepTests` op de Mac: 169 geslaagd, 0 mislukt.

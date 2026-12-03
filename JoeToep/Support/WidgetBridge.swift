@@ -216,11 +216,15 @@ final class WidgetBridge {
     /// V23: houdt de app (en de sync-verbinding) na het wegleggen nog even wakker als er iets te bedienen is.
     func keepAliveInBackground() {
         guard keepAliveTask == .invalid else { return }
+        // V27: het batterijprofiel bepaalt hoe lang (0 = helemaal niet).
+        let seconds = PowerManager.shared.tuning.keepAliveSeconds
+        guard seconds > 0 else { return }
         let snapshot = makeSnapshot()
         guard snapshot.devices.contains(where: { $0.playing && !$0.isThisDevice }) else { return }
         keepAliveTask = UIApplication.shared.beginBackgroundTask(withName: "JoeToep Live Activity") {
             MainActor.assumeIsolated { WidgetBridge.shared.endKeepAlive() }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(seconds)) { WidgetBridge.shared.endKeepAlive() }
         write()
     }
     func endKeepAlive() {
