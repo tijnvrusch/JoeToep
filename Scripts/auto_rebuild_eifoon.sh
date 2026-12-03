@@ -19,7 +19,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 DEVICE_NAME="${JOETOEP_DEVICE:-eiFoon}"
 REPO_URL="https://github.com/tijnvrusch/JoeToep.git"
 BRANCH="${JOETOEP_BRANCH:-main}"
-REBUILD_AFTER_DAYS="${JOETOEP_REBUILD_DAYS:-4}"      # profiel geldt 7 dagen; ruim op tijd vernieuwen
+REBUILD_AFTER_DAYS="${JOETOEP_REBUILD_DAYS:-3}"      # V27.1: profiel geldt 7 dagen; na 3 dagen vernieuwen = 4 dagen speling
 BASE="$HOME/Library/Application Support/JoeToep-AutoBuild"
 SRC="$BASE/src"
 DERIVED="$BASE/DerivedData"
@@ -28,6 +28,7 @@ LOG="$HOME/Library/Logs/JoeToep-AutoBuild.log"
 LOCK="$BASE/lock"
 
 mkdir -p "$BASE" "$STATE" "$(dirname "$LOG")"
+[[ -f "$LOG" && $(stat -f%z "$LOG") -gt 5000000 ]] && mv -f "$LOG" "$LOG.old"   # V27.1: log klein houden
 log() { print -r -- "$(date '+%Y-%m-%d %H:%M:%S')  $*" >> "$LOG"; }
 notify() { /usr/bin/osascript -e "display notification \"$2\" with title \"JoeToep auto-build\" subtitle \"$1\"" >/dev/null 2>&1 || true; }
 
@@ -49,7 +50,9 @@ trap 'rm -rf "$LOCK"' EXIT
 
 # Alleen op netstroom of met genoeg batterij bouwen (een build kost een paar minuten volle CPU).
 batt=$(pmset -g batt | grep -Eo '[0-9]+%' | head -1 | tr -d '%')
-if pmset -g batt | grep -q "Battery Power" && [[ -n "$batt" && "$batt" -lt 40 && $FORCE -eq 0 ]]; then
+age_pre=$(( ( $(date +%s) - $(cat "$STATE/last_install_epoch" 2>/dev/null || print 0) ) / 86400 ))
+# V27.1: bij een bijna verlopen profiel (≥ 5 dagen) toch bouwen, ook op batterij.
+if pmset -g batt | grep -q "Battery Power" && [[ -n "$batt" && "$batt" -lt 40 && $FORCE -eq 0 && $age_pre -lt 5 ]]; then
   log "op batterij ($batt%) — later opnieuw"; exit 0
 fi
 
@@ -62,6 +65,12 @@ else
     || log "fetch mislukt — bouw met de laatste bekende code"
 fi
 commit=$(git -C "$SRC" rev-parse --short HEAD)
+# V27.1: dit script werkt zichzelf bij vanuit main (geldt vanaf de volgende run).
+if [[ -f "$SRC/Scripts/auto_rebuild_eifoon.sh" && "${0:A}" == "$BASE/auto_rebuild_eifoon.sh" ]] \
+   && ! cmp -s "$SRC/Scripts/auto_rebuild_eifoon.sh" "$BASE/auto_rebuild_eifoon.sh"; then
+  cp "$SRC/Scripts/auto_rebuild_eifoon.sh" "$BASE/auto_rebuild_eifoon.sh.new" && mv "$BASE/auto_rebuild_eifoon.sh.new" "$BASE/auto_rebuild_eifoon.sh"
+  log "script bijgewerkt vanuit main"
+fi
 
 # 2. Nodig?
 last_install=$(cat "$STATE/last_install_epoch" 2>/dev/null || print 0)
@@ -76,31 +85,43 @@ device_id=$(print -r -- "$device_line" | grep -Eo '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A
 if [[ -z "$device_id" ]] || print -r -- "$device_line" | grep -q "unavailable"; then
   log "$DEVICE_NAME niet bereikbaar (profiel $age_days dagen oud) — later opnieuw"
   # Waarschuwen als het profiel bijna verloopt en de iPhone al een tijd niet te zien was.
-  (( age_days >= 6 )) && notify "eiFoon niet gevonden" "Profiel verloopt bijna: sluit de eiFoon aan of zet hem op hetzelfde wifi."
+  (( age_days >= 5 )) && notify "eiFoon niet gevonden" "Profiel verloopt bijna: sluit de eiFoon aan of zet hem op hetzelfde wifi."
   exit 0
 fi
 
-# 4. Bouwen.
+# 4. Bouwen. V27.1: lukt de nieuwste code niet, dan de laatst gelukte commit opnieuw ondertekenen,
+#    zodat de app op de iPhone nooit verloopt door een kapotte commit.
+build() {
+  xcodebuild build -project "$SRC/JoeToep.xcodeproj" -scheme JoeToep -configuration Release \
+    -destination "id=$device_id" -derivedDataPath "$DERIVED" -allowProvisioningUpdates >> "$LOG" 2>&1
+}
 log "bouwen $commit voor $DEVICE_NAME ($device_id), profiel $age_days dagen oud"
-if ! xcodebuild build -project "$SRC/JoeToep.xcodeproj" -scheme JoeToep -configuration Release \
-      -destination "id=$device_id" -derivedDataPath "$DERIVED" -allowProvisioningUpdates \
-      >> "$LOG" 2>&1; then
-  print -r -- "build mislukt $(date '+%F %R') ($commit)" > "$STATE/last_result"
-  log "BUILD MISLUKT — zie hierboven"; notify "Build mislukt" "Zie ~/Library/Logs/JoeToep-AutoBuild.log"; exit 1
+if ! build; then
+  good=$(cat "$STATE/last_good_commit" 2>/dev/null)
+  if [[ -n "$good" && "$good" != "$commit" ]] && git -C "$SRC" checkout -q --detach "$good" >> "$LOG" 2>&1 && build; then
+    log "nieuwste code ($commit) bouwde niet — laatst gelukte versie $good opnieuw ondertekend"
+    commit="$good-fallback"
+  else
+    print -r -- "build mislukt $(date '+%F %R') ($commit)" > "$STATE/last_result"
+    log "BUILD MISLUKT — zie hierboven"
+    (( age_days >= 5 )) && notify "Build mislukt" "JoeToep verloopt over $((7 - age_days)) dag(en). Zie ~/Library/Logs/JoeToep-AutoBuild.log"
+    exit 1
+  fi
 fi
 app="$DERIVED/Build/Products/Release-iphoneos/JoeToep.app"
 
 # 5. Installeren (de app-data blijft bewaard).
 if ! xcrun devicectl device install app --device "$device_id" "$app" >> "$LOG" 2>&1; then
   print -r -- "installatie mislukt $(date '+%F %R') ($commit)" > "$STATE/last_result"
-  log "INSTALLATIE MISLUKT"; notify "Installatie mislukt" "Is de eiFoon ontgrendeld en vertrouwd?"; exit 1
+  log "INSTALLATIE MISLUKT"; (( age_days >= 5 )) && notify "Installatie mislukt" "Ontgrendel de eiFoon en houd hem bij de Mac."; exit 1
 fi
 date +%s > "$STATE/last_install_epoch"
 date '+%F %R' > "$STATE/last_install"
-print -r -- "$commit" > "$STATE/last_commit"
+print -r -- "${commit%-fallback}" > "$STATE/last_commit"
+[[ "$commit" != *-fallback ]] && print -r -- "$commit" > "$STATE/last_good_commit"
 print -r -- "ok $(date '+%F %R') ($commit)" > "$STATE/last_result"
 log "OK — geïnstalleerd op $DEVICE_NAME ($commit); geldig tot ongeveer $(date -v+7d '+%a %d %b')"
-notify "Bijgewerkt" "JoeToep ($commit) staat op de $DEVICE_NAME, geldig tot $(date -v+7d '+%d %b')."
+# V27.1: geen melding bij succes (stil op de achtergrond).
 # Oude builds opruimen (scheelt GB's).
 find "$DERIVED/Build/Intermediates.noindex" -maxdepth 0 -mtime +14 -exec rm -rf {} + 2>/dev/null
 exit 0

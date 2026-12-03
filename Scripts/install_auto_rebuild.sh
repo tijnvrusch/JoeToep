@@ -21,7 +21,7 @@ cat > "$PLIST" <<EOF
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key><array><string>/bin/zsh</string><string>$SCRIPT</string></array>
-  <key>StartInterval</key><integer>10800</integer>
+  <key>StartInterval</key><integer>3600</integer>
   <key>RunAtLoad</key><true/>
   <key>LowPriorityIO</key><true/>
   <key>Nice</key><integer>10</integer>
@@ -31,6 +31,6 @@ cat > "$PLIST" <<EOF
 </dict></plist>
 EOF
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-print "Automatische herbouw staat aan: elke 3 uur een controle, bouwen alleen als het profiel ≥ 4 dagen oud is of er nieuwe code op main staat."
+print "Automatische herbouw staat aan: elk uur een snelle controle (en na het ontwaken), bouwen alleen als het profiel ≥ 3 dagen oud is of er nieuwe code op main staat."
 print "Status:  zsh \"$SCRIPT\" --status"
 print "Nu meteen bouwen:  zsh \"$SCRIPT\" --force"

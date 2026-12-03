@@ -1,5 +1,12 @@
 # 27.1.0 (42)
 
+**Automatisch opnieuw bouwen: betrouwbaarder en stiller**
+- De controle draait nu elk uur. Na 3 dagen wordt de app opnieuw ondertekend, zodat er 4 dagen speling overblijft voordat hij verloopt.
+- Bouwt de nieuwste code niet? Dan ondertekent de taak de laatst gelukte versie opnieuw, zodat de app op de iPhone nooit verloopt.
+- Bij succes komt er geen melding meer. Je krijgt alleen een melding als de app binnen 2 dagen verloopt en het niet lukt.
+- Op batterij onder 40 % wacht de taak, behalve als het profiel 5 dagen of ouder is.
+- Het script werkt zichzelf bij vanuit `main` en houdt zijn log klein.
+
 **Volume regelen door verticaal te scrollen (Mac)**
 - Wat je merkte: in een video moest je eerst een stukje over het trackpad slepen voordat het volume veranderde. Langzaam scrollen deed soms helemaal niets.
 - Oorzaak: dit had twee oorzaken. Ten eerste kwam er per scroll-event maar 0,3 tot 0,9 % volume binnen, en dat werd naar hele procenten afgerond. Kleine bewegingen vielen daardoor weg. Ten tweede werden de eerste 6 punten gebruikt om de richting te bepalen, en die beweging ging verloren.
