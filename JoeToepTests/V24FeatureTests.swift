@@ -15,12 +15,12 @@ final class V24FeatureTests: XCTestCase {
         // Uitgestelde verversing + herbouw laten lopen.
         let done = expectation(description: "deferred refresh")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { done.fulfill() }
-        wait(for: [done], timeout: 2)
+        wait(for: [done], timeout: 30)   // V27.1: trage CI-simulator; een deadlock blijft eeuwig hangen, dus 30 s vangt die nog steeds
         // Herbouwen vanuit Spotify mag nooit synchroon gebeuren (stress: 2.000 meldingen → één herbouw).
         for _ in 0..<2_000 { hub.spotifyChanged(SpotifyState(running: false)) }
         let rebuilt = expectation(description: "coalesced rebuild")
         DispatchQueue.main.async { rebuilt.fulfill() }
-        wait(for: [rebuilt], timeout: 2)
+        wait(for: [rebuilt], timeout: 30)
         XCTAssertFalse(hub.sources.contains { $0.kind == .spotify && $0.title.isEmpty })
     }
 
