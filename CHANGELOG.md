@@ -5,6 +5,7 @@
 - Een nieuwe tab of een andere tab schuift zacht in beeld, in de richting waarin je veegt.
 
 **Opgelost**
+- Lukte PiP niet bij het wisselen van tab (bijvoorbeeld als PiP in iOS uit staat), dan speelde de video onzichtbaar door in de andere tab en verscheen de PiP-noodknop in een tab die je niet zag. Nu pauzeert de video.
 - iPhone-instellingen: Look, switcher & shortcuts toonde instellingen voor de zijbalk, de overlaybreedte en Ctrl-Tab, die op de iPhone niet bestaan. Menu bar & buttons zegt nu dat de knoppen alleen voor de klassieke indeling zijn, met de schakelaar voor de rustige balk bovenaan.
 - Knoppen die in de rustige zijbalk onzichtbaar waren (Space-knoppen, Clear, het Space-menu), bleven aanklikbaar. Zo kon je per ongeluk een lege Space maken.
 - Maakte je een vastgezette tab uit een andere Space los terwijl je hem bekeek, dan verdween hij uit de zijbalk (al sinds V26). Hij blijft nu in de Space waar je bent. Gevonden met een nieuwe test van 1000 willekeurige acties.

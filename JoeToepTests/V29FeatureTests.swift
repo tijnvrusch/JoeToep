@@ -141,6 +141,26 @@ final class V29FeatureTests: XCTestCase {
         let settled = await wait(10) { !session.webView.isLoading }
         XCTAssertTrue(settled, "het inloggen wordt netjes afgebroken in plaats van te blijven hangen")
     }
+    /// Gesloten tabs (ook met een geladen pagina, Peek en Split View) moeten echt uit het geheugen verdwijnen.
+    func testClosedTabsAreReleased() async throws {
+        let ws = workspace()
+        var watched: [() -> AnyObject?] = []
+        for i in 0..<12 {
+            ws.addTab(url: u("about:blank#\(i)"))
+            weak var tab = ws.selected; weak var session = ws.selected.session; weak var web = ws.selected.session.webView
+            watched += [{ tab }, { session }, { web }]
+        }
+        ws.openPeek(u("about:blank#peek"), from: ws.selected)
+        weak var peek = ws.peekTab
+        watched.append { peek }
+        ws.closePeek()
+        ws.openSplit()
+        try? await Task.sleep(for: .milliseconds(300))
+        ws.batching { for tab in ws.tabs.dropFirst() { ws.close(tab) } }
+        ws.closeSplit()
+        let gone = await wait(10) { watched.allSatisfy { $0() == nil } }
+        XCTAssertTrue(gone, "\(watched.filter { $0() != nil }.count) van \(watched.count) objecten leven nog")
+    }
     func testConfirmInBackgroundAlwaysAnswers() async throws {
         let ws = workspace(); let web = ws.selected.session.webView
         web.loadHTMLString("<p id=a>x</p>", baseURL: u("https://example.com/"))

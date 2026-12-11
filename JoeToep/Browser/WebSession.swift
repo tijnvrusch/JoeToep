@@ -1295,6 +1295,16 @@ final class WebSession: NSObject, ObservableObject {
             return
         }
         #endif
+        // V29: PiP voor een tabwissel lukte niet (PiP uit in iOS, of geweigerd) → niet onzichtbaar doorspelen in een
+        // verborgen tab, en geen noodknop tonen in een tab die je niet ziet.
+        if Date().timeIntervalSince(tabSwitchPiPAt) < 8 {
+            tabSwitchPiPAt = .distantPast
+            if !isVisibleTab {
+                recordLifecycle("tab-switch PiP failed: pause hidden tab")
+                if isPlaying { pauseForTabSwitch() }
+                return
+            }
+        }
         if reason == .manual {
             if settings.pipFallbackEnabled { showPiPFallback() }
             showNotice(.warning, "Use the video's direct PiP button", "The direct fallback provides a real webpage tap. Fullscreen also opens Apple's video controls.")
@@ -2493,6 +2503,8 @@ final class WebSession: NSObject, ObservableObject {
     // MARK: - V16 PiP across tabs, force refresh
 
     /// Opening/switching tabs while this video plays: keep it playing in PiP.
+    /// V29: wanneer een tabwissel om PiP vroeg (om een mislukking daarvan apart af te handelen).
+    private var tabSwitchPiPAt = Date.distantPast
     func enterPiPForTabSwitch() {
         // V17: op andere sites weten we "speelt er iets" alleen in de pagina zelf → daar vragen.
         if !isOnYouTube && settings.pipOnAllSites && !isTestMode {
@@ -2501,6 +2513,7 @@ final class WebSession: NSObject, ObservableObject {
         }
         guard isPlaying, !pip.isActive, !pip.isRequesting, !isFloating else { return }
         recordLifecycle("tab switch: continue in PiP")
+        tabSwitchPiPAt = Date()
         requestPictureInPicture(reason: .manual)
     }
     /// Another tab started a video: pause this one and close its PiP window (inline, no fullscreen).
