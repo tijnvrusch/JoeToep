@@ -6,6 +6,7 @@ import SwiftUI
 struct MediaHubButton: View {
     var size: CGFloat
     var iconSize: CGFloat
+    var edge: Edge = .bottom   // V29
     @ObservedObject private var hub = MediaHub.shared
     @ObservedObject private var spotify = SpotifyController.shared
     @State private var open = false
@@ -26,7 +27,7 @@ struct MediaHubButton: View {
         .help("Now playing · hold to pause everything")
         .accessibilityLabel("Now playing")
         .accessibilityIdentifier("toolbar.mediaHub")
-        .popover(isPresented: $open, arrowEdge: .bottom) {
+        .popover(isPresented: $open, arrowEdge: edge) {
             MediaHubPanel()
                 #if os(iOS)
                 .presentationCompactAdaptation(.popover)

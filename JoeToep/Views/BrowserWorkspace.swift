@@ -1767,6 +1767,7 @@ struct PlayerShellView: View {
     #else
     private let phoneBar = false
     #endif
+    @AppStorage(Air.mediaButtonsKey) private var quietMediaButtons = true   // V29
     @State private var windowIsFullscreen = false
     // V28: zwevende pagina en ruimte.
     @AppStorage(Air.cardKey) private var floatingPage = true
@@ -1848,7 +1849,7 @@ struct PlayerShellView: View {
     /// V21: linker- of rechterdeel van de knoppen, voor de ene balk.
     private func oneBarPart(_ part: PlayerControlBar.Part) -> some View {
         PlayerControlBar(session: workspace.selected.session, settings: settings, availableWidth: 600, actions: actions,
-                         showSettings: actions.openSettings, part: part, fixedButtonSize: LayoutPrefs.oneBarButtonSize)
+                         showSettings: actions.openSettings, part: part, fixedButtonSize: LayoutPrefs.oneBarButtonSize, quietMedia: quietMediaButtons)
             .id(workspace.selectedID)
     }
     private func toggleBookmark() {

@@ -20,8 +20,10 @@ struct PlayerControlBar: View {
     var fixedButtonSize: CGFloat? = nil
     /// V28 (zijbalk): snelheid, kwaliteit, download, PiP en creator tools alleen tonen als de pagina media heeft.
     var hidesIdleMediaButtons = false
+    /// V29 (ene balk bovenin, Mac/iPad): zelfde rust, zonder de indeling van de zijbalk.
+    var quietMedia = false
     private var showsMediaButtons: Bool {
-        !hidesIdleMediaButtons || session.isPlaying || session.isInPictureInPicture || NavigationPolicy.isPlaybackPage(session.currentURL)
+        !(hidesIdleMediaButtons || quietMedia) || session.isPlaying || session.isInPictureInPicture || NavigationPolicy.isPlaybackPage(session.currentURL)
     }
     @Environment(\.joeToepTheme) private var theme
     /// V17: is het Creator-tools-paneel open?
@@ -110,7 +112,7 @@ struct PlayerControlBar: View {
             // V18: afspeelsnelheid met één klik: − langzamer, + sneller; vasthouden = terug naar 1×.
             if showsMediaButtons && settings.showSpeedControl { speedControl }
             // V20: mediacentrum (alle spelende/gepauzeerde tabs + Spotify).
-            if showMediaHub { MediaHubButton(size: buttonSize, iconSize: iconSize) }
+            if showMediaHub { MediaHubButton(size: buttonSize, iconSize: iconSize, edge: popoverEdge) }
             // V18: offline opslaan.
             if showsMediaButtons && settings.showDownloadButton {
                 control("arrow.down.circle", "Download for offline · hold for downloads", action: { showingDownload = true }, secondary: { showingDownloadsList = true })
@@ -131,6 +133,14 @@ struct PlayerControlBar: View {
             }
     }
 
+    /// V29: op de iPad staat deze balk bovenaan; het paneel moet dan naar beneden openen (het werd platgedrukt tegen de bovenrand).
+    private var popoverEdge: Edge {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad && !hidesIdleMediaButtons ? .top : .bottom
+        #else
+        .bottom
+        #endif
+    }
     /// V29 (zijbalk): media achter één knop, rechts het menu en de instellingen.
     private var sidebarFooter: some View {
         VStack(spacing: 8) {
@@ -156,7 +166,7 @@ struct PlayerControlBar: View {
                         withAnimation(Motion.quick()) { mediaStrip.toggle() } })
                         .accessibilityIdentifier("toolbar.mediaStrip")
                 }
-                if showMediaHub { MediaHubButton(size: buttonSize, iconSize: iconSize) }
+                if showMediaHub { MediaHubButton(size: buttonSize, iconSize: iconSize, edge: popoverEdge) }
                 Spacer(minLength: 0)
                 if settings.showMoreMenu { moreMenu }
                 if settings.showSettingsButton {
@@ -181,7 +191,7 @@ struct PlayerControlBar: View {
             speedControl
             Spacer(minLength: 0)
             PiPButton(session: session, size: buttonSize, iconSize: iconSize)
-            if showMediaHub { Spacer(minLength: 0); MediaHubButton(size: buttonSize, iconSize: iconSize) }
+            if showMediaHub { Spacer(minLength: 0); MediaHubButton(size: buttonSize, iconSize: iconSize, edge: popoverEdge) }
             Spacer(minLength: 0)
             control("slider.horizontal.3", "Creator tools · hold for speed panel", action: { showingCreatorTools = true }, secondary: { showingSpeedPanel = true })
             if settings.showDownloadButton && !session.isOnYouTube {
@@ -229,7 +239,7 @@ struct PlayerControlBar: View {
             .help("Playback speed · click for fine control")
             .accessibilityLabel("Playback speed \(Self.rateLabel(session.playbackRate))")
             .accessibilityIdentifier("toolbar.rate")
-            .popover(isPresented: $showingSpeedPanel, arrowEdge: .bottom) {
+            .popover(isPresented: $showingSpeedPanel, arrowEdge: popoverEdge) {
                 SpeedPanel(session: session, settings: settings)
                     #if os(iOS)
                     .presentationCompactAdaptation(.popover)
@@ -352,6 +362,11 @@ struct PlayerControlBar: View {
                 MediaExtras.shared.setBoost(b >= 2.99 ? 1 : b + 0.5, on: session) },
             MoreAction("Save Frame", "camera") { MediaExtras.shared.captureFrame(from: session) },
             MoreAction("Save as PDF", "doc.richtext") { savePDF() },
+            // V29
+            MoreAction("All Tabs", "square.grid.2x2") { BrowserWorkspace.active?.toggleTabOverview() },
+            MoreAction("Note", "note.text") { BrowserWorkspace.active?.panel = .note },
+            MoreAction("Site", "lock") { BrowserWorkspace.active?.panel = .site },
+            MoreAction("Tidy Tabs", "wand.and.sparkles") { BrowserWorkspace.active?.tidyTabs() },
             MoreAction("Search Tabs", "rectangle.and.text.magnifyingglass") { showingTabSearch = true },
         ]
         // V26: Arc/Dia-functies (alleen wat aan staat; Split View niet op de iPhone).
@@ -385,7 +400,7 @@ struct PlayerControlBar: View {
         .buttonStyle(.plain)
         .accessibilityLabel("More")
         .accessibilityIdentifier("toolbar.more")
-        .popover(isPresented: $showingMore, arrowEdge: .bottom) {
+        .popover(isPresented: $showingMore, arrowEdge: popoverEdge) {
             MoreActionsPanel(actions: moreActions, share: session.currentURL) { showingMore = false }
                 .presentationCompactAdaptation(.popover)      // ook op iPhone een uitklapmenu, geen sheet
         }
