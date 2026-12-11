@@ -56,7 +56,7 @@ final class V29PhoneTests: XCTestCase {
         XCTAssertTrue(address(app).label.contains("example.org"))
         // Sluiten met ✕ en terughalen.
         app.buttons["phone.tabs"].tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close '")).element(boundBy: 0).tap(); sleep(1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close Example'")).element(boundBy: 0).tap(); sleep(1)
         app.buttons["tabGrid.done"].tap(); XCTAssertEqual(count(app), "2 tabs")
         menu(app, "Reopen Closed Tab"); sleep(1); XCTAssertEqual(count(app), "3 tabs")
     }

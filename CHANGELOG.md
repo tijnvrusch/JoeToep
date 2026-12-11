@@ -30,6 +30,7 @@
 **Opgeloste bugs**
 - De gedempte voorvertoning op de YouTube-startpagina telde als afspelende video. Daardoor kon hij bij een tabwissel in PiP springen, een video in een andere tab pauzeren en het scherm aan houden.
 - Het duimpje in de like-knop van YouTube ontbrak als je ingelogd was: YouTube tekent het met een animatie die in WebKit leeg blijft. JoeToep vult het vak nu met een gewoon duimpje.
+- Het starten van de Mac-tests kon testgegevens in je echte app achterlaten. Een bewaker zet je instellingen nu altijd terug.
 - Leesweergave: pakte bij een artikel met losse hoofdstukken (zoals Wikipedia op de iPhone) maar één hoofdstuk. Er bestonden ook twee verschillende leesweergaven; er is er nu één.
 - iPad: het "…"-menu, het snelheidspaneel en Now playing werden platgedrukt tegen de bovenrand, omdat ze naar boven openden. Ze openen nu naar beneden. De mediaknoppen staan er alleen nog op mediapagina's.
 - De zoekbalk toonde de huidige tab en dubbele regels, en de lijst was altijd even hoog.
