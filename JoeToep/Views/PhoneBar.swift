@@ -16,6 +16,7 @@ struct PhoneBar: View {
     @ObservedObject var session: WebSession
     @ObservedObject var settings: AppSettings
     let actions: WorkspaceActions
+    var addressNamespace: Namespace.ID? = nil
     @State private var showingMenu = false
     @State private var pendingAction: (() -> Void)?
     @AppStorage("phoneMediaStripV29") private var mediaStrip = false
@@ -47,7 +48,7 @@ struct PhoneBar: View {
                         }
                     }
                 if session.canGoForward { circle("chevron.forward", "Forward") { session.goForward() }.transition(.scale.combined(with: .opacity)) }
-                address
+                if workspace.showCommandBar { Color.clear.frame(maxWidth: .infinity).frame(height: 44) } else { address }
                 if hasMedia {
                     circle(mediaStrip ? "chevron.down" : "waveform", mediaStrip ? "Hide media controls" : "Show media controls") {
                         withAnimation(Motion.quick()) { mediaStrip.toggle() }
@@ -106,6 +107,7 @@ struct PhoneBar: View {
             .accessibilityLabel(session.isLoading ? "Stop" : "Reload")
         }
         .background(Capsule().fill(theme.foreground.opacity(0.08)))
+        .modifier(AddressMorph(namespace: addressNamespace))
         .overlay(alignment: .bottomLeading) {
             if session.isLoading && progress < 1 {
                 GeometryReader { g in Capsule().fill(theme.accent).frame(width: g.size.width * progress, height: 2).frame(maxHeight: .infinity, alignment: .bottom) }

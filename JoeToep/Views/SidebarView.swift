@@ -192,6 +192,7 @@ struct SidebarView: View {
                 Button("Clear") { withAnimation(Motion.quick()) { workspace.clearLooseTabs() } }
                     .buttonStyle(.plain).font(.caption).foregroundStyle(theme.secondary)
                     .opacity(hovering || !quiet ? 1 : 0)   // V28: rustig tot je de zijbalk gebruikt
+                    .allowsHitTesting(hovering || !quiet)   // V29: onzichtbaar = niet aanklikbaar
                     .help("Close all loose tabs (pinned tabs and groups stay)")
             }
             .padding(.horizontal, 8).padding(.bottom, 2)
@@ -243,6 +244,7 @@ struct SidebarView: View {
             if spacesEnabled && spaceSwitcher {
                 // V29: met één Space pas zichtbaar als je de zijbalk aanwijst (de plek blijft vrij, dus niets verspringt).
                 SpaceSwitcherBar(workspace: workspace).opacity(workspace.spaces.count > 1 || hovering || !quiet ? 1 : 0)
+                    .allowsHitTesting(workspace.spaces.count > 1 || hovering || !quiet)
             }
             // V29: past altijd; de mediaknoppen zitten achter één knop.
             PlayerControlBar(session: workspace.selected.session, settings: settings, availableWidth: width, actions: actions,

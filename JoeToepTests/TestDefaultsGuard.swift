@@ -11,7 +11,9 @@ final class TestDefaultsGuard: NSObject, XCTestObservation {
 
     override init() {
         super.init()
-        if let left = NSDictionary(contentsOf: backup) as? [String: Any] { UserDefaults.standard.setPersistentDomain(left, forName: domain) }
+        // Alleen een recente achtergebleven kopie (afgebroken run) terugzetten, nooit een oude.
+        let age = (try? backup.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate).map { -$0.timeIntervalSinceNow } ?? .infinity
+        if age < 6 * 3600, let left = NSDictionary(contentsOf: backup) as? [String: Any] { UserDefaults.standard.setPersistentDomain(left, forName: domain) }
         try? FileManager.default.createDirectory(at: backup.deletingLastPathComponent(), withIntermediateDirectories: true)
         (UserDefaults.standard.persistentDomain(forName: domain).map { $0 as NSDictionary } ?? [:]).write(to: backup, atomically: true)
         XCTestObservationCenter.shared.addTestObserver(self)

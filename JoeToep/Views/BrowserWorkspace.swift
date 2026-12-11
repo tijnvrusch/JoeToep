@@ -1752,6 +1752,7 @@ struct PlayerShellView: View {
     @StateObject private var workspace = BrowserWorkspace()
     @ObservedObject private var library = BrowserLibrary.shared
     @State private var editingAddress = false
+    @Namespace private var addressSpace   // V29
     @ObservedObject private var chrome = ChromeAutoHide.shared
     @AppStorage("autoHideAnimationV20") private var autoHideAnimated = true
     @AppStorage("autoHideRevealEdgeV20") private var autoHideRevealEdge = true
@@ -1981,7 +1982,7 @@ struct PlayerShellView: View {
             }
             #if os(iOS)
             if phoneBar && !workspace.selected.session.isVideoStage && !chrome.buttonsHidden {
-                PhoneBar(workspace: workspace, session: workspace.selected.session, settings: settings, actions: actions)
+                PhoneBar(workspace: workspace, session: workspace.selected.session, settings: settings, actions: actions, addressNamespace: addressSpace)
                     .simultaneousGesture(TapGesture().onEnded { chrome.reveal() })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -2044,10 +2045,10 @@ struct PlayerShellView: View {
         // V21: zwevende zoekbalk (Arc-stijl) boven de pagina.
         .overlay {
             if workspace.showCommandBar {
-                CommandBarOverlay(workspace: workspace, settings: settings).zIndex(20)
+                CommandBarOverlay(workspace: workspace, settings: settings, addressNamespace: phoneBar ? addressSpace : nil).zIndex(20)
             }
         }
-        .animation(Motion.fade(0.15), value: workspace.showCommandBar)
+        .animation(phoneBar ? Motion.spring() : Motion.fade(0.15), value: workspace.showCommandBar)   // V29: adrespil groeit uit tot zoekveld
         // V21 (Mac): de ene balk staat helemaal bovenin, naast de venster-knopjes (zoals Safari).
         .ignoresSafeArea(.container, edges: (oneBarInTitlebar || oneBarInTitlebarForSidebar) && !chrome.tabsHidden ? .top : [])
         #if os(macOS)

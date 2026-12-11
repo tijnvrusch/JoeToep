@@ -91,9 +91,23 @@ fi
 
 # 4. Bouwen. V27.1: lukt de nieuwste code niet, dan de laatst gelukte commit opnieuw ondertekenen,
 #    zodat de app op de iPhone nooit verloopt door een kapotte commit.
-build() {
+# V29: met tijdslimiet. Een xcodebuild die tegelijk met een andere build liep, bleef ooit 3 uur stilstaan
+# (0 % CPU) en hield zo elke volgende controle tegen. Na 40 minuten stoppen en één keer opnieuw proberen.
+build_once() {
   xcodebuild build -project "$SRC/JoeToep.xcodeproj" -scheme JoeToep -configuration Release \
-    -destination "id=$device_id" -derivedDataPath "$DERIVED" -allowProvisioningUpdates >> "$LOG" 2>&1
+    -destination "id=$device_id" -derivedDataPath "$DERIVED" -allowProvisioningUpdates >> "$LOG" 2>&1 &
+  local pid=$!
+  ( sleep 2400; kill -TERM $pid 2>/dev/null; sleep 20; kill -KILL $pid 2>/dev/null ) &
+  local guard=$!
+  wait $pid; local rc=$?
+  kill $guard 2>/dev/null
+  return $rc
+}
+build() {
+  build_once && return 0
+  log "build stopte of mislukte — nog één poging"
+  pkill -f "SWBBuildService" 2>/dev/null
+  build_once
 }
 log "bouwen $commit voor $DEVICE_NAME ($device_id), profiel $age_days dagen oud"
 if ! build; then

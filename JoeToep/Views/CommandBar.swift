@@ -39,6 +39,8 @@ struct CommandBarOverlay: View {
         false
         #endif
     }
+    /// V29: gedeeld met de iPhone-balk, zodat de adrespil vloeiend overgaat in dit veld.
+    var addressNamespace: Namespace.ID? = nil
     @State private var text = ""
     @State private var token: MediaPlatform?
     @State private var selection = 0
@@ -121,13 +123,14 @@ struct CommandBarOverlay: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack(alignment: solid ? .bottom : .top) {
             (solid ? theme.background : Color.black.opacity(tint)).ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { close() }
                 .accessibilityLabel("Close")
             panel
-                .padding(.top, topPadding)
+                .padding(.top, solid ? 0 : topPadding)
+                .padding(.bottom, solid ? 4 : 0)
                 .padding(.horizontal, 12)
             // V22: Escape sluit altijd eerst de zoekbalk (ook als het tekstveld geen focus heeft) —
             // anders verliet het venster fullscreen.
@@ -185,8 +188,9 @@ struct CommandBarOverlay: View {
     private var dashboard: some View {
         OverlayDashboard(workspace: workspace, token: $token, editing: $customizing, open: open, close: close)
     }
-    private var panel: some View {
-        VStack(spacing: 0) {
+    /// V29: het zoekveld zelf. Op de iPhone staat het onderaan boven het toetsenbord en groeit het uit de adresbalk.
+    @ViewBuilder private var fieldRow: some View {
+        let row = Group {
             HStack(spacing: 10) {
                 if let token {
                     Label(token.title, systemImage: token.symbol)
@@ -247,7 +251,17 @@ struct CommandBarOverlay: View {
                     .accessibilityIdentifier("commandBar.customize")
                 }
             }
-            .padding(.horizontal, 22).padding(.vertical, 18)
+        }
+        if solid {
+            row.padding(.horizontal, 18).frame(minHeight: 50)
+                .background(Capsule().fill(theme.foreground.opacity(0.08)))
+                .modifier(AddressMorph(namespace: addressNamespace))
+                .padding(.horizontal, 2).padding(.vertical, 8)
+        } else {
+            row.padding(.horizontal, 22).padding(.vertical, 18)
+        }
+    }
+    @ViewBuilder private var results: some View {
             if showsDashboard {
                 // V28: precies zo hoog als nodig (geen leeg vlak meer); pas scrollen als het niet past.
                 FittingHeight(maximum: dashboardMaxHeight) { ScrollView { dashboard }.scrollIndicators(.never) }
@@ -270,6 +284,16 @@ struct CommandBarOverlay: View {
                 }
                 .scrollIndicators(.never) }
             }
+            }
+    }
+    private var panel: some View {
+        VStack(spacing: 0) {
+            if solid {
+                results.transition(.opacity.combined(with: .move(edge: .bottom)))
+                fieldRow
+            } else {
+                fieldRow
+                results
             }
             if showHints { hintBar }
         }
@@ -404,6 +428,13 @@ struct CommandBarOverlay: View {
     }
 }
 
+
+struct AddressMorph: ViewModifier {
+    let namespace: Namespace.ID?
+    func body(content: Content) -> some View {
+        if let namespace { content.matchedGeometryEffect(id: "address", in: namespace) } else { content }
+    }
+}
 
 private struct CommandBarSurface: ViewModifier {
     let solid: Bool

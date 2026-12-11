@@ -23,6 +23,12 @@ struct WorkspaceTabStack: View {
     @AppStorage(V26Prefs.Key.splitDimUnfocused) private var dimUnfocused = 0.0
     @Environment(\.joeToepTheme) private var theme
 
+    /// Verborgen tabs liggen een stukje opzij: links van de huidige tab links, rechts ervan rechts.
+    private func slide(_ tab: BrowserTab) -> CGFloat {
+        guard let mine = workspace.tabs.firstIndex(where: { $0.id == tab.id }), let current = workspace.tabs.firstIndex(where: { $0.id == workspace.selectedID }) else { return 0 }
+        return mine < current ? -36 : 36
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
@@ -62,7 +68,9 @@ struct WorkspaceTabStack: View {
                         }
                     }
                     .frame(width: max(0, frame.width), height: max(0, frame.height))
-                    .offset(x: frame.minX, y: frame.minY)
+                    // V29: de nieuwe tab schuift en schaalt zacht in beeld (richting = links/rechts in de rij).
+                    .scaleEffect(visible || Motion.off ? 1 : 0.965)
+                    .offset(x: frame.minX + (visible || Motion.off ? 0 : slide(tab)), y: frame.minY)
                     .opacity(visible ? 1 : 0)
                     .allowsHitTesting(visible)
                     .accessibilityHidden(!visible)
@@ -74,6 +82,7 @@ struct WorkspaceTabStack: View {
                 }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .animation(workspace.split == nil ? Motion.spring(0.36) : nil, value: workspace.selectedID)
         }
     }
 
@@ -376,6 +385,7 @@ struct SpaceTitleRow: View {
             .fixedSize()
             .foregroundStyle(theme.secondary)
             .opacity(showsMenu ? 1 : 0)
+            .allowsHitTesting(showsMenu)   // V29
         }
         .padding(.horizontal, 8)
         .contentShape(Rectangle())
