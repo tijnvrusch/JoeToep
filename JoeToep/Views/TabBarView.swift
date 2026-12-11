@@ -325,46 +325,13 @@ struct TabBarView: View {
     // rechtermuisknop-menu van een tabblad.
     @ViewBuilder
     private func menu(for tab: BrowserTab) -> some View {
-        Button { workspace.togglePin(tab) } label: {
-            Label(tab.pinned ? "Unpin Tab" : "Pin Tab", systemImage: tab.pinned ? "pin.slash" : "pin")
+        // V29: overal hetzelfde tabmenu, met hier de acties die alleen bij een tabbalk horen.
+        TabMenu(workspace: workspace, tab: tab)
+        Section {
+            Button { tab.session.reload() } label: { Label("Reload", systemImage: "arrow.clockwise") }
+            Button { workspace.closeToTheRight(of: tab) } label: { Label("Close Tabs to the Right", systemImage: "arrow.right.to.line") }
+                .disabled(workspace.tabs.last?.id == tab.id)
         }
-        Button { workspace.select(tab); editing = true } label: { Label("Edit Address…", systemImage: "character.cursor.ibeam") }
-        Button { tab.session.reload() } label: { Label("Reload", systemImage: "arrow.clockwise") }
-        Button { workspace.duplicate(tab) } label: { Label("Duplicate Tab", systemImage: "plus.square.on.square") }
-        // V26: Split View en Spaces.
-        if splitEnabled && tab.id != workspace.selectedID && !isPhone {
-            Button { withAnimation(Motion.quick(0.22)) { workspace.openSplit(with: tab) } } label: {
-                Label("Open in Split View", systemImage: "rectangle.split.2x1")
-            }
-        }
-        if spacesEnabled && workspace.spaces.count > 1 {
-            Menu("Move to Space") {
-                ForEach(workspace.spaces) { space in
-                    Button(space.name) { withAnimation(Motion.quick()) { workspace.moveTab(tab, toSpace: space.id) } }
-                        .disabled(space.id == workspace.spaceID(of: tab))
-                }
-            }
-        }
-        if !workspace.otherDevices.isEmpty {
-            Menu("Continue on…") {
-                ForEach(workspace.otherDevices, id: \.id) { d in
-                    Button(d.name) { workspace.continuePlayback(of: tab, on: d.id) }
-                }
-            }
-        }
-        if let url = tab.currentURL {
-            Button { Clipboard.copy(url) } label: { Label("Copy Link", systemImage: "link") }
-            ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
-        }
-        Divider()
-        Button { workspace.move(tab, by: -1) } label: { Label("Move Left", systemImage: "arrow.left") }
-        Button { workspace.move(tab, by: 1) } label: { Label("Move Right", systemImage: "arrow.right") }
-        Divider()
-        Button(role: .destructive) { workspace.close(tab) } label: { Label("Close Tab", systemImage: "xmark") }
-        Button { workspace.closeOthers(tab) } label: { Label("Close Other Tabs", systemImage: "xmark.square") }
-            .disabled(workspace.tabs.count < 2)
-        Button { workspace.closeToTheRight(of: tab) } label: { Label("Close Tabs to the Right", systemImage: "arrow.right.to.line") }
-            .disabled(workspace.tabs.last?.id == tab.id)
     }
 }
 
@@ -497,6 +464,14 @@ struct TabChip: View {
 // Een klein hulpmiddel (enum met alleen "static" functies, dus geen eigen
 // data) om een URL naar het systeem-klembord te kopiëren.
 enum Clipboard {
+    static func copy(text: String) {
+        #if os(iOS)
+        UIPasteboard.general.string = text
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
+    }
     static func copy(_ url: URL) {
         #if os(iOS)
         UIPasteboard.general.url = url

@@ -2944,7 +2944,7 @@ final class WebSession: NSObject, ObservableObject {
         if changed { updateSponsorBlock(); scheduleHistoryRecord() }
     }
     private func openExternally(_ url: URL) {
-        guard ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
+        guard ["https", "http", "mailto", "tel", "sms", "facetime"].contains(url.scheme?.lowercased() ?? "") else { return }
         #if os(iOS)
         UIApplication.shared.open(url)
         #else
@@ -2996,6 +2996,8 @@ extension WebSession: WKNavigationDelegate {
             load(url)
             return
         }
+        // V29: <a download> en vergelijkbare links: opslaan in plaats van openen.
+        if action.shouldPerformDownload, FileDownloads.allowed(url) { decisionHandler(.download, preferences); return }
         if action.targetFrame?.isMainFrame == false { decisionHandler(.allow, preferences); return }
         #if os(iOS)
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -3033,6 +3035,35 @@ extension WebSession: WKNavigationDelegate {
         case let .block(reason):
             decisionHandler(.cancel, preferences)
             showNotice(.information, "Focus filter", "Navigation to \(reason.rawValue) is disabled in Settings.")
+        }
+    }
+
+    // V29: een bestand dat de webweergave niet kan tonen (zip, dmg …) of dat de site als bijlage stuurt → downloaden.
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let disposition = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
+        let wantsFile = !response.canShowMIMEType || disposition.hasPrefix("attachment")
+        decisionHandler(wantsFile ? (FileDownloads.allowed(response.response.url) ? .download : .cancel) : .allow)
+    }
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { becameDownload(download) }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { becameDownload(download) }
+    private func becameDownload(_ download: WKDownload) {
+        FileDownloads.shared.adopt(download, from: self)
+        isLoading = false
+        refreshNavigationState()
+    }
+    /// V29: websites achter een gebruikersnaam en wachtwoord (HTTP-inlog). De gebruiker vult zelf in; niets wordt bewaard na de sessie.
+    func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest].contains(space.authenticationMethod) else {
+            completionHandler(.performDefaultHandling, nil); return
+        }
+        guard isVisibleTab || webView === authenticationWebView, challenge.previousFailureCount < 4 else { completionHandler(.cancelAuthenticationChallenge, nil); return }
+        PageDialog.ask(in: webView, title: "Sign in to \(space.host)",
+                       message: (space.receivesCredentialSecurely ? "" : "This connection is not encrypted. ") + (challenge.previousFailureCount > 0 ? "That did not work. Try again." : "This site asks for a user name and password."),
+                       fields: [.init(placeholder: "User name"), .init(placeholder: "Password", secure: true)], ok: "Sign In") { answers in
+            guard let answers, answers.count == 2 else { completionHandler(.cancelAuthenticationChallenge, nil); return }
+            completionHandler(.useCredential, URLCredential(user: answers[0], password: answers[1], persistence: .forSession))
         }
     }
 
@@ -3178,7 +3209,9 @@ extension WebSession: WKUIDelegate {
         if action.targetFrame == nil, let url = action.request.url {
             let host = (url.host ?? "").lowercased()
             let signIn = host == "accounts.google.com" || host.hasSuffix(".accounts.google.com") || host == "accounts.youtube.com"
-            if !signIn, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+            // V29: een echte popup (met een eigen maat, zoals "Inloggen met …") heeft zijn opener nodig → eigen venstertje.
+            let popup = windowFeatures.width != nil && windowFeatures.height != nil
+            if !signIn, !popup, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
                NavigationPolicy(settings: settings).decision(for: url) == .allow {
                 #if os(macOS)
                 let activate = !action.modifierFlags.contains(.command) || action.modifierFlags.contains(.shift)
@@ -3208,9 +3241,9 @@ extension WebSession: WKUIDelegate {
     }
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
-        // No unbounded blocking website dialogs or automatically accepted destructive actions.
-        showNotice(.information, "Website confirmation dismissed", String(message.prefix(240)))
-        completionHandler(false)
+        // V29: echt vragen (voorheen was het antwoord altijd "nee", waardoor sites niets konden bevestigen).
+        guard isVisibleTab || webView === authenticationWebView else { completionHandler(false); return }
+        PageDialog.ask(in: webView, title: frame.securityOrigin.host.isEmpty ? "This page asks" : frame.securityOrigin.host + " asks", message: String(message.prefix(600))) { completionHandler($0 != nil) }
     }
     /// V15: WebKit is about to return a PiP video to the inline player (iPad, Mac). Ask for
     /// fullscreen now, while PiP is still up, so the video goes straight to fullscreen.
@@ -3264,9 +3297,23 @@ extension WebSession: WKUIDelegate {
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
                  defaultText: String?, initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping (String?) -> Void) {
-        showNotice(.information, "Website prompt dismissed", String(prompt.prefix(240)))
-        completionHandler(nil)
+        // V29: invulvenster in plaats van altijd annuleren.
+        guard isVisibleTab || webView === authenticationWebView else { completionHandler(nil); return }
+        PageDialog.ask(in: webView, title: frame.securityOrigin.host.isEmpty ? "This page asks" : frame.securityOrigin.host + " asks",
+                       message: String(prompt.prefix(600)), fields: [.init(placeholder: "", value: defaultText ?? "")]) { completionHandler($0?.first) }
     }
+    #if os(macOS)
+    /// V29: bestanden kiezen om te uploaden. Zonder deze functie doet een uploadknop op de Mac niets.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.canChooseFiles = true
+        guard let window = webView.window else { completionHandler(nil); return }
+        panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
+    }
+    #endif
 }
 
 

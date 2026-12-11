@@ -64,6 +64,14 @@
 	<array>
 		<string>spotify</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Websites you visit (for example video calls) can use the camera after you allow it.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Websites you visit (for example video calls) can use the microphone after you allow it.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>JoeToep keeps your tabs and the playing video in sync with your other devices nearby.</string>
 	<key>NSBonjourServices</key>

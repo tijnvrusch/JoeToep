@@ -1,0 +1,279 @@
+// V29 — iPhone: één rustige balk onderaan in plaats van een tabbalk én een knoppenbalk (zoals Arc Search).
+//   ‹   [ adres ]   media   tabs
+// Veeg over het adres: links/rechts = andere tab, omhoog = alle tabs. Tik = zoeken of adres wijzigen.
+#if os(iOS)
+import SwiftUI
+import UIKit
+
+enum PhoneLayout {
+    static let key = "phoneSimpleBarV29"
+    /// Alleen op de iPhone; iPad houdt zijn zijbalk of tabbalk.
+    static func simple(_ setting: Bool) -> Bool { setting && UIDevice.current.userInterfaceIdiom == .phone }
+}
+
+struct PhoneBar: View {
+    @ObservedObject var workspace: BrowserWorkspace
+    @ObservedObject var session: WebSession
+    @ObservedObject var settings: AppSettings
+    let actions: WorkspaceActions
+    @State private var showingMenu = false
+    @State private var pendingAction: (() -> Void)?
+    @AppStorage("phoneMediaStripV29") private var mediaStrip = false
+    @State private var drag: CGSize = .zero
+    @State private var progress = 0.0
+    @State private var feedback = 0
+    @Environment(\.joeToepTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var hasMedia: Bool { session.isPlaying || session.isInPictureInPicture || NavigationPolicy.isPlaybackPage(session.currentURL) }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            if hasMedia && mediaStrip {
+                PlayerControlBar(session: session, settings: settings, availableWidth: 360, actions: actions, showSettings: actions.openSettings, part: .media, fixedButtonSize: 38)
+                    .frame(maxWidth: .infinity)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+            HStack(spacing: 10) {
+                circle("chevron.backward", "Back") { session.goBack() }
+                    .disabled(!session.canGoBack && !settings.backClosesTab)
+                    .opacity(session.canGoBack || settings.backClosesTab ? 1 : 0.35)
+                    .contextMenu {
+                        Button { session.goHome() } label: { Label("Home", systemImage: "house") }
+                        if session.canGoForward { Button { session.goForward() } label: { Label("Forward", systemImage: "chevron.forward") } }
+                        ForEach(Array(session.webView.backForwardList.backList.suffix(8).reversed().enumerated()), id: \.offset) { _, item in
+                            Button(item.title?.isEmpty == false ? item.title! : item.url.absoluteString) { session.webView.go(to: item) }
+                        }
+                    }
+                if session.canGoForward { circle("chevron.forward", "Forward") { session.goForward() }.transition(.scale.combined(with: .opacity)) }
+                address
+                if hasMedia {
+                    circle(mediaStrip ? "chevron.down" : "waveform", mediaStrip ? "Hide media controls" : "Show media controls") {
+                        withAnimation(Motion.quick()) { mediaStrip.toggle() }
+                    }
+                    .accessibilityIdentifier("phone.media")
+                    .transition(.scale.combined(with: .opacity))
+                }
+                tabsButton
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 2)
+        .background(theme.background.ignoresSafeArea(edges: .bottom))
+        .animation(Motion.quick(), value: session.canGoForward)
+        .animation(Motion.quick(), value: hasMedia)
+        .sensoryFeedback(.selection, trigger: feedback)
+        .onReceive(session.webView.publisher(for: \.estimatedProgress)) { progress = $0 }
+        .sheet(isPresented: $showingMenu, onDismiss: { let run = pendingAction; pendingAction = nil; run?() }) {
+            PhoneMenu(workspace: workspace, session: session, settings: settings, actions: actions) { action in pendingAction = action; showingMenu = false }
+                .environment(\.joeToepTheme, theme).tint(theme.accent)
+                .preferredColorScheme(theme.style.colorScheme)
+                .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("phone.bar")
+    }
+
+    // MARK: Adres
+
+    private var siteName: String {
+        if session.showsNewTabPage { return "Search or enter address" }
+        return (session.currentURL ?? session.restoredURL)?.host?.replacingOccurrences(of: "www.", with: "").replacingOccurrences(of: "m.youtube", with: "youtube") ?? "Search or enter address"
+    }
+    private var address: some View {
+        HStack(spacing: 0) {
+            Button { showingMenu = true } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .medium)).frame(width: 40, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(theme.secondary)
+            .accessibilityLabel("Menu").accessibilityIdentifier("phone.menu")
+            HStack(spacing: 5) {
+                if workspace.selected.isPrivate { Image(systemName: "eyeglasses").font(.caption) }
+                if session.isTabMuted { Image(systemName: "speaker.slash.fill").font(.caption2) }
+                Text(siteName).font(.callout).lineLimit(1)
+            }
+            .foregroundStyle(theme.foreground)
+            .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            .offset(x: drag.width * 0.45)
+            .opacity(1 - min(0.6, Double(abs(drag.width)) / 220))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Address, \(siteName)").accessibilityAddTraits(.isButton).accessibilityIdentifier("phone.address")
+            .accessibilityAction { workspace.requestEditAddress() }
+            Button { if session.isLoading { session.webView.stopLoading() } else { session.reload() } } label: {
+                Image(systemName: session.isLoading ? "xmark" : "arrow.clockwise").font(.system(size: 13, weight: .medium)).frame(width: 40, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(theme.secondary)
+            .accessibilityLabel(session.isLoading ? "Stop" : "Reload")
+        }
+        .background(Capsule().fill(theme.foreground.opacity(0.08)))
+        .overlay(alignment: .bottomLeading) {
+            if session.isLoading && progress < 1 {
+                GeometryReader { g in Capsule().fill(theme.accent).frame(width: g.size.width * progress, height: 2).frame(maxHeight: .infinity, alignment: .bottom) }
+                    .allowsHitTesting(false).transition(.opacity)
+            }
+        }
+        .clipShape(Capsule())
+        .contentShape(Capsule())
+        // Tik en veeg samen op de hele pil: de knoppen links en rechts houden voorrang op hun eigen tik.
+        .onTapGesture { workspace.requestEditAddress() }
+        .simultaneousGesture(DragGesture(minimumDistance: 12)
+            .onChanged { drag = $0.translation }
+            .onEnded { value in
+                let choice = BarSwipe.decide(dx: value.translation.width, dy: value.translation.height, predictedX: value.predictedEndTranslation.width)
+                withAnimation(reduceMotion ? nil : Motion.quick()) { drag = .zero }
+                switch choice {
+                case .none: return
+                case .nextTab: guard workspace.visibleTabs.count > 1 else { return }; workspace.selectNext()
+                case .previousTab: guard workspace.visibleTabs.count > 1 else { return }; workspace.selectPrevious()
+                case .overview: workspace.toggleTabOverview()
+                }
+                feedback += 1
+            })
+        .contextMenu {
+            if let url = session.currentURL {
+                Button { Clipboard.copy(url) } label: { Label("Copy Link", systemImage: "link") }
+                ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
+            }
+            // Pas plakken als je tikt (iOS vraagt anders bij elk menu om toestemming).
+            Button {
+                if let text = UIPasteboard.general.string, let url = MediaPlatform.directURL(text) ?? MediaPlatform.resolved("auto", engine: settings.searchEngine).url(for: text, webEngine: settings.searchEngine) {
+                    session.showsNewTabPage = false; session.load(url)
+                }
+            } label: { Label("Paste and Go", systemImage: "doc.on.clipboard") }
+        }
+    }
+
+    private var tabsButton: some View {
+        Button { workspace.toggleTabOverview(); feedback += 1 } label: {
+            Text("\(min(workspace.visibleTabs.count, 99))").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+                .frame(width: 22, height: 22)
+                .overlay(RoundedRectangle(cornerRadius: 6.5, style: .continuous).strokeBorder(lineWidth: 1.6))
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(theme.foreground.opacity(0.08)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain).foregroundStyle(theme.foreground)
+        .contextMenu {
+            Button { workspace.requestNewTab() } label: { Label("New Tab", systemImage: "plus") }
+            Button { workspace.addPrivateTab() } label: { Label("New Private Tab", systemImage: "eyeglasses") }
+            if !workspace.closedTabs.isEmpty { Button { workspace.reopenClosedTab() } label: { Label("Reopen Closed Tab", systemImage: "arrow.uturn.backward") } }
+            Divider()
+            Button(role: .destructive) { workspace.close(workspace.selected) } label: { Label("Close This Tab", systemImage: "xmark") }
+        }
+        .accessibilityLabel("\(workspace.visibleTabs.count) tabs").accessibilityIdentifier("phone.tabs")
+    }
+
+    private func circle(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(width: 44, height: 44)
+                .background(Circle().fill(theme.foreground.opacity(0.08))).contentShape(Circle())
+        }
+        .buttonStyle(.plain).foregroundStyle(theme.foreground).accessibilityLabel(label)
+    }
+}
+
+
+/// Het "…"-menu als rustige lijst: vier snelle knoppen bovenaan, daaronder alles per onderwerp.
+struct PhoneMenu: View {
+    @ObservedObject var workspace: BrowserWorkspace
+    @ObservedObject var session: WebSession
+    @ObservedObject var settings: AppSettings
+    @ObservedObject private var library = BrowserLibrary.shared
+    let actions: WorkspaceActions
+    /// Sluit het menu en voert de actie daarna uit (zodat een volgend venster netjes kan openen).
+    let run: (@escaping () -> Void) -> Void
+    @Environment(\.joeToepTheme) private var theme
+
+    private var tab: BrowserTab { workspace.selected }
+    private var hasMedia: Bool { session.isPlaying || session.isInPictureInPicture || NavigationPolicy.isPlaybackPage(session.currentURL) }
+
+    var body: some View {
+        List {
+            Section {
+                HStack(spacing: 10) {
+                    if let url = session.currentURL {
+                        ShareLink(item: url) { quickLabel("Share", "square.and.arrow.up") }.buttonStyle(.plain)
+                    }
+                    let saved = library.isBookmarked(session.currentURL)
+                    quick(saved ? "Saved" : "Bookmark", saved ? "bookmark.fill" : "bookmark") { actions.toggleBookmark() }
+                    quick("Find", "magnifyingglass") { actions.find() }
+                    quick("Reader", "doc.plaintext") { session.toggleReader() }
+                }
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            }
+            Section("Page") {
+                let desktop = session.effectivePresentation == .desktop
+                row(desktop ? "Mobile Website" : "Desktop Website", desktop ? "iphone" : "desktopcomputer") { session.requestSite(desktop ? .mobile : .desktop) }
+                HStack {
+                    Label("Zoom", systemImage: "textformat.size").foregroundStyle(theme.foreground)
+                    Spacer()
+                    Button { session.zoom(by: -0.1) } label: { Image(systemName: "minus").frame(width: 34, height: 30).contentShape(Rectangle()) }.buttonStyle(.borderless)
+                    Button("\(Int((session.effectiveZoom * 100).rounded()))%") { session.resetZoom() }.buttonStyle(.borderless).monospacedDigit().frame(minWidth: 48)
+                    Button { session.zoom(by: 0.1) } label: { Image(systemName: "plus").frame(width: 34, height: 30).contentShape(Rectangle()) }.buttonStyle(.borderless)
+                }
+                .tint(theme.foreground)
+                row("Site Settings", "slider.horizontal.3") { workspace.panel = .site }
+                row("Note", "note.text") { workspace.panel = .note }
+                if V26Prefs.assistantEnabled() { row("Summarise Page", "sparkles") { actions.toggleAssistant() } }
+                if V26Prefs.boostsEnabled(), session.boostSite != nil {
+                    row("Boost This Site", "paintbrush.pointed") { actions.editBoost() }
+                    row("Zap Elements", "bolt") { actions.zap() }
+                }
+                row("Copy as Markdown", "text.quote") { workspace.copyMarkdown() }
+                row("Copy Screenshot", "camera.viewfinder") { session.copyScreenshot() }
+                row("Save as PDF", "doc.richtext") { session.sharePDF() }
+            }
+            if hasMedia {
+                let extras = MediaExtras.shared.state(for: session)
+                Section("Media") {
+                    row(extras.audioOnly ? "Show Video" : "Audio Only", "waveform") { MediaExtras.shared.toggleAudioOnly(on: session) }
+                    row(extras.loop ? "Stop Looping" : "Loop", "repeat") { MediaExtras.shared.toggleLoop(on: session) }
+                    row("Volume Boost (\(Int(extras.boost * 100))%)", "speaker.plus") { MediaExtras.shared.setBoost(extras.boost >= 2.99 ? 1 : extras.boost + 0.5, on: session) }
+                    row("Save Frame", "camera") { MediaExtras.shared.captureFrame(from: session) }
+                    row("Sleep Timer, 30 min", "moon.zzz") { SpotifyCoordinator.shared.startSleepTimer(minutes: 30) }
+                }
+            }
+            Section("Tab") {
+                row("New Private Tab", "eyeglasses") { workspace.addPrivateTab() }
+                row(session.isTabMuted ? "Unmute" : "Mute", session.isTabMuted ? "speaker.wave.2" : "speaker.slash") { session.toggleTabMuted() }
+                row(tab.pinned ? "Unpin" : "Pin", tab.pinned ? "pin.slash" : "pin") { workspace.togglePin(tab) }
+                if tab.leftPinnedPage { row("Back to Pinned Page", "arrow.uturn.left") { workspace.returnToPinnedPage(tab) } }
+                row("Rename", "pencil") { workspace.panel = .rename(tab.id) }
+                row("Duplicate", "plus.square.on.square") { workspace.duplicate(tab) }
+                row("Reopen Closed Tab", "arrow.uturn.backward", enabled: !workspace.closedTabs.isEmpty) { workspace.reopenClosedTab() }
+                row("Tidy Tabs by Site", "wand.and.sparkles") { workspace.tidyTabs() }
+            }
+            Section("JoeToep") {
+                row("Bookmarks & History", "books.vertical") { actions.showLibrary() }
+                row("Downloads", "arrow.down.circle") { workspace.showDownloads = true }
+                row("Force Refresh", "arrow.triangle.2.circlepath") { session.forceRefresh() }
+                row("Settings", "gearshape") { actions.openSettings() }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(16)
+        .scrollContentBackground(.hidden)
+        .presentationBackground(theme.background)   // dekkend: goed leesbaar boven elke pagina
+        .accessibilityIdentifier("phone.menu.list")
+    }
+
+    private func row(_ title: String, _ symbol: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button { run(action) } label: {
+            Label(title, systemImage: symbol).foregroundStyle(theme.foreground).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
+    }
+    private func quick(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button { run(action) } label: { quickLabel(title, symbol) }.buttonStyle(.plain)
+    }
+    private func quickLabel(_ title: String, _ symbol: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 18)).frame(height: 22)
+            Text(title).font(.caption).lineLimit(1)
+        }
+        .foregroundStyle(theme.foreground)
+        .frame(maxWidth: .infinity, minHeight: 68)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(theme.foreground.opacity(0.07)))
+        .contentShape(Rectangle())
+    }
+}
+#endif

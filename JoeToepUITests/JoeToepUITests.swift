@@ -7,7 +7,7 @@ final class JoeToepUITests: XCTestCase {
     private var app: XCUIApplication!
     override func setUpWithError() throws { continueAfterFailure = false; app = XCUIApplication() }
     private func launch(_ extra: [String] = []) {
-        app.launchArguments = ["--uitesting"] + extra
+        app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO"] + extra
         app.launch()
     }
     private var tabs: XCUIElementQuery {

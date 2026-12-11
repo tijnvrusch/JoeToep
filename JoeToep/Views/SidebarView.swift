@@ -41,6 +41,7 @@ struct SidebarView: View {
     @AppStorage(Air.quietKey) private var quiet = true
     @AppStorage(Air.mediaButtonsKey) private var mediaButtonsOnlyWithMedia = true
     private var air: CGFloat { Air.clamp(spacing) }
+    @AppStorage(V29Prefs.sidebarSwipe) private var sidebarSwipe = true
     @State private var hovering = false
     @AppStorage(V26Prefs.Key.pinnedEverywhere) private var pinnedEverywhere = true
     @AppStorage(V26Prefs.Key.splitEnabled) private var splitEnabled = true
@@ -73,6 +74,13 @@ struct SidebarView: View {
         .frame(width: width)
         .background { if !floatingPage { SidebarBackdrop(workspace: workspace) } }   // V28: anders ligt één vlak achter alles
         .onHover { hovering = $0 }
+        #if os(macOS)
+        .background {
+            if spacesEnabled && sidebarSwipe && workspace.spaces.count > 1 {
+                SidebarSwipe { step in withAnimation(Motion.quick(0.25)) { workspace.switchToNeighbourSpace(step) } }   // V29
+            }
+        }
+        #endif
         .overlay(alignment: .trailing) { resizeHandle }
         .accessibilityIdentifier("sidebar")
     }
@@ -176,6 +184,10 @@ struct SidebarView: View {
             HStack {
                 Text("Tabs").font(.caption.weight(.semibold)).foregroundStyle(theme.secondary)
                 Spacer()
+                if hovering && workspace.tabs(in: nil).count > 3 {
+                    Button { withAnimation(Motion.quick()) { workspace.tidyTabs() } } label: { Image(systemName: "wand.and.sparkles") }
+                        .buttonStyle(.plain).font(.caption).foregroundStyle(theme.secondary).help("Group these tabs by site")   // V29
+                }
                 Button("Clear") { withAnimation(Motion.quick()) { workspace.clearLooseTabs() } }
                     .buttonStyle(.plain).font(.caption).foregroundStyle(theme.secondary)
                     .opacity(hovering || !quiet ? 1 : 0)   // V28: rustig tot je de zijbalk gebruikt
@@ -218,40 +230,8 @@ struct SidebarView: View {
             .middleClick { workspace.close(tab) }
     }
 
-    @ViewBuilder private func tabMenu(_ tab: BrowserTab) -> some View {
-        Button { workspace.togglePin(tab) } label: { Label(tab.pinned ? "Unpin" : "Pin to top", systemImage: tab.pinned ? "pin.slash" : "pin") }
-        Menu("Move to group") {
-            Button("New group…") { let g = workspace.newGroup(with: tab); renameText = g.name; renaming = g.id }
-            ForEach(workspace.visibleGroups) { g in Button(g.name) { workspace.setGroup(tab, to: g.id) } }
-            if tab.groupID != nil { Divider(); Button("Remove from group") { workspace.setGroup(tab, to: nil) } }
-        }
-        // V26: naar een andere Space verplaatsen, of naast de huidige tab zetten (Split View).
-        if spacesEnabled && workspace.spaces.count > 1 {
-            Menu("Move to Space") {
-                ForEach(workspace.spaces) { space in
-                    Button(space.name) { withAnimation(Motion.quick()) { workspace.moveTab(tab, toSpace: space.id) } }
-                        .disabled(space.id == workspace.spaceID(of: tab))
-                }
-            }
-        }
-        if splitEnabled && tab.id != workspace.selectedID {
-            Button { withAnimation(Motion.quick(0.22)) { workspace.openSplit(with: tab) } } label: {
-                Label("Open in Split View", systemImage: "rectangle.split.2x1")
-            }
-        }
-        Button { workspace.duplicate(tab) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
-        if !workspace.otherDevices.isEmpty {
-            Menu("Continue on…") {
-                ForEach(workspace.otherDevices, id: \.id) { d in Button(d.name) { workspace.continuePlayback(of: tab, on: d.id) } }
-            }
-        }
-        if let url = tab.currentURL {
-            Button { Clipboard.copy(url) } label: { Label("Copy Link", systemImage: "link") }
-            ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
-        }
-        Divider()
-        Button(role: .destructive) { workspace.close(tab) } label: { Label("Close Tab", systemImage: "xmark") }
-        Button { workspace.closeOthers(tab) } label: { Label("Close Other Tabs", systemImage: "xmark.square") }
+    private func tabMenu(_ tab: BrowserTab) -> some View {
+        TabMenu(workspace: workspace, tab: tab) { g in renameText = g.name; renaming = g.id }   // V29: gedeeld menu
     }
 
     // MARK: Onderkant

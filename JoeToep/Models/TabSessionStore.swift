@@ -15,6 +15,9 @@ struct SavedBrowserTab: Codable, Equatable, Identifiable {
     var groupID: UUID? = nil
     /// V26: in welke Space de tab staat (nil = de eerste Space; oudere data blijft leesbaar).
     var spaceID: UUID? = nil
+    /// V29: zelfgekozen naam, en de pagina waarop de tab is vastgezet.
+    var customTitle: String? = nil
+    var pinnedURL: URL? = nil
 }
 struct SavedTabSession: Codable, Equatable {
     var tabs: [SavedBrowserTab]
@@ -32,6 +35,13 @@ final class TabSessionStore {
     private var windows: [UUID: SavedTabSession] = [:]
     private var windowOrder: [UUID] = []
     init(defaults: UserDefaults) { self.defaults = defaults }
+    // V29: gesloten tabs, apart van de open tabs.
+    private let closedKey = "closedTabsV29"
+    func loadClosed() -> [SavedBrowserTab] {
+        let list = defaults.data(forKey: closedKey).flatMap { try? JSONDecoder().decode([SavedBrowserTab].self, from: $0) } ?? []
+        return list.map(Self.sanitized).filter { $0.url != nil }
+    }
+    func saveClosed(_ tabs: [SavedBrowserTab]) { defaults.set(try? JSONEncoder().encode(tabs), forKey: closedKey) }
     static func restorable(_ url: URL?) -> URL? {
         guard let url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               let host = url.host?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil,
@@ -45,6 +55,7 @@ final class TabSessionStore {
     static func sanitized(_ tab: SavedBrowserTab) -> SavedBrowserTab {
         var copy = tab
         copy.url = restorable(tab.url)
+        copy.pinnedURL = restorable(tab.pinnedURL)
         return copy
     }
     func restore(lifetime: TimeInterval? = nil, now: Date = Date()) -> SavedTabSession? {
@@ -84,5 +95,5 @@ final class TabSessionStore {
     /// V22.3: alle vensters dicht (app blijft open op de Mac): bewaarde tabs blijven staan, en een nieuw
     /// venster mag ze weer ophalen (anders begon dat met één lege tab — en deelde dat via de sync).
     func releaseWindows() { windows = [:]; windowOrder = []; claimed = false }
-    func clear() { defaults.removeObject(forKey: key); claimed = false; windows = [:]; windowOrder = [] }
+    func clear() { defaults.removeObject(forKey: key); defaults.removeObject(forKey: closedKey); claimed = false; windows = [:]; windowOrder = [] }
 }

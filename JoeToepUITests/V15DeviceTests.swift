@@ -12,7 +12,7 @@ final class V15DeviceTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = true
         app = XCUIApplication()
-        app.launchArguments = ["--uitesting", "--skip-onboarding"]
+        app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO", "--skip-onboarding"]
         #if os(iOS)
         XCUIDevice.shared.orientation = .portrait
         #endif
@@ -283,7 +283,7 @@ final class V15DeviceTests: XCTestCase {
         #if os(iOS)
         // Real load: the app keeps 3 CPU threads busy the whole test ("--cpu-load"), on top of
         // the web process decoding video.
-        app.launchArguments = ["--uitesting", "--skip-onboarding", "--cpu-load"]
+        app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO", "--skip-onboarding", "--cpu-load"]
         app.launch()
         let play = app.webViews.buttons["Play test video"]
         XCTAssertTrue(play.waitForExistence(timeout: 25)); play.tap()

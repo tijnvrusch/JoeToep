@@ -24,6 +24,9 @@ struct JoeToepApp: App {
     /// V17: bij het starten eerst eventueel de websitegegevens wissen ("wissen bij afsluiten"),
     /// en een melding aanvragen voor het moment dat de app afsluit.
     init() {
+        #if targetEnvironment(simulator)
+        SimulatorWorkaround.install
+        #endif
         // V22.2: de opstartfase begint NU (de static let is lui en startte pas bij de eerste tab).
         _ = LaunchPrefs.started
         PrivacyCleaner.clearPendingAtLaunch()
@@ -196,6 +199,18 @@ struct BrowserCommands: Commands {
             Button("Pin / Unpin Tab") { actions?.togglePin() }.disabled(actions == nil)
             Button("Mute / Unmute Tab") { BrowserWorkspace.active?.selected.session.toggleTabMuted() }.keyboardShortcut("m", modifiers: .control).disabled(actions == nil)   // V28
             Button("Close Other Tabs") { if let ws = BrowserWorkspace.active { ws.closeOthers(ws.selected) } }.keyboardShortcut("w", modifiers: [.command, .option]).disabled(actions == nil)   // V28
+            // V29
+            Group {
+                Divider()
+                Button("Rename Tab…") { if let ws = BrowserWorkspace.active { ws.panel = .rename(ws.selectedID) } }.keyboardShortcut("e", modifiers: [.command, .option]).disabled(actions == nil)
+                Button("Tidy Tabs by Site") { BrowserWorkspace.active?.tidyTabs() }.disabled(actions == nil)
+                Button("Close Duplicate Tabs") { BrowserWorkspace.active?.closeDuplicateTabs() }.disabled(actions == nil)
+                Divider()
+                Button("Copy Link as Markdown") { BrowserWorkspace.active?.copyMarkdown() }.keyboardShortcut("c", modifiers: [.command, .option, .shift]).disabled(actions == nil)
+                Button("Copy Screenshot") { BrowserWorkspace.active?.selected.session.copyScreenshot() }.keyboardShortcut("2", modifiers: [.command, .shift]).disabled(actions == nil)
+                Button("Note for This Page…") { BrowserWorkspace.active?.panel = .note }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(actions == nil)
+                Button("Site Settings…") { BrowserWorkspace.active?.panel = .site }.disabled(actions == nil)
+            }
             Divider()
             // ForEach herhaalt hetzelfde stuk UI voor elk getal in het bereik
             // 1..<10 (dus 1 t/m 9): zo maken we automatisch 9 sneltoetsen

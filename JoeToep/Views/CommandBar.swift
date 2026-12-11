@@ -31,6 +31,14 @@ struct CommandBarOverlay: View {
     @AppStorage("commandBarTintV21") private var tint = 0.12
     @AppStorage(Air.hintsKey) private var showHints = false
     @AppStorage(Air.overlayWidthKey) private var overlayWidth = 700.0
+    /// V29: op de iPhone een dekkende, rustige achtergrond in plaats van glas boven een drukke pagina.
+    private var solid: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
+    }
     @State private var text = ""
     @State private var token: MediaPlatform?
     @State private var selection = 0
@@ -43,7 +51,7 @@ struct CommandBarOverlay: View {
     private var platform: MediaPlatform { token ?? MediaPlatform.resolved(defaultPlatformRaw, engine: settings.searchEngine) }
 
     enum Suggestion: Identifiable {
-        case open(URL), search(MediaPlatform, String), tab(BrowserTab), item(LibraryItem, String), command(PaletteCommand)
+        case open(URL), search(MediaPlatform, String), tab(BrowserTab), item(LibraryItem, String), command(PaletteCommand), site(SearchShortcut, String)
         var id: String {
             switch self {
             case .open(let u): "open:" + u.absoluteString
@@ -51,6 +59,7 @@ struct CommandBarOverlay: View {
             case .tab(let t): "tab:" + t.id.uuidString
             case .item(let i, let kind): kind + ":" + i.url.absoluteString
             case .command(let c): "cmd:" + c.title
+            case .site(let s, let q): "site:\(s.keyword):\(q)"
             }
         }
     }
@@ -79,11 +88,14 @@ struct CommandBarOverlay: View {
         // V26: Enter = altijd eerst het adres (als je een webadres typte) of de zoekopdracht — nooit een
         // toevallig passende opdracht ("clear", "audio" …). Opdrachten staan daarna in de lijst.
         if token == nil, let url = MediaPlatform.directURL(q) { list.append(.open(url)) }
-        list.append(.search(platform, q))
+        // V29: "w otters" → Wikipedia; staat boven de gewone zoekopdracht omdat je het trefwoord bewust typte.
+        if token == nil, let hit = SearchShortcuts.match(q, in: SearchShortcuts.load()) { list.append(.site(hit.shortcut, hit.query)) }
+        // V29: een volledig webadres ga je niet zoeken.
+        if !(token == nil && q.contains("://") && MediaPlatform.directURL(q) != nil) { list.append(.search(platform, q)) }
         list += commandMatches.map(Suggestion.command)
         let lower = q.lowercased()
         if CommandBarPrefs.showTabs {
-            list += workspace.tabs.filter { $0.fullTitle.lowercased().contains(lower) || ($0.currentURL?.absoluteString.lowercased().contains(lower) ?? false) }
+            list += workspace.tabs.filter { $0.id != workspace.selectedID }.filter { $0.fullTitle.lowercased().contains(lower) || ($0.currentURL?.absoluteString.lowercased().contains(lower) ?? false) }
                 .prefix(3).map(Suggestion.tab)
         }
         if CommandBarPrefs.showHistory {
@@ -93,14 +105,24 @@ struct CommandBarOverlay: View {
                 .prefix(4).map { .item($0, "history") }
         }
         // Dubbele adressen eruit.
-        var seen = Set<String>()
-        list = list.filter { seen.insert($0.id).inserted }
+        // V29: ook dezelfde pagina als tab, bladwijzer én geschiedenis is één regel (de tab wint).
+        var seen = Set<String>(), pages = Set<String>()
+        list = list.filter { s in
+            guard seen.insert(s.id).inserted else { return false }
+            let page: String? = switch s {
+            case .open(let url): SiteName.pageKey(url)
+            case .tab(let t): SiteName.pageKey(t.currentURL)
+            case .item(let i, _): SiteName.pageKey(i.url)
+            default: nil
+            }
+            return page.map { pages.insert($0).inserted } ?? true
+        }
         return Array(list.prefix(CommandBarPrefs.maxSuggestions))
     }
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color.black.opacity(tint).ignoresSafeArea()
+            (solid ? theme.background : Color.black.opacity(tint)).ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { close() }
                 .accessibilityLabel("Close")
@@ -140,6 +162,12 @@ struct CommandBarOverlay: View {
         }
         #if os(macOS)
         .onExitCommand { close() }
+        #else
+        // V29: adres wijzigen → alles geselecteerd, zodat typen het meteen vervangt (zoals elke browser).
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+            guard editsCurrent, let field = note.object as? UITextField else { return }
+            DispatchQueue.main.async { field.selectAll(nil) }
+        }
         #endif
         .transition(.opacity)
         .accessibilityIdentifier("commandBar")
@@ -149,7 +177,7 @@ struct CommandBarOverlay: View {
         #if os(macOS)
         90
         #else
-        UIDevice.current.userInterfaceIdiom == .phone ? 16 : 80
+        UIDevice.current.userInterfaceIdiom == .phone ? 8 : 80
         #endif
     }
 
@@ -226,7 +254,8 @@ struct CommandBarOverlay: View {
             platformChips
             if !suggestions.isEmpty {
                 Divider().opacity(0.4)
-                ScrollView {
+                // V29: precies zo hoog als de suggesties (voorheen altijd 360 pt, ook bij twee regels).
+                FittingHeight(maximum: solid ? 520 : 360) { ScrollView {
                     VStack(spacing: 2) {
                         ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, s in
                             row(s, selected: index == selection)
@@ -238,14 +267,13 @@ struct CommandBarOverlay: View {
                     }
                     .padding(6)
                 }
-                .frame(maxHeight: 360)
+                .scrollIndicators(.never) }
             }
             }
             if showHints { hintBar }
         }
         .frame(maxWidth: CGFloat(overlayWidth))
-        .joeToepGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
+        .modifier(CommandBarSurface(solid: solid))
         .animation(Motion.quick(0.2), value: token)
     }
 
@@ -267,6 +295,7 @@ struct CommandBarOverlay: View {
 
     private var placeholder: String {
         if let token { return "Search \(token.title)" }
+        if solid { return "Search or enter an address" }
         return editsCurrent ? "Search or enter an address" : "Search \(platform.title), type a site, or name a platform + Tab"
     }
 
@@ -319,6 +348,8 @@ struct CommandBarOverlay: View {
             case .item(let item, let kind):
                 icon(kind == "bookmark" ? "bookmark" : "clock.arrow.circlepath"); Text(item.title).lineLimit(1); Spacer()
                 Text(item.url.host ?? "").font(.caption).foregroundStyle(theme.secondary).lineLimit(1)
+            case .site(let s, let q):
+                icon("magnifyingglass"); Text("Search \(s.name) for “\(q)”").lineLimit(1); Spacer()
             case .command(let c):
                 icon(c.symbol); Text(c.title).lineLimit(1); Spacer()
                 Text("Action").font(.caption).foregroundStyle(theme.secondary)
@@ -357,6 +388,7 @@ struct CommandBarOverlay: View {
             if let url = p.url(for: q, webEngine: settings.searchEngine) { open(url) } else { close() }
         case .tab(let tab): workspace.select(tab); close()
         case .item(let item, _): open(item.url)
+        case .site(let s, let q): if let url = s.url(for: q) { open(url) } else { close() }
         case .command(let c): close(); DispatchQueue.main.async { c.run(workspace) }
         }
     }
@@ -371,6 +403,15 @@ struct CommandBarOverlay: View {
     }
 }
 
+
+private struct CommandBarSurface: ViewModifier {
+    let solid: Bool
+    func body(content: Content) -> some View {
+        if solid { content } else {
+            content.joeToepGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous)).shadow(color: .black.opacity(0.25), radius: 30, y: 12)
+        }
+    }
+}
 
 /// V21 — Acties die je in de zoekbalk kunt typen (Arc-stijl command palette).
 struct PaletteCommand {
@@ -441,9 +482,21 @@ struct PaletteCommand {
     }
     @MainActor private static let base: [PaletteCommand] = [
         PaletteCommand(title: "Pin / Unpin Tab", symbol: "pin", keywords: ["pin", "unpin"]) { $0.togglePin($0.selected) },
+        // V29
+        PaletteCommand(title: "All Tabs", symbol: "square.grid.2x2", keywords: ["overview", "tabs", "grid"]) { $0.toggleTabOverview() },
+        PaletteCommand(title: "Tidy Tabs by Site", symbol: "wand.and.sparkles", keywords: ["tidy", "group", "sort", "opruimen"]) { $0.tidyTabs() },
+        PaletteCommand(title: "Close Duplicate Tabs", symbol: "square.on.square.dashed", keywords: ["duplicates", "double", "dubbel"]) { $0.closeDuplicateTabs() },
+        PaletteCommand(title: "Rename Tab…", symbol: "pencil", keywords: ["rename", "name", "hernoem"]) { $0.panel = .rename($0.selectedID) },
+        PaletteCommand(title: "Back to Pinned Page", symbol: "arrow.uturn.left", keywords: ["pinned", "reset"]) { $0.returnToPinnedPage($0.selected) },
+        PaletteCommand(title: "Note for This Page", symbol: "note.text", keywords: ["note", "notitie"]) { $0.panel = .note },
+        PaletteCommand(title: "Site Settings", symbol: "slider.horizontal.3", keywords: ["site", "cookies", "permissions", "clear data"]) { $0.panel = .site },
+        PaletteCommand(title: "Copy as Markdown", symbol: "text.quote", keywords: ["markdown", "copy"]) { $0.copyMarkdown() },
+        PaletteCommand(title: "Copy Screenshot", symbol: "camera.viewfinder", keywords: ["screenshot", "capture"]) { $0.selected.session.copyScreenshot() },
+        PaletteCommand(title: "Downloads", symbol: "arrow.down.circle", keywords: ["downloads", "files"]) { $0.showDownloads = true },
+        PaletteCommand(title: "Mute / Unmute Tab", symbol: "speaker.slash", keywords: ["mute", "unmute", "dempen"]) { $0.selected.session.toggleTabMuted() },
         PaletteCommand(title: "Duplicate Tab", symbol: "plus.square.on.square", keywords: ["duplicate", "copy tab"]) { $0.duplicate($0.selected) },
         PaletteCommand(title: "Close Tab", symbol: "xmark", keywords: ["close"]) { $0.close($0.selected) },
-        PaletteCommand(title: "Clear Loose Tabs", symbol: "sparkles", keywords: ["clear", "clean", "tidy"]) { $0.clearLooseTabs() },
+        PaletteCommand(title: "Clear Loose Tabs", symbol: "sparkles", keywords: ["clear", "clean"]) { $0.clearLooseTabs() },
         PaletteCommand(title: "Reopen Closed Tab", symbol: "arrow.uturn.backward", keywords: ["reopen", "undo", "restore"]) { $0.reopenClosedTab() },
         PaletteCommand(title: "New Private Tab", symbol: "eyeglasses", keywords: ["private", "incognito"]) { $0.addPrivateTab() },
         PaletteCommand(title: "New Group with This Tab", symbol: "folder.badge.plus", keywords: ["group", "folder"]) { $0.newGroup(with: $0.selected) },

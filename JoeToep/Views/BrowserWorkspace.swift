@@ -14,7 +14,22 @@ final class BrowserTab: ObservableObject, Identifiable {
     /// Short (AI or heuristic) title shown in the tab; `fullTitle` is the complete page title.
     @Published private(set) var title: String
     @Published private(set) var fullTitle: String
-    @Published var pinned: Bool
+    @Published var pinned: Bool { didSet { if pinned != oldValue { pinnedURL = pinned ? currentURL : nil } } }
+    /// V29: de pagina waarop je deze tab vastzette; "Back to Pinned Page" brengt je daar terug (Arc).
+    @Published var pinnedURL: URL?
+    /// V29: zelfgekozen naam (wint van de paginatitel).
+    @Published private(set) var customTitle: String?
+    func rename(to name: String?) {
+        let clean = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        customTitle = clean.isEmpty ? nil : String(clean.prefix(80))
+        if let customTitle { titleToken = UUID(); title = customTitle }
+        else { refreshTitle(pageTitle: session.pageTitle, url: currentURL) }
+    }
+    /// Is de vastgezette tab weggelopen van zijn eigen pagina?
+    var leftPinnedPage: Bool {
+        guard pinned, let pinnedURL, let key = SiteName.pageKey(pinnedURL) else { return false }
+        return key != SiteName.pageKey(currentURL)
+    }
     /// V21: in welke tabgroep deze tab zit (nil = los).
     @Published var groupID: UUID?
     /// V26: in welke Space (Arc) deze tab staat (nil = de eerste Space).
@@ -33,7 +48,9 @@ final class BrowserTab: ObservableObject, Identifiable {
         lastActive = saved.lastActive ?? Date(); pinned = saved.pinned ?? false; groupID = saved.groupID
         spaceID = saved.spaceID
         let initial = saved.title ?? TabTitleSummarizer.fallbackTitle(for: saved.url)
-        title = initial; fullTitle = initial
+        customTitle = saved.customTitle
+        pinnedURL = saved.pinned == true ? (saved.pinnedURL ?? saved.url) : nil   // V29
+        title = saved.customTitle ?? initial; fullTitle = initial
         session.restoredURL = saved.url
         session.restoredTime = saved.time; session.restoredPlaying = saved.playing ?? false
         session.$pageTitle.combineLatest(session.$currentURL)
@@ -57,8 +74,9 @@ final class BrowserTab: ObservableObject, Identifiable {
         guard url != nil || pageTitle != nil else { return }
         let token = UUID(); titleToken = token
         fullTitle = TabTitleSummarizer.cleanPageTitle(pageTitle, url: url)
+        if let customTitle { if title != customTitle { title = customTitle }; return }   // V29
         let value = TabTitleSummarizer.displayTitle(pageTitle: pageTitle, url: url) { [weak self] smart in
-            guard let self, self.titleToken == token else { return }
+            guard let self, self.titleToken == token, self.customTitle == nil else { return }
             self.title = smart
         }
         if title != value { title = value }
@@ -83,7 +101,9 @@ final class BrowserWorkspace: ObservableObject {
     /// V26: een andere tab gekozen (op welke manier dan ook: klik, sync, sneltoets, zoekbalk) → de Space
     /// volgt mee en Split View eindigt als de nieuwe tab er geen deel van is.
     @Published var selectedID: UUID { didSet { if selectedID != oldValue { selectionChanged(from: oldValue) } } }
-    @Published private(set) var closedTabs: [SavedBrowserTab] = []
+    /// V29: blijft na een herstart bewaard (nooit privétabs) — Library › Recently closed.
+    @Published private(set) var closedTabs: [SavedBrowserTab] = [] { didSet { if closedTabs != oldValue { store.saveClosed(closedTabs) } } }
+    func clearClosedTabs() { closedTabs = [] }
     /// V16: most-recently-used order for Ctrl+Tab.
     private var recent: [UUID] = []
     private var playbackObservers: [UUID: AnyCancellable] = [:]
@@ -154,6 +174,7 @@ final class BrowserWorkspace: ObservableObject {
         let store = suppliedStore ?? Self.defaultStore
         self.store = store
         _ = LaunchPrefs.started
+        closedTabs = store.loadClosed()
         if let saved = store.restore(lifetime: TabLifetime.stored().seconds) {
             tabs = saved.tabs.map { BrowserTab(saved: $0) }; selectedID = saved.selectedID
         } else {
@@ -744,7 +765,8 @@ final class BrowserWorkspace: ObservableObject {
     private static func saved(_ tab: BrowserTab, url override: URL? = nil) -> SavedBrowserTab {
         let session = tab.session
         let url = override ?? session.currentURL ?? session.restoredURL
-        var result = SavedBrowserTab(id: tab.id, url: url, lastActive: tab.lastActive, pinned: tab.pinned ? true : nil, title: tab.title, groupID: tab.groupID, spaceID: tab.spaceID)
+        var result = SavedBrowserTab(id: tab.id, url: url, lastActive: tab.lastActive, pinned: tab.pinned ? true : nil, title: tab.title, groupID: tab.groupID, spaceID: tab.spaceID,
+                                     customTitle: tab.customTitle, pinnedURL: tab.pinnedURL)
         if let point = session.resumePoint, let url, Self.sameVideo(point.url, url) {
             result.time = point.time; result.playing = point.playing
         } else if session.currentURL == nil, let restored = session.restoredURL, restored == url {
@@ -1043,7 +1065,16 @@ final class BrowserWorkspace: ObservableObject {
     }
     /// V28: hetzelfde overzicht zonder Ctrl vast te houden (⌥⌘T): blijft open tot je klikt of Esc geeft.
     private var switcherSticky = false
+    /// V29 (iPhone/iPad): schermvullend tabbladoverzicht met aanraakbediening.
+    @Published var showTabGrid = false
+    /// V29: panelen die vanuit menu's en de zoekbalk opengaan.
+    @Published var panel: WorkspacePanel?
     func toggleTabOverview() {
+        #if os(iOS)
+        if !showTabGrid { Self.active = self; TabPreviewStore.shared.capture(selected); showCommandBar = false }
+        showTabGrid.toggle()
+        return
+        #else
         if switcher != nil { cancelRecentCycle(); return }
         Self.active = self
         let order = Array(recentOrder().prefix(TabSwitcherOverlay.maxCards))
@@ -1052,6 +1083,7 @@ final class BrowserWorkspace: ObservableObject {
         recentCycle = order; switcherSticky = true
         switcher = TabSwitcherState(order: order, index: 0)
         EscapeStack.push(switcherEscapeID) { [weak self] in self?.cancelRecentCycle() }
+        #endif
     }
     func endRecentCycle() {
         if switcherSticky { return }
@@ -1075,7 +1107,9 @@ final class BrowserWorkspace: ObservableObject {
     /// New tab; without a URL it opens the start page with the search field focused.
     func addTab(url: URL?, privateMode: Bool = false, activate: Bool = true, after anchor: BrowserTab? = nil) {
         Self.active = self
-        let tab = BrowserTab(saved: SavedBrowserTab(url: url, spaceID: anchor?.spaceID ?? activeSpaceID), privateMode: privateMode)
+        // V29: "deze site altijd in die Space" — alleen voor nieuwe bestemmingen, niet voor links binnen een pagina.
+        let ruled = anchor == nil && !privateMode && V26Prefs.spacesEnabled() ? SiteRules.space(for: url, in: SiteRules.load()).flatMap { id in spaces.contains { $0.id == id } ? id : nil } : nil
+        let tab = BrowserTab(saved: SavedBrowserTab(url: url, spaceID: ruled ?? anchor?.spaceID ?? activeSpaceID), privateMode: privateMode)
         tab.session.userActivatedAt = Date()   // V22.2: zelf geopend → een video mag meteen spelen
         if url == nil {
             // V19.2: nieuwe-tab-pagina (standaard aan); anders zoals voorheen YouTube's zoekveld.
@@ -1265,7 +1299,7 @@ final class BrowserWorkspace: ObservableObject {
             var closedState = Self.saved(tab)
             closedState.playing = tab.session.isPlaying || tab.session.isInPictureInPicture
             closedTabs.insert(closedState, at: 0)
-            if closedTabs.count > 25 { closedTabs.removeLast() }
+            if closedTabs.count > 60 { closedTabs.removeLast() }
         }
         if !tab.isPrivate {
             if batchDepth > 0 { batchTombstones.append(tab.id) } else { Self.markClosed(tab.id) }   // V22.2
@@ -1305,9 +1339,13 @@ final class BrowserWorkspace: ObservableObject {
         if batchNeedsPersist { batchNeedsPersist = false; persist() }
         if batchNeedsIdleUpdate { batchNeedsIdleUpdate = false; updateIdleTimer() }
     }
-    func reopenClosedTab() {
-        guard !closedTabs.isEmpty else { return }
-        var saved = closedTabs.removeFirst()
+    func reopenClosedTab() { reopenClosedTab(at: 0) }
+    /// V29: elke gesloten tab is terug te halen, met zijn Space, groep, naam en afspeelpositie.
+    func reopenClosedTab(at index: Int) {
+        guard closedTabs.indices.contains(index) else { return }
+        var saved = closedTabs.remove(at: index)
+        if tabs.contains(where: { $0.id == saved.id }) { saved.id = UUID() }   // elders al heropend (sync)
+        if let group = saved.groupID, !groups.contains(where: { $0.id == group }) { saved.groupID = nil }
         saved.lastActive = Date()
         Self.unmarkClosed(saved.id)
         leaveCurrent()
@@ -1374,6 +1412,7 @@ final class BrowserWorkspace: ObservableObject {
         return true
     }
     func finishTabDrag() { persist() }
+    func saveTabs() { persist() }   // V29: na hernoemen
     func move(_ tab: BrowserTab, by offset: Int) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let target = min(max(index + offset, 0), tabs.count - 1)
@@ -1721,12 +1760,22 @@ struct PlayerShellView: View {
     @AppStorage("sidebarHiddenV21") private var sidebarHidden = false
     @State private var sidebarPeek = false
     private var useSidebar: Bool { SidebarPrefs.enabled(sidebarSetting) }
+    // V29: iPhone met één rustige balk onderaan.
+    #if os(iOS)
+    @AppStorage(PhoneLayout.key) private var phoneSimpleSetting = true
+    private var phoneBar: Bool { PhoneLayout.simple(phoneSimpleSetting) }
+    #else
+    private let phoneBar = false
+    #endif
     @State private var windowIsFullscreen = false
     // V28: zwevende pagina en ruimte.
     @AppStorage(Air.cardKey) private var floatingPage = true
     @AppStorage(Air.cardRadiusKey) private var pageRadius = 12.0
     @AppStorage(Air.key) private var interfaceSpacing = 1.0
     private var pageFloats: Bool { floatingPage && useSidebar && (!sidebarHidden || sidebarPeek) && !chrome.tabsHidden }
+    #if os(iOS)
+    private var phoneCorner: CGFloat { phoneBar && floatingPage && !workspace.selected.session.isVideoStage && !chrome.buttonsHidden ? CGFloat(pageRadius) : 0 }
+    #endif
     private var pageGutter: CGFloat { (8 * Air.clamp(interfaceSpacing)).rounded() }
     @AppStorage(V26Prefs.Key.assistantWidth) private var assistantWidthSetting = 340.0
     /// V26: assistent als zijpaneel (Mac/iPad) of als blad (iPhone).
@@ -1777,7 +1826,7 @@ struct PlayerShellView: View {
             closeWindow: { dismissWindow() }, reload: { workspace.selected.session.reload() },
             openSettings: { workspace.showCommandBar = false; NotificationCenter.default.post(name: .joeToepOpenSettings, object: workspace.selected.session) },
             newPrivateTab: workspace.addPrivateTab, reopenClosedTab: workspace.reopenClosedTab,
-            editAddress: { if CommandBarPrefs.overlayForAddress { workspace.requestEditAddress() } else { editingAddress = true } }, find: showFind,
+            editAddress: { if CommandBarPrefs.overlayForAddress || phoneBar { workspace.requestEditAddress() } else { editingAddress = true } }, find: showFind,
             toggleBookmark: toggleBookmark, showLibrary: { showingLibrary = true },
             nextTab: workspace.selectNext, previousTab: workspace.selectPrevious,
             selectTab: { index in index >= 8 ? workspace.select(index: workspace.visibleTabs.count - 1) : workspace.select(index: index) },
@@ -1870,7 +1919,7 @@ struct PlayerShellView: View {
         }
         VStack(spacing: 0) {
             // V20: tabbalk kan automatisch verbergen (Instellingen › Top bar auto-hide).
-            if !useSidebar && (!chrome.tabsHidden || editingAddress) {
+            if !useSidebar && !phoneBar && (!chrome.tabsHidden || editingAddress) {
                 TabBarView(workspace: workspace, settings: settings, editing: $editingAddress,
                            leading: oneBar && !chrome.buttonsHidden ? AnyView(oneBarPart(.leading)) : nil,
                            trailing: oneBar && !chrome.buttonsHidden ? AnyView(oneBarPart(.trailing)) : nil,
@@ -1908,6 +1957,10 @@ struct PlayerShellView: View {
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             // V28: de pagina als zwevende kaart naast de zijbalk (Arc); anders gewoon van rand tot rand.
             .clipShape(RoundedRectangle(cornerRadius: pageFloats ? CGFloat(pageRadius) : 0, style: .continuous))
+            #if os(iOS)
+            // V29: op de iPhone loopt de pagina met ronde hoeken uit boven de balk.
+            .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: phoneCorner, bottomTrailingRadius: phoneCorner, style: .continuous))
+            #endif
             .padding(.vertical, pageFloats ? pageGutter : 0).padding(.trailing, pageFloats ? pageGutter : 0)
             .animation(theme.anim(.tabs), value: workspace.selectedID)
             .animation(Motion.quick(0.22), value: splitShape)
@@ -1925,6 +1978,13 @@ struct PlayerShellView: View {
                         .onTapGesture { withAnimation(Motion.quick()) { sidebarPeek = true } }
                 }
             }
+            #if os(iOS)
+            if phoneBar && !workspace.selected.session.isVideoStage && !chrome.buttonsHidden {
+                PhoneBar(workspace: workspace, session: workspace.selected.session, settings: settings, actions: actions)
+                    .simultaneousGesture(TapGesture().onEnded { chrome.reveal() })
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            #endif
         }
         // V26: pagina-assistent als zijpaneel rechts (Mac/iPad; op iPhone een blad).
         if workspace.showAssistant && assistantAsSidePanel {
@@ -1934,6 +1994,11 @@ struct PlayerShellView: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
         }
         }
+        #if os(iOS)
+        // V29: het toetsenbord schuift over de pagina in plaats van haar te verkleinen (dat gaf een schok); de webweergave
+        // scrolt zelf naar het invoerveld.
+        .ignoresSafeArea(phoneBar ? .keyboard : [], edges: .bottom)
+        #endif
         .background { if pageFloats { SidebarBackdrop(workspace: workspace).ignoresSafeArea() } }   // V28
         .animation(Motion.quick(0.22), value: workspace.showAssistant)
         .animation(Motion.quick(0.22), value: sidebarHidden)
@@ -1953,6 +2018,20 @@ struct PlayerShellView: View {
             }
         }
         .animation(Motion.fade(0.18), value: workspace.peekTab?.id)
+        #if os(iOS)
+        // V29: tabbladoverzicht.
+        .overlay {
+            if workspace.showTabGrid {
+                TabGrid(workspace: workspace).transition(.opacity.combined(with: .scale(scale: 0.97))).zIndex(25)
+            }
+        }
+        .animation(Motion.quick(0.22), value: workspace.showTabGrid)
+        #endif
+        // V29: hernoemen, notitie, site-instellingen.
+        .sheet(item: $workspace.panel) { panel in
+            PanelSheet(workspace: workspace, panel: panel)
+                .environment(\.joeToepTheme, theme).preferredColorScheme(theme.style.colorScheme).tint(theme.accent)
+        }
         // V28: Ctrl-Tab-overzicht met grote voorbeelden.
         .overlay {
             if let state = workspace.switcher {
@@ -2051,7 +2130,8 @@ struct PlayerShellView: View {
             // V18: joetoep://… (Opdrachten/deelmenu-omweg op iPhone/iPad) → gewone webpagina.
             if let web = DefaultBrowser.webURL(fromCustom: url) { workspace.addTab(url: web); return }
             guard ["http", "https", "file"].contains(url.scheme?.lowercased() ?? "") else { return }
-            workspace.addTab(url: url)
+            if V29Prefs.opensExternalInPeek, url.scheme?.lowercased() != "file", V26Prefs.peekEnabled() { workspace.openPeek(url, from: nil) }   // V29 (Arc: Little Arc)
+            else { workspace.addTab(url: url) }
         }
         // V17.1: "Open in nieuw venster" — alleen het actieve venster opent het nieuwe venster.
         .onReceive(NotificationCenter.default.publisher(for: WindowOpener.notification)) { _ in
@@ -2081,7 +2161,7 @@ struct PlayerShellView: View {
                 Button("Close window") { dismissWindow() }.keyboardShortcut("w", modifiers: [.command, .shift])
                 Button("Picture in Picture") { workspace.selected.session.togglePictureInPicture() }.keyboardShortcut("z", modifiers: .option)
                 Button("Settings") { actions.openSettings() }.keyboardShortcut(",", modifiers: .command)
-                Button("Address") { editingAddress = true }.keyboardShortcut("l", modifiers: .command)
+                Button("Address") { actions.editAddress() }.keyboardShortcut("l", modifiers: .command)
                 Button("Find") { showFind() }.keyboardShortcut("f", modifiers: .command)
                 Button("Bookmark") { toggleBookmark() }.keyboardShortcut("d", modifiers: .command)
                 Button("Library") { showingLibrary = true }.keyboardShortcut("y", modifiers: .command)
@@ -2098,6 +2178,7 @@ struct PlayerShellView: View {
                 Button("Page Assistant") { actions.toggleAssistant() }.keyboardShortcut("e", modifiers: .command)
                 Button("Boost") { actions.editBoost() }.keyboardShortcut("b", modifiers: [.command, .option])
                 Button("New Space") { actions.newSpace() }.keyboardShortcut("n", modifiers: [.command, .control])
+                Button("All Tabs") { workspace.toggleTabOverview() }.keyboardShortcut("t", modifiers: [.command, .option])
                 Button("Next Space") { actions.nextSpace() }.keyboardShortcut("]", modifiers: [.command, .control])
                 Button("Previous Space") { actions.previousSpace() }.keyboardShortcut("[", modifiers: [.command, .control])
                 ForEach(1..<10) { number in

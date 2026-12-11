@@ -104,6 +104,10 @@
       video.style.setProperty("transform-origin", "center center", "important");
     }
   };
+  // V29: de gedempte voorvertoning in een YouTube-overzicht (startpagina, zoeken, kanaal) is geen afspelende video.
+  // Anders ging hij bij een tabwissel naar PiP, pauzeerde hij andere tabs en bleef het scherm aan.
+  const isFeedPreview = video => Boolean(video && video.muted && /(^|\.)youtube\.com$/i.test(location.hostname) &&
+    !/^\/(watch|shorts\/|live\/|embed\/)/.test(location.pathname) && !isPiP(video) && !isFullscreen(video));
   const snapshot = () => {
     const next = chooseVideo();
     if (active !== next) {
@@ -114,10 +118,11 @@
       zoom = 1; gesture = null;
     }
     if (active) attach(active);
+    const preview = isFeedPreview(active);
     const result = {
       videoID: active ? ids.get(active) : 0,
-      playing: Boolean(active && !active.paused && !active.ended),
-      buffering: Boolean(active && !active.paused && active.readyState < 3),
+      playing: Boolean(active && !active.paused && !active.ended && !preview),
+      buffering: Boolean(active && !active.paused && active.readyState < 3 && !preview),
       fullscreen: isFullscreen(active),
       stage: Boolean(active && document.documentElement?.hasAttribute?.("data-joetoep-stage")),
       pip: isPiP(active),
@@ -138,7 +143,7 @@
     observed.add(video); ids.set(video, ++serial);
     const changed = () => { report(); if (video === active) applyVisuals(video); };
     for (const event of ["play", "playing", "pause", "waiting", "canplay", "ended", "emptied",
-      "loadedmetadata", "resize", "enterpictureinpicture", "leavepictureinpicture"]) {
+      "loadedmetadata", "resize", "volumechange", "enterpictureinpicture", "leavepictureinpicture"]) {
       video.addEventListener(event, changed, { passive: true });
     }
     video.addEventListener("webkitpresentationmodechanged", () => {

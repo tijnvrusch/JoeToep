@@ -14,7 +14,7 @@ struct PlayerControlBar: View {
     var actions: WorkspaceActions? = nil
     let showSettings: () -> Void
     /// V21: hele balk, of alleen het linker- of rechterdeel (voor de Safari-achtige ene balk).
-    enum Part { case full, leading, trailing }
+    enum Part { case full, leading, trailing, media }   // V29: media = alleen mediaknoppen (iPhone)
     var part: Part = .full
     /// V21: vaste knopgrootte in de ene balk (anders passend gemaakt op de breedte).
     var fixedButtonSize: CGFloat? = nil
@@ -90,6 +90,7 @@ struct PlayerControlBar: View {
         switch part {
         case .full: fullBar
         case .leading: leadingButtons.modifier(PanelSheets(bar: self))
+        case .media: mediaButtons.modifier(PanelSheets(bar: self))
         case .trailing: HStack(spacing: 0) { trailingButtons }.modifier(PanelSheets(bar: self))
         }
     }
@@ -124,6 +125,29 @@ struct PlayerControlBar: View {
                 control("gearshape", "Settings · hold to search tabs", action: showSettings, secondary: { showingTabSearch = true })
                     .accessibilityIdentifier("toolbar.settings")
             }
+    }
+
+    /// V29 (iPhone): alleen de mediaknoppen, gelijk verdeeld.
+    private var mediaButtons: some View {
+        HStack(spacing: 0) {
+            #if os(iOS)
+            if settings.showAirPlayButton {
+                control("airplay.video", "AirPlay video · hold for fullscreen", action: session.showVideoAirPlay, secondary: session.openFullscreenFallback)
+                Spacer(minLength: 0)
+            }
+            #endif
+            if settings.showQualityButton { qualityMenu; Spacer(minLength: 0) }
+            speedControl
+            Spacer(minLength: 0)
+            PiPButton(session: session, size: buttonSize, iconSize: iconSize)
+            if showMediaHub { Spacer(minLength: 0); MediaHubButton(size: buttonSize, iconSize: iconSize) }
+            Spacer(minLength: 0)
+            control("slider.horizontal.3", "Creator tools · hold for speed panel", action: { showingCreatorTools = true }, secondary: { showingSpeedPanel = true })
+            if settings.showDownloadButton && !session.isOnYouTube {
+                Spacer(minLength: 0)
+                control("arrow.down.circle", "Download for offline · hold for downloads", action: { showingDownload = true }, secondary: { showingDownloadsList = true })
+            }
+        }
     }
 
     private var fullBar: some View {

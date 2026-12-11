@@ -6,7 +6,7 @@ final class PiPDeviceTests: XCTestCase {
         // fullscreen video; a small inline player cannot enter PiP after the app is left.
         XCTExpectFailure("Inline automatic PiP needs the Apple streaming engine (360p)", strict: false)
         let app = XCUIApplication()
-        app.launchArguments = ["--uitesting", "--skip-onboarding"]
+        app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO", "--skip-onboarding"]
         app.launch()
         let play = app.webViews.buttons["Play test video"]
         XCTAssertTrue(play.waitForExistence(timeout: 20)); play.tap()
@@ -31,7 +31,7 @@ final class PiPDeviceTests: XCTestCase {
     @MainActor func testSystemFullscreenPiPRemainsVisible() throws { try compareEntry(fullscreen: true) }
     @MainActor private func compareEntry(fullscreen: Bool) throws {
         #if os(iOS)
-        let app = XCUIApplication(); app.launchArguments = ["--uitesting", "--skip-onboarding"];app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO", "--skip-onboarding"];app.launch()
         let play = app.webViews.buttons["Play test video"]
         XCTAssertTrue(play.waitForExistence(timeout: 15));play.tap()
         XCTAssertTrue(app.webViews.staticTexts["State: playing"].waitForExistence(timeout: 8))
@@ -53,7 +53,7 @@ final class PiPDeviceTests: XCTestCase {
 extension PiPDeviceTests {
     @MainActor func testRepeatedFullscreenBackgroundReturnsAndCamera() throws {
         #if os(iOS)
-        let app = XCUIApplication(); app.launchArguments = ["--uitesting", "--skip-onboarding"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO", "--skip-onboarding"]; app.launch()
         let play = app.webViews.buttons["Play test video"]
         XCTAssertTrue(play.waitForExistence(timeout: 15)); play.tap()
         XCTAssertTrue(app.webViews.staticTexts["State: playing"].waitForExistence(timeout: 8))
@@ -81,7 +81,7 @@ extension PiPDeviceTests {
     }
     @MainActor func testVideoAirPlayToolbarOpensRoutePicker() throws {
         #if os(iOS)
-        let app = XCUIApplication();app.launchArguments = ["--uitesting", "--skip-onboarding"];app.launch()
+        let app = XCUIApplication();app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO", "--skip-onboarding"];app.launch()
         let play = app.webViews.buttons["Play test video"]
         XCTAssertTrue(play.waitForExistence(timeout: 15));play.tap()
         app.buttons["toolbar.airplay"].tap();sleep(2)
@@ -99,7 +99,7 @@ extension PiPDeviceTests {
 extension PiPDeviceTests {
     @MainActor func testLongPressResetsNativePiPWithoutReloadingVideo() throws {
         #if os(iOS)
-        let app = XCUIApplication(); app.launchArguments = ["--uitesting", "--skip-onboarding"];app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO", "--skip-onboarding"];app.launch()
         let play = app.webViews.buttons["Play test video"]
         XCTAssertTrue(play.waitForExistence(timeout: 15));play.tap()
         XCTAssertTrue(app.webViews.staticTexts["State: playing"].waitForExistence(timeout: 10))

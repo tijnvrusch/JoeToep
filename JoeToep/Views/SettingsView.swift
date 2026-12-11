@@ -108,6 +108,7 @@ struct SettingsView: View {
                     link(SettingHelp.v26Page, "square.stack.3d.up.fill", .purple, "Spaces, Split View, Peek, Boosts and the page assistant") { V26Settings() }
                     link(SettingHelp.v27Page, "battery.75percent", .green, "Power profiles, video quality cap and background time") { PowerSettings() }
                     link(SettingHelp.v28Page, "rectangle.stack", .indigo, "Spacing, floating page, Ctrl-Tab overview and shortcuts") { V28Settings() }
+                    link(SettingHelp.v29Page, "wand.and.sparkles", .orange, "Search shortcuts, sites per Space, Peek and gestures") { V29Settings() }
                 }
                 Section("Watching & listening") {
                     link("Playback & Picture in Picture", "pip.fill", .red, "Fullscreen, theater mode, speed, gestures, PiP") { PlaybackSettings(settings: settings, session: session) }
@@ -229,6 +230,7 @@ struct SettingsView: View {
         case "Internals & diagnostics": AdvancedSettings(settings: settings, session: session).navigationTitle(name)
         case SettingHelp.v26Page: V26Settings().navigationTitle(name)
         case SettingHelp.v27Page: PowerSettings().navigationTitle(name)
+        case SettingHelp.v29Page: V29Settings().navigationTitle(name)
         case SettingHelp.v28Page: V28Settings().navigationTitle(name)
         default: PlaybackSettings(settings: settings, session: session).navigationTitle("Playback & Picture in Picture")
         }

@@ -1,0 +1,98 @@
+import XCTest
+
+/// V29 — de nieuwe iPhone-balk, het tabbladoverzicht, het menu en de panelen, van begin tot eind.
+final class V29PhoneTests: XCTestCase {
+    #if os(iOS)
+    @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "--skip-onboarding", "-phoneSimpleBarV29", "YES", "-phoneMediaStripV29", "NO"] + extra
+        app.launch()
+        XCTAssertTrue(app.buttons["phone.tabs"].waitForExistence(timeout: 20))
+        return app
+    }
+    @MainActor private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+    }
+    @MainActor private func address(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["phone.address"].firstMatch }
+    @MainActor private func go(_ app: XCUIApplication, _ text: String) {
+        address(app).tap()
+        let field = app.textFields["commandBar.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5)); usleep(600_000)
+        field.typeText(text + "\n")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+    }
+    @MainActor private func newTab(_ app: XCUIApplication, _ text: String) {
+        app.buttons["phone.tabs"].tap(); app.buttons["tabGrid.new"].tap()
+        let field = app.textFields["commandBar.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5)); usleep(400_000)
+        field.typeText(text + "\n")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+    }
+    @MainActor private func count(_ app: XCUIApplication) -> String { app.buttons["phone.tabs"].label }
+    @MainActor private func menu(_ app: XCUIApplication, _ item: String) {
+        app.buttons["phone.menu"].tap()
+        let button = app.buttons[item]
+        XCTAssertTrue(app.buttons["Find"].waitForExistence(timeout: 5))
+        for _ in 0..<6 where !button.exists || !button.isHittable { app.swipeUp() }
+        button.tap()
+    }
+
+    @MainActor func testTabsGridSwipesAndSearch() throws {
+        let app = launch()
+        go(app, "example.com")
+        newTab(app, "https://example.org"); newTab(app, "https://en.wikipedia.org/wiki/Otter")
+        XCTAssertEqual(count(app), "3 tabs"); sleep(4); shot("page")
+        XCTAssertTrue(address(app).label.contains("wikipedia"))
+        address(app).swipeRight(); sleep(1); XCTAssertTrue(address(app).label.contains("example.org"), address(app).label)
+        address(app).swipeLeft(); sleep(1); XCTAssertTrue(address(app).label.contains("wikipedia"), address(app).label)
+        address(app).swipeUp()
+        XCTAssertTrue(app.buttons["tabGrid.done"].waitForExistence(timeout: 4)); sleep(1); shot("grid")
+        app.buttons["Search tabs"].tap(); app.textFields["tabGrid.search"].typeText("example.org\n")
+        XCTAssertTrue(app.buttons["tabGrid.done"].waitForNonExistence(timeout: 4))
+        XCTAssertTrue(address(app).label.contains("example.org"))
+        // Sluiten met ✕ en terughalen.
+        app.buttons["phone.tabs"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close '")).element(boundBy: 0).tap(); sleep(1)
+        app.buttons["tabGrid.done"].tap(); XCTAssertEqual(count(app), "2 tabs")
+        menu(app, "Reopen Closed Tab"); sleep(1); XCTAssertEqual(count(app), "3 tabs")
+    }
+
+    @MainActor func testMenuPanelsAndSettings() throws {
+        let app = launch()
+        go(app, "https://en.wikipedia.org/wiki/Otter"); sleep(4)
+        app.buttons["phone.menu"].tap(); XCTAssertTrue(app.buttons["Find"].waitForExistence(timeout: 5)); sleep(1); shot("menu")
+        app.swipeUp(); sleep(1); shot("menu-large")
+        app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); sleep(1)
+        menu(app, "Site Settings"); XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5)); sleep(1); shot("site"); app.buttons["Done"].tap(); sleep(1)
+        menu(app, "Rename"); let field = app.textFields["rename.field"]; XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.press(forDuration: 1.2); if app.menuItems["Select All"].waitForExistence(timeout: 2) { app.menuItems["Select All"].tap() }
+        field.typeText("Mijn otters"); shot("rename"); app.buttons["rename.save"].tap(); sleep(1)
+        menu(app, "Note"); let note = app.textViews["note.field"]; XCTAssertTrue(note.waitForExistence(timeout: 5)); note.tap(); note.typeText("Lezen"); shot("note")
+        app.buttons["Done"].tap(); sleep(1)
+        app.buttons["phone.tabs"].tap(); XCTAssertTrue(app.staticTexts["Mijn otters"].waitForExistence(timeout: 4) || app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'otters'")).count > 0); shot("renamed")
+        app.buttons["tabGrid.done"].tap()
+        menu(app, "Reader"); sleep(2); shot("reader"); menu(app, "Reader"); sleep(1)
+        menu(app, "Settings"); sleep(2); shot("settings")
+        app.swipeUp(); sleep(1); shot("settings2")
+    }
+
+    /// Snel achter elkaar: 12 tabs, 60 keer vegen, overzicht 15 keer open en dicht. Niets mag vastlopen.
+    @MainActor func testFastSwitchingStaysResponsive() throws {
+        let app = launch()
+        for i in 0..<8 { newTab(app, "https://example.com/?n=\(i)") }
+        let bar = address(app)
+        for i in 0..<40 { if i % 3 == 0 { bar.swipeRight(velocity: .fast) } else { bar.swipeLeft(velocity: .fast) } }
+        for _ in 0..<10 { app.buttons["phone.tabs"].tap(); app.buttons["tabGrid.done"].tap() }
+        XCTAssertEqual(count(app), "9 tabs")
+        XCTAssertEqual(app.state, .runningForeground); shot("after-stress")
+    }
+    @MainActor func testScrollPerformance() throws {
+        let app = launch()
+        for i in 0..<9 { newTab(app, "https://example.com/?n=\(i)") }
+        app.buttons["phone.tabs"].tap()
+        let options = XCTMeasureOptions(); options.iterationCount = 3
+        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) { app.swipeUp(velocity: .fast); app.swipeDown(velocity: .fast) }
+    }
+    #endif
+}

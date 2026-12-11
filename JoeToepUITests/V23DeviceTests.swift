@@ -6,7 +6,7 @@ final class V23DeviceTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = true
         app = XCUIApplication()
-        app.launchArguments = ["--uitesting", "--skip-onboarding"]
+        app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO", "--skip-onboarding"]
     }
     private func attach(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot)

@@ -97,12 +97,16 @@ struct DownloadSheet: View {
 struct DownloadsView: View {
     @ObservedObject private var manager = DownloadManager.shared
     @State private var playing: DownloadItem?
+    @ObservedObject private var files = FileDownloads.shared   // V29: gewone bestanden
 
     var body: some View {
         List {
-            if manager.items.isEmpty && manager.remote.isEmpty {
+            if manager.items.isEmpty && manager.remote.isEmpty && files.items.isEmpty {
                 ContentUnavailableView("No downloads yet", systemImage: "arrow.down.circle",
-                                       description: Text("Tap the download button while a video plays on a site that offers the file. Downloads work without internet."))
+                                       description: Text("Files you download from websites appear here, and videos or audio you save for offline."))
+            }
+            if !files.items.isEmpty {
+                Section("Files") { ForEach(files.items) { fileRow($0) } }
             }
             if !manager.items.isEmpty {
                 Section {
@@ -132,6 +136,35 @@ struct DownloadsView: View {
         }
         .navigationTitle("Downloads")
         .sheet(item: $playing) { item in OfflinePlayer(item: item) }
+    }
+
+    private func fileRow(_ item: FileDownload) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "doc").frame(width: 28).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.name).lineLimit(2)
+                switch item.state {
+                case .running: ProgressView(value: min(1, item.progress)).progressViewStyle(.linear)
+                case .done: Text(files.fileExists(item) ? ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file) : "Moved or deleted").font(.caption).foregroundStyle(.secondary)
+                case .failed: Text(item.error ?? "Failed").font(.caption).foregroundStyle(.red)
+                }
+            }
+            Spacer()
+            switch item.state {
+            case .running: Button { files.cancel(item) } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain).accessibilityLabel("Cancel")
+            case .failed: Button { files.retry(item) } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.plain).accessibilityLabel("Try again")
+            case .done:
+                if files.fileExists(item) {
+                    #if os(macOS)
+                    Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)]) } label: { Image(systemName: "folder") }
+                        .buttonStyle(.plain).help("Show in Finder")
+                    #endif
+                    ShareLink(item: URL(fileURLWithPath: item.path)) { Image(systemName: "square.and.arrow.up") }.buttonStyle(.plain)
+                }
+            }
+        }
+        .contextMenu { Button("Remove", role: .destructive) { files.remove(item) } }
+        .swipeActions { Button("Remove", role: .destructive) { files.remove(item) } }
     }
 
     @ViewBuilder private func row(_ item: DownloadItem) -> some View {

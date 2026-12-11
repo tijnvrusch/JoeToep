@@ -25,6 +25,9 @@ struct TabPlayerView: View {
     @AppStorage("autoHideRevealEdgeV20") private var autoHideRevealEdge = true
     @AppStorage("oneBarLayoutV21") private var oneBarSetting = true
     @AppStorage("sidebarTabsV21") private var sidebarSetting = false
+    #if os(iOS)
+    @AppStorage(PhoneLayout.key) private var phoneSimple = true   // V29: de iPhone-balk staat in PlayerShellView
+    #endif
     @Environment(\.joeToepTheme) private var theme
     // Leest de systeeminstelling "Beweging verminderen" (toegankelijkheid).
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -94,7 +97,7 @@ struct TabPlayerView: View {
                 .clipped()
                 // Op iPhone/iPad staat de bedieningsbalk juist ONDERaan.
                 #if os(iOS)
-                if !session.isVideoStage && !chrome.buttonsHidden && !LayoutPrefs.buttonsElsewhere(oneBar: oneBarSetting, sidebar: sidebarSetting) {
+                if !PhoneLayout.simple(phoneSimple) && !session.isVideoStage && !chrome.buttonsHidden && !LayoutPrefs.buttonsElsewhere(oneBar: oneBarSetting, sidebar: sidebarSetting) {
                 PlayerControlBar(session: session, settings: settings, availableWidth: geometry.size.width, actions: actions) {
                     showingSettings = true
                 }

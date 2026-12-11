@@ -74,11 +74,7 @@ struct LibraryView: View {
                     // mee, zodat we weten of het het meest recent gesloten tabblad is.
                     ForEach(Array(workspace.closedTabs.enumerated()), id: \.element.id) { index, saved in
                         Button {
-                            // Het eerst gesloten (index 0) tabblad heropenen we
-                            // via de speciale "reopen"-functie; anders openen
-                            // we gewoon de URL opnieuw als nieuw tabblad.
-                            if index == 0 { workspace.reopenClosedTab() }
-                            else if let url = saved.url { workspace.addTab(url: url) }
+                            workspace.reopenClosedTab(at: index)   // V29: elke tab komt volledig terug
                             dismiss()
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
@@ -104,12 +100,17 @@ struct LibraryView: View {
                     }
                 }
             }
+            .toolbar {   // V29
+                if section == .closed && !workspace.closedTabs.isEmpty {
+                    ToolbarItem(placement: .destructiveAction) { Button("Clear", role: .destructive) { workspace.clearClosedTabs() } }
+                }
+            }
             // .confirmationDialog toont een keuzemenu (actiesheet) zodra
             // confirmClear op true wordt gezet, om per ongeluk wissen te voorkomen.
             .confirmationDialog("Clear browsing history?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Last hour", role: .destructive) { library.clearHistory(since: Date().addingTimeInterval(-3600)) }
                 Button("Today", role: .destructive) { library.clearHistory(since: Calendar.current.startOfDay(for: Date())) }
-                Button("All history", role: .destructive) { library.clearHistory() }
+                Button("All history", role: .destructive) { library.clearHistory(); workspace.clearClosedTabs() }   // V29: ook de gesloten tabs
                 Button("Cancel", role: .cancel) {}
             }
         }

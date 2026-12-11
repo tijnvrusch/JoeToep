@@ -12,7 +12,7 @@ PAIR = re.compile(r'(?<![\w:] )"((?:[^"\\]|\\.)*)":\s*"((?:[^"\\]|\\.)*)"')
 const = dict(re.findall(r'static let (v\d+Page) = "([^"]+)"', help_src))
 pages = dict(PAIR.findall(dictionary("v20Pages"))); pages.update(dict(PAIR.findall(dictionary("pages"))))
 titles = {}
-for d in ("texts", "v20Texts", "v26Texts", "v27Texts", "v28Texts"):
+for d in ("texts", "v20Texts", "v26Texts", "v27Texts", "v28Texts", "v29Texts"):
     for t, _ in PAIR.findall(dictionary(d)):
         fallback = const.get(d.replace("Texts", "Page"), "Playback & Picture in Picture")
         titles[t] = pages.get(t, fallback)

@@ -182,6 +182,15 @@ extension SettingHelp {
         "Tabs shown": "How many recent tabs the Ctrl-Tab overview shows at most.",
     ]
 
+    static let v29Page = "Shortcuts, sites & gestures"
+    static let v29Texts: [String: String] = [
+        "One simple bar": "iPhone: one calm bar at the bottom instead of tabs at the top and ten buttons at the bottom.",
+        "Open links from other apps in Peek": "Shows a link from Mail, Messages and so on in a floating window first.",
+        "Swipe the sidebar to switch Spaces": "Two fingers sideways over the sidebar goes to the next or previous Space.",
+        "Search shortcuts": "Search any site from the search bar: “w otters” searches Wikipedia.",
+        "Sites and Spaces": "Always open a site in the same Space.",
+    ]
+
     /// V20: uitleg + pagina van de nieuwe instellingen (apart, zodat er nooit dubbele sleutels ontstaan).
     static let v20Texts: [String: String] = [
         "Spotify": "Control the Spotify app on your Mac from JoeToep: play, pause, next, volume, shuffle, repeat.",
@@ -359,7 +368,7 @@ extension SettingHelp {
         let q = query.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         guard !q.isEmpty else { return [] }
         let words = q.split(separator: " ").map(String.init)
-        let all = texts.merging(v20Texts) { a, _ in a }.merging(v26Texts) { a, _ in a }.merging(v27Texts) { a, _ in a }.merging(v28Texts) { a, _ in a }
+        let all = texts.merging(v20Texts) { a, _ in a }.merging(v26Texts) { a, _ in a }.merging(v27Texts) { a, _ in a }.merging(v28Texts) { a, _ in a }.merging(v29Texts) { a, _ in a }
         return all.compactMap { title, help in
             if !advanced && advancedOnly.contains(title) { return nil }
             #if os(iOS)
@@ -367,7 +376,7 @@ extension SettingHelp {
             #endif
             let hay = (title + " " + help).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             guard words.allSatisfy({ hay.contains($0) }) else { return nil }
-            return (title, help, pages[title] ?? v20Pages[title] ?? (v28Texts[title] != nil ? v28Page : v27Texts[title] != nil ? v27Page : v26Texts[title] != nil ? v26Page : "Playback & Picture in Picture"))
+            return (title, help, pages[title] ?? v20Pages[title] ?? (v29Texts[title] != nil ? v29Page : v28Texts[title] != nil ? v28Page : v27Texts[title] != nil ? v27Page : v26Texts[title] != nil ? v26Page : "Playback & Picture in Picture"))
         }
         .sorted { a, b in
             let aTitle = a.title.lowercased().contains(q), bTitle = b.title.lowercased().contains(q)
