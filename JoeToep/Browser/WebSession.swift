@@ -199,7 +199,7 @@ final class WebSession: NSObject, ObservableObject {
     }
     var isTestMode: Bool {
         #if DEBUG
-        ProcessInfo.processInfo.arguments.contains("--uitesting")
+        ProcessInfo.processInfo.arguments.contains("--uitesting") && !ProcessInfo.processInfo.arguments.contains("--live-pages")   // V29: echte pagina, wel losse testopslag
         #else
         false
         #endif

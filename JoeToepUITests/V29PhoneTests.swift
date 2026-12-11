@@ -6,7 +6,7 @@ final class V29PhoneTests: XCTestCase {
     @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--uitesting", "--skip-onboarding", "-phoneSimpleBarV29", "YES", "-phoneMediaStripV29", "NO"] + extra
+        app.launchArguments = ["--uitesting", "--live-pages", "--skip-onboarding", "-phoneSimpleBarV29", "YES", "-phoneMediaStripV29", "NO"] + extra
         app.launch()
         XCTAssertTrue(app.buttons["phone.tabs"].waitForExistence(timeout: 20))
         return app
