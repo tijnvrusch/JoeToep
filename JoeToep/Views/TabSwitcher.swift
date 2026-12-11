@@ -16,14 +16,29 @@ final class TabPreviewStore: ObservableObject {
     static let shared = TabPreviewStore()
     @Published private(set) var images: [UUID: TabPreviewImage] = [:]
     private var order: [UUID] = []
-    private let limit = 40
+    /// V29: per platform zo groot als de kaarten echt zijn. Voorheen 640 pt breed × de schermschaal: op een iPhone
+    /// ±25 MB per plaatje, en tot 40 plaatjes.
+    private var limit: Int {
+        #if os(macOS)
+        40
+        #else
+        24
+        #endif
+    }
+    static var previewWidth: CGFloat {
+        #if os(macOS)
+        420
+        #else
+        UIDevice.current.userInterfaceIdiom == .pad ? 300 : 220
+        #endif
+    }
 
     /// Maakt een plaatje van wat de tab nu toont (alleen als de webview echt in beeld/geladen is).
     func capture(_ tab: BrowserTab) {
         let web = tab.session.webView
         guard web.bounds.width > 40, web.bounds.height > 40, web.url != nil else { return }
         let config = WKSnapshotConfiguration()
-        config.snapshotWidth = NSNumber(value: Double(min(web.bounds.width, 640)))
+        config.snapshotWidth = NSNumber(value: Double(min(web.bounds.width, Self.previewWidth)))
         config.afterScreenUpdates = false
         let id = tab.id
         web.takeSnapshot(with: config) { [weak self] image, _ in

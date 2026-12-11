@@ -5,6 +5,7 @@
 - Een nieuwe tab of een andere tab schuift zacht in beeld, in de richting waarin je veegt.
 
 **Opgelost**
+- Geheugen: de voorbeeldplaatjes in het tabbladoverzicht waren veel groter dan nodig (op de iPhone tot ±25 MB per tab). Ze zijn nu zo groot als de kaarten: per plaatje ongeveer acht keer kleiner, en er worden er op iPhone en iPad hooguit 24 bewaard (was 40).
 - Lukte PiP niet bij het wisselen van tab (bijvoorbeeld als PiP in iOS uit staat), dan speelde de video onzichtbaar door in de andere tab en verscheen de PiP-noodknop in een tab die je niet zag. Nu pauzeert de video.
 - iPhone-instellingen: Look, switcher & shortcuts toonde instellingen voor de zijbalk, de overlaybreedte en Ctrl-Tab, die op de iPhone niet bestaan. Menu bar & buttons zegt nu dat de knoppen alleen voor de klassieke indeling zijn, met de schakelaar voor de rustige balk bovenaan.
 - Knoppen die in de rustige zijbalk onzichtbaar waren (Space-knoppen, Clear, het Space-menu), bleven aanklikbaar. Zo kon je per ongeluk een lege Space maken.

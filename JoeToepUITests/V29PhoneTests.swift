@@ -90,6 +90,37 @@ final class V29PhoneTests: XCTestCase {
         XCTAssertEqual(count(app), "9 tabs")
         XCTAssertEqual(app.state, .runningForeground); shot("after-stress")
     }
+    /// 150 willekeurige handelingen door elkaar; de app moet blijven draaien en de balk moet steeds terugkomen.
+    @MainActor func testMonkey() throws {
+        let app = launch()
+        var g = SystemRandomNumberGenerator()
+        let tabs = app.buttons["phone.tabs"]
+        for step in 0..<150 {
+            if !tabs.waitForExistence(timeout: 3) {
+                // Een paneel of het overzicht staat open: netjes terug naar de pagina.
+                if app.buttons["tabGrid.done"].exists { app.buttons["tabGrid.done"].tap() }
+                else if app.textFields["commandBar.field"].exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap() }
+                else { app.swipeDown(velocity: .fast) }
+                XCTAssertTrue(tabs.waitForExistence(timeout: 5), "balk kwam niet terug na stap \(step)")
+                continue
+            }
+            switch Int.random(in: 0..<9, using: &g) {
+            case 0: address(app).swipeLeft(velocity: .fast)
+            case 1: address(app).swipeRight(velocity: .fast)
+            case 2: address(app).swipeUp(velocity: .fast)
+            case 3: tabs.tap(); if app.buttons["tabGrid.new"].waitForExistence(timeout: 2) { app.buttons["tabGrid.new"].tap()
+                     let f = app.textFields["commandBar.field"]; if f.waitForExistence(timeout: 3) { f.typeText("https://example.com/?m=\(step)\n") } }
+            case 4: tabs.tap(); let close = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close Example'")).firstMatch
+                     if close.waitForExistence(timeout: 2) { close.tap() }; if app.buttons["tabGrid.done"].exists { app.buttons["tabGrid.done"].tap() }
+            case 5: app.buttons["phone.menu"].tap(); sleep(1); app.swipeDown(velocity: .fast)
+            case 6: address(app).tap(); sleep(1); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+            case 7: tabs.tap(); tabs.tap()
+            default: app.swipeUp(); app.swipeDown()
+            }
+            XCTAssertEqual(app.state, .runningForeground, "app stopte bij stap \(step)")
+        }
+        shot("after-monkey")
+    }
     @MainActor func testScrollPerformance() throws {
         let app = launch()
         for i in 0..<9 { newTab(app, "https://example.com/?n=\(i)") }

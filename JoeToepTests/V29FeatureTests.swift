@@ -92,6 +92,7 @@ final class V29FeatureTests: XCTestCase {
         let count = try await web.evaluateJavaScript("document.querySelectorAll('#joetoep-reader p').length") as? Int
         XCTAssertEqual(opened, 1); XCTAssertEqual(count, 8)
     }
+    #if os(macOS)   // op iOS vraagt een eigen server toestemming voor het lokale netwerk (in CI antwoordt niemand)
     /// Mini-webserver op 127.0.0.1: /file = bijlage, /secret = HTTP-wachtwoord, anders een gewone pagina.
     private final class TinyServer {
         let listener: NWListener
@@ -161,6 +162,7 @@ final class V29FeatureTests: XCTestCase {
         let gone = await wait(10) { watched.allSatisfy { $0() == nil } }
         XCTAssertTrue(gone, "\(watched.filter { $0() != nil }.count) van \(watched.count) objecten leven nog")
     }
+    #endif
     func testConfirmInBackgroundAlwaysAnswers() async throws {
         let ws = workspace(); let web = ws.selected.session.webView
         web.loadHTMLString("<p id=a>x</p>", baseURL: u("https://example.com/"))
