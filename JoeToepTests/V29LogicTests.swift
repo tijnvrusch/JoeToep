@@ -64,6 +64,7 @@ final class V29LogicTests: XCTestCase {
         XCTAssertEqual(BarSwipe.decide(dx: -70, dy: 5, predictedX: -80), .nextTab)
         XCTAssertEqual(BarSwipe.decide(dx: 20, dy: 2, predictedX: 200), .previousTab)
         XCTAssertEqual(BarSwipe.decide(dx: 10, dy: -60, predictedX: 10), .overview)
+        XCTAssertEqual(BarSwipe.decide(dx: 2, dy: -18, predictedX: 4, predictedY: -120), .overview)
         XCTAssertEqual(BarSwipe.decide(dx: 15, dy: 5, predictedX: 20), .none)
         XCTAssertEqual(BarSwipe.decide(dx: 5, dy: 80, predictedX: 5), .none)
     }

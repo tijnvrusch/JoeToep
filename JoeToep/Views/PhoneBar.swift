@@ -118,7 +118,7 @@ struct PhoneBar: View {
         .simultaneousGesture(DragGesture(minimumDistance: 12)
             .onChanged { drag = $0.translation }
             .onEnded { value in
-                let choice = BarSwipe.decide(dx: value.translation.width, dy: value.translation.height, predictedX: value.predictedEndTranslation.width)
+                let choice = BarSwipe.decide(dx: value.translation.width, dy: value.translation.height, predictedX: value.predictedEndTranslation.width, predictedY: value.predictedEndTranslation.height)
                 withAnimation(reduceMotion ? nil : Motion.quick()) { drag = .zero }
                 switch choice {
                 case .none: return

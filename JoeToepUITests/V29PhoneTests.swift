@@ -33,7 +33,7 @@ final class V29PhoneTests: XCTestCase {
     @MainActor private func menu(_ app: XCUIApplication, _ item: String) {
         app.buttons["phone.menu"].tap()
         let button = app.buttons[item]
-        XCTAssertTrue(app.buttons["Find"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Find"].waitForExistence(timeout: 5)); sleep(1)
         for _ in 0..<6 where !button.exists || !button.isHittable { app.swipeUp() }
         button.tap()
     }

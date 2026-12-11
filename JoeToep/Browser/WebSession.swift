@@ -2433,29 +2433,6 @@ final class WebSession: NSObject, ObservableObject {
         applyNativeSettings()
     }
 
-    /// Leesweergave: alleen de tekst van het artikel, rustig opgemaakt (Esc of de knop sluit hem).
-    func toggleReaderMode() {
-        let script = #"""
-        (()=>{const id='joetoep-reader';const old=document.getElementById(id);if(old){old.remove();document.documentElement.style.overflow='';return 'off';}
-        const cands=[...document.querySelectorAll('article, main, [role=main], .post, .article, .content, #content')];
-        let best=document.body,score=0;for(const c of cands){const n=(c.innerText||'').length;if(n>score){score=n;best=c;}}
-        const box=document.createElement('div');box.id=id;
-        box.style.cssText='position:fixed;inset:0;z-index:2147483647;overflow:auto;background:#fbfaf7;color:#1d1d1f;font:19px/1.6 -apple-system,Georgia,serif;padding:48px 20px';
-        const inner=document.createElement('div');inner.style.cssText='max-width:680px;margin:0 auto';
-        const h=document.createElement('h1');h.textContent=document.title;h.style.cssText='font:700 30px/1.25 -apple-system;margin:0 0 24px';
-        inner.appendChild(h);
-        for(const el of best.querySelectorAll('h2,h3,p,li,blockquote,img')){
-          if(el.closest('nav,footer,aside,form'))continue;
-          if(el.tagName==='IMG'){if(el.naturalWidth<200)continue;const i=document.createElement('img');i.src=el.currentSrc||el.src;i.style.cssText='max-width:100%;border-radius:8px;margin:12px 0';inner.appendChild(i);continue;}
-          const t=(el.innerText||'').trim();if(t.length<2)continue;const n=document.createElement(el.tagName==='LI'?'p':el.tagName.toLowerCase());n.textContent=(el.tagName==='LI'?'• ':'')+t;inner.appendChild(n);}
-        const close=document.createElement('button');close.textContent='✕ Close reader';close.style.cssText='position:fixed;top:12px;right:16px;font:600 14px -apple-system;padding:8px 12px;border-radius:10px;border:0;background:#0001;cursor:pointer';
-        close.onclick=()=>{box.remove();document.documentElement.style.overflow='';};
-        document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById(id)){box.remove();document.documentElement.style.overflow='';}},{once:true});
-        box.appendChild(inner);box.appendChild(close);document.documentElement.appendChild(box);document.documentElement.style.overflow='hidden';return 'on';})()
-        """#
-        webView.evaluateJavaScript(script, completionHandler: nil)
-    }
-
     #if os(macOS)
     /// Afdrukken (ook "Bewaar als PDF" via het afdrukvenster van macOS).
     func printPage() {

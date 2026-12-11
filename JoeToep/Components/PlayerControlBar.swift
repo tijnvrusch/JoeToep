@@ -353,7 +353,7 @@ struct PlayerControlBar: View {
             MoreAction("Creator Tools", "slider.horizontal.3") { showingCreatorTools = true },
             MoreAction("Download", "arrow.down.circle") { showingDownload = true },
             // V19.2: extra browserfuncties.
-            MoreAction("Reader", "doc.plaintext") { session.toggleReaderMode() },
+            MoreAction("Reader", "doc.plaintext") { session.toggleReader() },
             // V21: media-extra's.
             MoreAction(MediaExtras.shared.state(for: session).audioOnly ? "Show Video" : "Audio Only", "waveform") { MediaExtras.shared.toggleAudioOnly(on: session) },
             MoreAction(MediaExtras.shared.state(for: session).loop ? "Loop Off" : "Loop", "repeat") { MediaExtras.shared.toggleLoop(on: session) },

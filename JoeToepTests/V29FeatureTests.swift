@@ -82,6 +82,15 @@ final class V29FeatureTests: XCTestCase {
         XCTAssertEqual(try? String(contentsOfFile: item.path, encoding: .utf8), "Hallo")
         try? FileManager.default.removeItem(atPath: item.path); FileDownloads.shared.remove(item)
     }
+    func testReaderTakesTheWholeArticleNotOneSection() async throws {
+        let ws = workspace(); let web = ws.selected.session.webView
+        let p = "<p>" + String(repeating: "Een zin met genoeg tekst om mee te tellen. ", count: 6) + "</p>"
+        web.loadHTMLString("<body><nav>\(p)</nav><main><h1>Otter</h1><div id=c><section>\(p)\(p)</section><h2>A</h2><section>\(p)\(p)\(p)\(p)</section><h2>B</h2><section>\(p)\(p)</section></div></main><footer>\(p)</footer></body>", baseURL: u("https://example.com/"))
+        _ = await wait { (try? await web.evaluateJavaScript("!!document.querySelector('footer')")) as? Bool == true }
+        let opened = try await web.evaluateJavaScript(WebSession.readerScript) as? Int
+        let count = try await web.evaluateJavaScript("document.querySelectorAll('#joetoep-reader p').length") as? Int
+        XCTAssertEqual(opened, 1); XCTAssertEqual(count, 8)
+    }
     func testConfirmInBackgroundAlwaysAnswers() async throws {
         let ws = workspace(); let web = ws.selected.session.webView
         web.loadHTMLString("<p id=a>x</p>", baseURL: u("https://example.com/"))

@@ -110,6 +110,7 @@ struct TabMenu: View {
 struct PanelSheet: View {
     @ObservedObject var workspace: BrowserWorkspace
     let panel: WorkspacePanel
+    @Environment(\.joeToepTheme) private var theme
     var body: some View {
         Group {
             switch panel {
@@ -122,6 +123,7 @@ struct PanelSheet: View {
         .frame(minWidth: 400, idealWidth: 440, minHeight: isRename ? 130 : 380)
         #else
         .presentationDetents(isRename ? [.height(230)] : [.medium, .large]).presentationDragIndicator(.visible)
+        .presentationBackground(theme.background)   // dekkend: rustig boven elke pagina
         #endif
     }
     private var isRename: Bool { if case .rename = panel { true } else { false } }
@@ -190,7 +192,7 @@ private struct NoteSheet: View {
                     }
                 }
             }
-            .formStyle(.grouped).navigationTitle("Note")
+            .formStyle(.grouped).scrollContentBackground(.hidden).navigationTitle("Note")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .onAppear { url = tab.currentURL; text = store.text(for: url); DispatchQueue.main.async { focused = true } }
@@ -212,10 +214,13 @@ private struct SiteSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent("Connection") {
-                        let secure = session.currentURL?.scheme == "https" && session.webView.hasOnlySecureContent
-                        Label(secure ? "Secure" : "Not fully secure", systemImage: secure ? "lock.fill" : "lock.open").foregroundStyle(secure ? Color.secondary : Color.orange)
+                    let secure = session.currentURL?.scheme == "https" && session.webView.hasOnlySecureContent
+                    HStack(spacing: 6) {
+                        Text("Connection"); Spacer()
+                        Image(systemName: secure ? "lock.fill" : "lock.open").font(.caption)
+                        Text(secure ? "Secure" : "Not fully secure")
                     }
+                    .foregroundStyle(secure ? Color.primary : Color.orange)
                     Picker("Website", selection: Binding(get: { session.effectivePresentation == .desktop }, set: { session.requestSite($0 ? .desktop : .mobile) })) {
                         Text("Mobile").tag(false); Text("Desktop").tag(true)
                     }
@@ -246,7 +251,7 @@ private struct SiteSheet: View {
                     Button("Clear Data for This Site…", role: .destructive) { confirmClear = true }
                 } footer: { Text("Removes cookies and stored data, so you will be signed out here. Other sites are not affected.") }
             }
-            .formStyle(.grouped).navigationTitle("Site Settings")
+            .formStyle(.grouped).scrollContentBackground(.hidden).navigationTitle("Site Settings")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif

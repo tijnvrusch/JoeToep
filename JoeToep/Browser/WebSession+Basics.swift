@@ -48,10 +48,15 @@ extension WebSession {
     (()=>{
       const old=document.getElementById('joetoep-reader');
       if(old){ old.remove(); document.documentElement.style.overflow=window.__joetoepReaderOverflow||''; return 0; }
-      const score=el=>{ let n=0; el.querySelectorAll(':scope > p, :scope > div > p').forEach(p=>{ const t=p.textContent.trim(); if(t.length>60) n+=t.length; }); return n; };
-      let best=null,bestScore=0;
-      document.querySelectorAll('article, main, [role=main], div, section').forEach(el=>{ const s=score(el); if(s>bestScore){ best=el; bestScore=s; } });
-      if(!best||bestScore<600) return -1;
+      // V29: het kleinste vak dat (bijna) alle lopende tekst bevat. Voorheen won één hoofdstuk als een artikel in
+      // losse secties is verdeeld (Wikipedia mobiel).
+      const size=new Map();
+      document.querySelectorAll('p').forEach(p=>{ if(p.closest('nav,footer,aside,form,[role=navigation]')) return;
+        const n=p.textContent.trim().length; if(n<=60) return; for(let e=p.parentElement;e;e=e.parentElement) size.set(e,(size.get(e)||0)+n); });
+      const len=e=>size.get(e)||0;
+      let best=document.body;
+      for(let next=best;next;){ best=next; next=[...best.children].find(c=>c.tagName!=='P'&&len(c)>=0.8*len(best)); }
+      if(len(best)<600) return -1;
       const box=document.createElement('div'); box.id='joetoep-reader';
       const dark=matchMedia('(prefers-color-scheme: dark)').matches;
       box.style.cssText='position:fixed;inset:0;z-index:2147483646;overflow:auto;background:'+(dark?'#1c1c1e':'#fbfaf7')+';color:'+(dark?'#e8e6e1':'#1d1d1f')+';font:19px/1.65 -apple-system,"New York",Georgia,serif;';
@@ -59,7 +64,7 @@ extension WebSession {
       const h=document.createElement('h1'); h.textContent=(document.querySelector('h1')||{}).textContent||document.title; h.style.cssText='font:700 32px/1.2 -apple-system,sans-serif;margin:0 0 24px';
       inner.appendChild(h);
       const clone=best.cloneNode(true);
-      clone.querySelectorAll('script,style,nav,aside,footer,form,iframe,button,[aria-hidden=true],.ad,.ads,[class*=share],[class*=related]').forEach(e=>e.remove());
+      clone.querySelectorAll('script,style,nav,aside,footer,form,iframe,button,[aria-hidden=true],.ad,.ads,[class*=share],[class*=related],[role=navigation],.infobox,.navbox,.reflist,.mw-editsection,.hatnote').forEach(e=>e.remove());
       clone.querySelectorAll('*').forEach(e=>{ e.removeAttribute('style'); e.removeAttribute('class'); });
       clone.querySelectorAll('img').forEach(i=>{ i.style.cssText='max-width:100%;height:auto;border-radius:8px'; });
       clone.querySelectorAll('a').forEach(a=>{ a.style.color='inherit'; });
@@ -68,6 +73,8 @@ extension WebSession {
       close.style.cssText='position:fixed;top:14px;right:18px;cursor:pointer;font:600 16px -apple-system;opacity:.6;padding:6px 10px';
       close.onclick=()=>{ box.remove(); document.documentElement.style.overflow=window.__joetoepReaderOverflow||''; };
       box.appendChild(close); box.appendChild(inner);
+      const esc=e=>{ if(!box.isConnected) removeEventListener('keydown',esc,true); else if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); close.onclick(); removeEventListener('keydown',esc,true); } };
+      addEventListener('keydown',esc,true);
       window.__joetoepReaderOverflow=document.documentElement.style.overflow; document.documentElement.style.overflow='hidden';
       document.body.appendChild(box); return 1;
     })()

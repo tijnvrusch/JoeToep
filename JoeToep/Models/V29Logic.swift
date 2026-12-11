@@ -162,8 +162,8 @@ enum PageNotes {
 /// Wat doet een veeg over de adresbalk op de iPhone?
 enum BarSwipe: Equatable {
     case none, nextTab, previousTab, overview
-    static func decide(dx: Double, dy: Double, predictedX: Double) -> BarSwipe {
-        if dy < -34, abs(dy) > abs(dx) * 1.2 { return .overview }
+    static func decide(dx: Double, dy: Double, predictedX: Double, predictedY: Double = 0) -> BarSwipe {
+        if dy < -34 || (dy < -12 && predictedY < -70), abs(dy) > abs(dx) * 1.2 { return .overview }
         guard abs(dx) > abs(dy) * 1.2 else { return .none }
         if dx < -50 || (dx < -12 && predictedX < -120) { return .nextTab }
         if dx > 50 || (dx > 12 && predictedX > 120) { return .previousTab }
