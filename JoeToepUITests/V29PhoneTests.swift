@@ -72,7 +72,7 @@ final class V29PhoneTests: XCTestCase {
         app.buttons["Done"].tap(); sleep(1)
         app.buttons["phone.tabs"].tap(); XCTAssertTrue(app.staticTexts["Mijn otters"].waitForExistence(timeout: 4) || app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'otters'")).count > 0); shot("renamed")
         app.buttons["tabGrid.done"].tap()
-        menu(app, "Reader"); sleep(2); shot("reader"); menu(app, "Reader"); sleep(1)
+        menu(app, "Reader View"); sleep(2); shot("reader"); menu(app, "Reader View"); sleep(1)
         menu(app, "Settings"); sleep(2); shot("settings")
         app.swipeUp(); sleep(1); shot("settings2")
     }

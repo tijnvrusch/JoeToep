@@ -27,9 +27,6 @@ final class V26FeatureTests: XCTestCase {
         BrowserWorkspace(store: TabSessionStore(defaults: UserDefaults(suiteName: suite)!))
     }
 
-    func testVersionIs26() {
-        XCTAssertTrue(AppConstants.version.hasPrefix("28."), "28.x")
-    }
 
     func testNewTabsLandInTheActiveSpaceAndSwitchingRestoresTheLastTab() throws {
         let ws = makeWorkspace()

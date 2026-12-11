@@ -637,8 +637,8 @@ test('V8 captions have independent preview and player settings', async () => {
   const h=harness();h.w.eval(preferencesSource);await Promise.resolve();
   const style=h.d.getElementById('joetoep-preferences');assert.ok(style.textContent.includes('ytd-video-preview'));
   h.w.JoeToepPreferences.configure({disablePreviewCaptions:false});await Promise.resolve();
-  assert.equal(style.textContent,'html[data-joetoep-paused] .ytp-spinner{display:none!important}.ytp-caption-window-container{display:none!important}');
-  h.w.JoeToepPreferences.configure({disableCaptions:false});await Promise.resolve();assert.equal(style.textContent,'html[data-joetoep-paused] .ytp-spinner{display:none!important}');h.close();
+  assert.equal(style.textContent.slice(style.textContent.indexOf('html[')),'html[data-joetoep-paused] .ytp-spinner{display:none!important}.ytp-caption-window-container{display:none!important}');
+  h.w.JoeToepPreferences.configure({disableCaptions:false});await Promise.resolve();assert.equal(style.textContent.slice(style.textContent.indexOf('html[')),'html[data-joetoep-paused] .ytp-spinner{display:none!important}');h.close();
 });
 
 

@@ -33,7 +33,7 @@ final class V28FeatureTests: XCTestCase {
         return (ws, a, b, c)
     }
 
-    func testVersionIs28() { XCTAssertTrue(AppConstants.version.hasPrefix("28."), "28.x") }
+    func testVersionIsAtLeast28() { XCTAssertGreaterThanOrEqual(Int(AppConstants.version.prefix(2)) ?? 0, 28) }
 
     func testCtrlTabShowsOverviewAndSwitchesOnlyOnRelease() {
         let (ws, _, b, c) = threeTabs()
@@ -93,6 +93,7 @@ final class V28FeatureTests: XCTestCase {
         ws.endRecentCycle()
         XCTAssertEqual(ws.selectedID, shown)
     }
+    #if os(macOS)
     func testAllTabsOverviewStaysOpenUntilYouChoose() {
         let (ws, a, _, c) = threeTabs()
         ws.toggleTabOverview(); ws.endRecentCycle()
@@ -100,6 +101,15 @@ final class V28FeatureTests: XCTestCase {
         ws.commitRecentCycle(to: a); XCTAssertEqual(ws.selectedID, a); XCTAssertNil(ws.switcher)
         ws.toggleTabOverview(); ws.toggleTabOverview(); XCTAssertNil(ws.switcher)
     }
+    #else
+    /// V29: iPhone en iPad hebben hun eigen overzicht met aanraakbediening.
+    func testAllTabsOverviewIsTheTouchGrid() {
+        let (ws, _, _, c) = threeTabs()
+        ws.toggleTabOverview(); XCTAssertTrue(ws.showTabGrid); XCTAssertNil(ws.switcher)
+        ws.endRecentCycle(); XCTAssertTrue(ws.showTabGrid); XCTAssertEqual(ws.selectedID, c)
+        ws.toggleTabOverview(); XCTAssertFalse(ws.showTabGrid)
+    }
+    #endif
     func testCardsAlwaysFitTheWindow() {
         for count in 1...30 { for size in [CGSize(width: 700, height: 480), CGSize(width: 1400, height: 860), CGSize(width: 2560, height: 1400)] {
             let g = TabSwitcherOverlay.grid(count: count, width: 380, in: size)

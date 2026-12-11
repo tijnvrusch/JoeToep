@@ -1,3 +1,37 @@
+# 29.0.0 (44)
+
+**iPhone: één rustige balk**
+- Wat je merkte: de iPhone had nog een tabbalk bovenaan én tien knoppen onderaan. Het rustige ontwerp en het tabbladoverzicht van V28 waren er alleen op de Mac.
+- Oplossing: één balk onderaan met terug, adres en tabs. Veeg over het adres naar links of rechts voor een andere tab, en omhoog voor alle tabs. Op een videopagina verschijnt een knop die snelheid, kwaliteit, PiP en creator tools uitklapt.
+- De "…" in de adresbalk opent alles per onderwerp. De oude indeling staat onder Shortcuts, sites & gestures › One simple bar.
+- Nieuw overzicht met grote kaarten (iPhone en iPad): zoeken in alle Spaces, wisselen van Space, sluiten met ✕ of een veeg, slepen om te ordenen.
+- De zoekbalk heeft op de iPhone een dekkende achtergrond. Tik je op het adres, dan is het geselecteerd. Het toetsenbord laat de pagina niet meer verspringen.
+
+**Nieuw, zoals in Arc en Cra (Mac, iPhone en iPad)**
+- Tab een eigen naam geven (⌥⌘E) en terug naar de vastgezette pagina als een vastgezette tab is afgedwaald.
+- Tabs opruimen: losse tabs per site in een groep, of dubbele tabs sluiten.
+- Zoekwoorden in de zoekbalk: "w otters" zoekt op Wikipedia. Zelf aan te passen.
+- Een site altijd in dezelfde Space openen.
+- Links uit andere apps eerst in Peek (uit te zetten; standaard uit).
+- Notitie bij een pagina (⌥⌘N), link als Markdown (⌥⇧⌘C), schermafbeelding van de pagina (⇧⌘2) en site-instellingen met "gegevens van alleen deze site wissen".
+- Mac: met twee vingers opzij vegen over de zijbalk wisselt van Space.
+
+**Browserbasis die ontbrak**
+- Bestanden downloaden (pdf als bijlage, zip, dmg …): op de Mac naar Downloads, op de iPhone naar Bestanden › JoeToep. Voorheen gebeurde er niets.
+- Bestanden uploaden op de Mac. De uploadknop van een website deed niets, omdat JoeToep geen kiesvenster had en de sandbox geen toestemming gaf.
+- "Weet je het zeker?"-vragen van websites. JoeToep antwoordde altijd zelf "nee", waardoor sommige acties niet lukten. Nu krijg je de vraag echt. Een tab op de achtergrond blokkeert nooit.
+- Inlogvensters van andere sites dan Google, en sites met een HTTP-wachtwoord.
+- Camera en microfoon voor websites, nadat je toestemming geeft.
+- Gesloten tabs blijven na een herstart bewaard en komen terug met hun naam, groep en Space.
+
+**Rustiger op de Mac**
+- De mediaknoppen onderaan de zijbalk zitten achter één knop. Kopjes en Space-knoppen verschijnen pas als ze iets toevoegen. De instellingen hebben dunne iconen zonder kleurblokjes en uitlegregels (die staan in de tooltip).
+
+**Opgeloste bugs**
+- De gedempte voorvertoning op de YouTube-startpagina telde als afspelende video. Daardoor kon hij bij een tabwissel in PiP springen, een video in een andere tab pauzeren en het scherm aan houden.
+- Het duimpje in de like-knop van YouTube ontbrak als je ingelogd was: YouTube tekent het met een animatie die in WebKit leeg blijft. JoeToep vult het vak nu met een gewoon duimpje.
+- De zoekbalk toonde de huidige tab en dubbele regels, en de lijst was altijd even hoog.
+
 # 28.0.0 (43)
 
 **Directe fullscreen (Mac)**

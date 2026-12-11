@@ -170,6 +170,7 @@ struct CommandBarOverlay: View {
         }
         #endif
         .transition(.opacity)
+        .accessibilityElement(children: .contain)   // V29: anders overschrijft deze naam die van de knoppen erin
         .accessibilityIdentifier("commandBar")
     }
 

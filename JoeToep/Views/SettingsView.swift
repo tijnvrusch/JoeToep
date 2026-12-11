@@ -251,19 +251,16 @@ struct SettingsView: View {
                 .formStyle(.grouped)
                 .navigationTitle(title)
         } label: {
-            // Label combineert tekst en icoon in de rij die je ziet vóór je
-            // erop tikt: de titel als tekst, en een gekleurd rondje met
-            // SF Symbol-icoontje ernaast.
+            // V29: rustige rij — één dun icoon en de naam. De uitleg staat in de tooltip en is via zoeken te vinden.
             Label {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                    if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
-                }
+                Text(title)
             } icon: {
-                Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 26, height: 26).background(color.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                Image(systemName: symbol).font(.system(size: 15, weight: .regular)).foregroundStyle(.secondary).frame(width: 24)
             }
+            .padding(.vertical, 3)
         }
+        .help(subtitle ?? title)
+        .accessibilityHint(subtitle ?? "")
         .accessibilityIdentifier("settings.page." + title)
     }
 }

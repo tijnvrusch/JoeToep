@@ -196,12 +196,13 @@ struct PhoneMenu: View {
                     let saved = library.isBookmarked(session.currentURL)
                     quick(saved ? "Saved" : "Bookmark", saved ? "bookmark.fill" : "bookmark") { actions.toggleBookmark() }
                     quick("Find", "magnifyingglass") { actions.find() }
-                    quick("Reader", "doc.plaintext") { session.toggleReader() }
+                    quick("Settings", "gearshape") { actions.openSettings() }
                 }
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             Section("Page") {
                 let desktop = session.effectivePresentation == .desktop
+                row("Reader View", "doc.plaintext") { session.toggleReader() }
                 row(desktop ? "Mobile Website" : "Desktop Website", desktop ? "iphone" : "desktopcomputer") { session.requestSite(desktop ? .mobile : .desktop) }
                 HStack {
                     Label("Zoom", systemImage: "textformat.size").foregroundStyle(theme.foreground)
@@ -246,7 +247,6 @@ struct PhoneMenu: View {
                 row("Bookmarks & History", "books.vertical") { actions.showLibrary() }
                 row("Downloads", "arrow.down.circle") { workspace.showDownloads = true }
                 row("Force Refresh", "arrow.triangle.2.circlepath") { session.forceRefresh() }
-                row("Settings", "gearshape") { actions.openSettings() }
             }
         }
         .listStyle(.insetGrouped)

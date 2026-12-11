@@ -66,7 +66,12 @@
     if (!style) { style = document.createElement('style'); style.id = 'joetoep-preferences'; (document.head || document.documentElement).append(style); }
     // CSS opbouwen die ondertitels verstopt: op de kijkpagina zelf (disableCaptions) en/of
     // in de voorvertoningen van video's in de feed (disablePreviewCaptions).
-    const css = 'html[data-joetoep-paused] .ytp-spinner{display:none!important}' + (config.disableCaptions && watchPage() ? '.ytp-caption-window-container{display:none!important}' : '') +
+    // V29: ingelogd tekent YouTube het duimpje met een animatie die in WebKit leeg blijft → gewoon duimpje, alleen
+    // zolang het vak leeg is (:empty), dus het verdwijnt zodra YouTube zijn eigen icoon tekent.
+    const thumb = 'like-button-view-model yt-animated-icon:empty::before{content:"";display:block;width:24px;height:24px;background:currentColor;clip-path:path(evenodd,"';
+    const like = thumb + 'M18.77,11h-4.23l1.52-4.94C16.38,5.03,15.54,4,14.38,4c-0.58,0-1.14,0.24-1.52,0.65L7,11H3v10h4h1h9.43c1.06,0,1.98-0.67,2.19-1.61l1.34-6C21.23,12.15,20.18,11,18.77,11z M7,20H4v-8h3V20z M19.98,13.17l-1.34,6C18.54,19.65,18.03,20,17.43,20H8v-8.61l5.6-6.06C13.79,5.12,14.08,5,14.38,5c0.26,0,0.5,0.11,0.63,0.3c0.07,0.1,0.15,0.26,0.09,0.47l-1.52,4.94L13.18,12h1.35h4.23c0.41,0,0.8,0.17,1.03,0.46C19.92,12.61,20.05,12.86,19.98,13.17z")}' +
+      thumb.replace('like-button-view-model ', 'like-button-view-model [aria-pressed=true] ') + 'M3,11h3v10H3V11z M18.77,11h-4.23l1.52-4.94C16.38,5.03,15.54,4,14.38,4c-0.58,0-1.14,0.24-1.52,0.65L7,11v10h10.43c1.06,0,1.98-0.67,2.19-1.61l1.34-6C21.23,12.15,20.18,11,18.77,11z")}';
+    const css = like + 'html[data-joetoep-paused] .ytp-spinner{display:none!important}' + (config.disableCaptions && watchPage() ? '.ytp-caption-window-container{display:none!important}' : '') +
       (config.disablePreviewCaptions ? 'ytd-video-preview .ytp-caption-window-container, ytd-rich-item-renderer .ytp-caption-window-container, ytm-rich-item-renderer .ytp-caption-window-container, ytm-inline-player .ytp-caption-window-container{display:none!important}' : '');
     // Alleen aanpassen als de tekst echt anders is, om onnodig herschilderen te voorkomen.
     if (style.textContent !== css) style.textContent = css;

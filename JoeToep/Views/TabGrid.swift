@@ -53,6 +53,7 @@ struct TabGrid: View {
         .animation(Motion.quick(0.25), value: workspace.tabs.map(\.id))
         .sensoryFeedback(.impact(weight: .light), trigger: closed)
         .closesOnEscape { dismiss() }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tabGrid")
     }
 
@@ -149,7 +150,12 @@ private struct TabCard: View {
                         if let image, !tab.isPrivate {
                             Image(uiImage: image).resizable().aspectRatio(contentMode: .fill).frame(maxHeight: .infinity, alignment: .top)
                         } else {
-                            Image(systemName: tab.isPrivate ? "eyeglasses" : "globe").font(.system(size: 28, weight: .light)).foregroundStyle(theme.secondary).frame(maxHeight: .infinity)
+                            // Nog niet geladen: de eerste letter van de site.
+                            Group {
+                                if tab.isPrivate { Image(systemName: "eyeglasses").font(.system(size: 28, weight: .light)) }
+                                else { Text(SiteName.label(SiteName.site(tab.currentURL) ?? tab.title).prefix(1)).font(.system(size: 40, weight: .medium, design: .rounded)) }
+                            }
+                            .foregroundStyle(theme.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
                 }

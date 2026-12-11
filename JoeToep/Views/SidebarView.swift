@@ -60,7 +60,7 @@ struct SidebarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16 * air) {
                     if !workspace.pinnedTabs.isEmpty || dropTarget == "pinned" { pinnedGrid }
-                    if spacesEnabled { SpaceTitleRow(workspace: workspace, showsMenu: hovering || !quiet) }
+                    if spacesEnabled && (workspace.spaces.count > 1 || !quiet) { SpaceTitleRow(workspace: workspace, showsMenu: hovering || !quiet) }
                     ForEach(workspace.visibleGroups) { group in groupSection(group) }
                     looseSection
                 }
@@ -183,6 +183,7 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 4 * air) {
             HStack {
                 Text("Tabs").font(.caption.weight(.semibold)).foregroundStyle(theme.secondary)
+                    .opacity(hovering || !quiet || !workspace.pinnedTabs.isEmpty || !workspace.visibleGroups.isEmpty ? 1 : 0)   // V29
                 Spacer()
                 if hovering && workspace.tabs(in: nil).count > 3 {
                     Button { withAnimation(Motion.quick()) { _ = workspace.tidyTabs() } } label: { Image(systemName: "wand.and.sparkles") }
@@ -239,14 +240,15 @@ struct SidebarView: View {
     private var footer: some View {
         VStack(spacing: 12 * air) {
             if showNowPlaying { SidebarNowPlaying(workspace: workspace) }
-            if spacesEnabled && spaceSwitcher { SpaceSwitcherBar(workspace: workspace) }
-            ScrollView(.horizontal) {
-                PlayerControlBar(session: workspace.selected.session, settings: settings, availableWidth: width, actions: actions,
-                                 showSettings: actions.openSettings, part: .trailing, fixedButtonSize: 30, hidesIdleMediaButtons: mediaButtonsOnlyWithMedia)
-                    .frame(minWidth: max(0, width - 16), alignment: .leading)
-                    .id(workspace.selectedID)
+            if spacesEnabled && spaceSwitcher {
+                // V29: met één Space pas zichtbaar als je de zijbalk aanwijst (de plek blijft vrij, dus niets verspringt).
+                SpaceSwitcherBar(workspace: workspace).opacity(workspace.spaces.count > 1 || hovering || !quiet ? 1 : 0)
             }
-            .scrollIndicators(.never)
+            // V29: past altijd; de mediaknoppen zitten achter één knop.
+            PlayerControlBar(session: workspace.selected.session, settings: settings, availableWidth: width, actions: actions,
+                             showSettings: actions.openSettings, part: .trailing, fixedButtonSize: 30, hidesIdleMediaButtons: mediaButtonsOnlyWithMedia)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .id(workspace.selectedID)
             .padding(.horizontal, 8)
         }
         .padding(.bottom, 12 * air)

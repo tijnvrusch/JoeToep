@@ -12,8 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # V26: de huidige versie staat op één plek. Ophogen = deze twee waarden, project.pbxproj (alle targets),
 # JoeToep/Support/AppConstants.swift en een nieuw bovenste kopje in CHANGELOG.md.
-EXPECTED_VERSION = "28.0.0"
-EXPECTED_BUILD = 43
+EXPECTED_VERSION = "29.0.0"
+EXPECTED_BUILD = 44
 
 
 def require(condition: bool, message: str) -> None:

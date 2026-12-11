@@ -34,6 +34,9 @@ struct PlayerControlBar: View {
     @State private var showingSpeedPanel = false
     /// V19.2: tabs doorzoeken.
     @State fileprivate var showingTabSearch = false
+    /// V29 (zijbalk): mediaknoppen zitten achter één knop; open/dicht blijft onthouden.
+    @AppStorage("sidebarMediaStripV29") private var mediaStrip = false
+    private var hasMediaPage: Bool { session.isPlaying || session.isInPictureInPicture || NavigationPolicy.isPlaybackPage(session.currentURL) }
 
     private var iconSize: CGFloat { min(17 * settings.toolbarDensity.scale, buttonSize * 0.55) }   // V17.1: krimpt mee
     /// V17.1: hoeveel knoppen staan er in de balk? Nodig om ze passend te maken zonder scrollen.
@@ -91,6 +94,7 @@ struct PlayerControlBar: View {
         case .full: fullBar
         case .leading: leadingButtons.modifier(PanelSheets(bar: self))
         case .media: mediaButtons.modifier(PanelSheets(bar: self))
+        case .trailing where fixedButtonSize != nil && hidesIdleMediaButtons: sidebarFooter.modifier(PanelSheets(bar: self))
         case .trailing: HStack(spacing: 0) { trailingButtons }.modifier(PanelSheets(bar: self))
         }
     }
@@ -125,6 +129,43 @@ struct PlayerControlBar: View {
                 control("gearshape", "Settings · hold to search tabs", action: showSettings, secondary: { showingTabSearch = true })
                     .accessibilityIdentifier("toolbar.settings")
             }
+    }
+
+    /// V29 (zijbalk): media achter één knop, rechts het menu en de instellingen.
+    private var sidebarFooter: some View {
+        VStack(spacing: 8) {
+            if hasMediaPage && mediaStrip {
+                HStack(spacing: 0) {
+                    if settings.showQualityButton { qualityMenu; Spacer(minLength: 0) }
+                    if settings.showSpeedControl { speedControl; Spacer(minLength: 0) }
+                    if settings.showDownloadButton {
+                        control("arrow.down.circle", "Download for offline · hold for downloads", action: { showingDownload = true }, secondary: { showingDownloadsList = true })
+                        Spacer(minLength: 0)
+                    }
+                    if settings.showPiPButton { PiPButton(session: session, size: buttonSize, iconSize: iconSize) }
+                    if settings.showCreatorTools {
+                        Spacer(minLength: 0)
+                        control("slider.horizontal.3", "Creator tools · hold for speed panel", action: { showingCreatorTools = true }, secondary: { showingSpeedPanel = true })
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+            HStack(spacing: 2) {
+                if hasMediaPage {
+                    control(mediaStrip ? "chevron.down" : "waveform", mediaStrip ? "Hide media controls" : "Speed, quality, Picture in Picture…", action: {
+                        withAnimation(Motion.quick()) { mediaStrip.toggle() } })
+                        .accessibilityIdentifier("toolbar.mediaStrip")
+                }
+                if showMediaHub { MediaHubButton(size: buttonSize, iconSize: iconSize) }
+                Spacer(minLength: 0)
+                if settings.showMoreMenu { moreMenu }
+                if settings.showSettingsButton {
+                    control("gearshape", "Settings · hold to search tabs", action: showSettings, secondary: { showingTabSearch = true })
+                        .accessibilityIdentifier("toolbar.settings")
+                }
+            }
+        }
+        .padding(.horizontal, 4)
     }
 
     /// V29 (iPhone): alleen de mediaknoppen, gelijk verdeeld.
