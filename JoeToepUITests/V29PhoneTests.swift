@@ -32,9 +32,11 @@ final class V29PhoneTests: XCTestCase {
     @MainActor private func count(_ app: XCUIApplication) -> String { app.buttons["phone.tabs"].label }
     @MainActor private func menu(_ app: XCUIApplication, _ item: String) {
         app.buttons["phone.menu"].tap()
-        let button = app.buttons[item]
         XCTAssertTrue(app.buttons["Find"].waitForExistence(timeout: 5)); sleep(1)
-        for _ in 0..<6 where !button.exists || !button.isHittable { app.swipeUp() }
+        // Er bestaan ook onzichtbare sneltoetsknoppen met dezelfde naam: alleen de zichtbare telt.
+        func visible() -> XCUIElement? { app.buttons.matching(NSPredicate(format: "label == %@", item)).allElementsBoundByIndex.first { $0.frame.width > 1 && $0.isHittable } }
+        for _ in 0..<6 where visible() == nil { app.swipeUp() }
+        guard let button = visible() else { return XCTFail("menu item missing: " + item) }
         button.tap()
     }
 
@@ -48,7 +50,8 @@ final class V29PhoneTests: XCTestCase {
         address(app).swipeLeft(); sleep(1); XCTAssertTrue(address(app).label.contains("wikipedia"), address(app).label)
         address(app).swipeUp()
         XCTAssertTrue(app.buttons["tabGrid.done"].waitForExistence(timeout: 4)); sleep(1); shot("grid")
-        app.buttons["Search tabs"].tap(); app.textFields["tabGrid.search"].typeText("example.org\n")
+        XCTAssertFalse(app.textFields["commandBar.field"].exists, "een veeg is geen tik")
+        app.buttons["Search tabs"].tap(); XCTAssertTrue(app.textFields["tabGrid.search"].waitForExistence(timeout: 4)); app.textFields["tabGrid.search"].typeText("example.org\n")
         XCTAssertTrue(app.buttons["tabGrid.done"].waitForNonExistence(timeout: 4))
         XCTAssertTrue(address(app).label.contains("example.org"))
         // Sluiten met ✕ en terughalen.

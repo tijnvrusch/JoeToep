@@ -20,6 +20,7 @@ struct PhoneBar: View {
     @State private var pendingAction: (() -> Void)?
     @AppStorage("phoneMediaStripV29") private var mediaStrip = false
     @State private var drag: CGSize = .zero
+    @State private var lastDrag = Date.distantPast
     @State private var progress = 0.0
     @State private var feedback = 0
     @Environment(\.joeToepTheme) private var theme
@@ -114,10 +115,14 @@ struct PhoneBar: View {
         .clipShape(Capsule())
         .contentShape(Capsule())
         // Tik en veeg samen op de hele pil: de knoppen links en rechts houden voorrang op hun eigen tik.
-        .onTapGesture { workspace.requestEditAddress() }
+        .onTapGesture {
+            // Een korte veeg telt voor iOS soms ook als tik: dan opende de zoekbalk boven op het overzicht.
+            DispatchQueue.main.async { if Date().timeIntervalSince(lastDrag) > 0.35 { workspace.requestEditAddress() } }
+        }
         .simultaneousGesture(DragGesture(minimumDistance: 12)
-            .onChanged { drag = $0.translation }
+            .onChanged { drag = $0.translation; lastDrag = Date() }
             .onEnded { value in
+                lastDrag = Date()
                 let choice = BarSwipe.decide(dx: value.translation.width, dy: value.translation.height, predictedX: value.predictedEndTranslation.width, predictedY: value.predictedEndTranslation.height)
                 withAnimation(reduceMotion ? nil : Motion.quick()) { drag = .zero }
                 switch choice {
