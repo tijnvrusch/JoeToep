@@ -188,10 +188,10 @@ final class BrowserWorkspace: ObservableObject {
         let lifetime = TabLifetime.stored().seconds
         selected.lastActive = now
         let expired = tabs.filter {
-            $0.id != selectedID && !$0.pinned && !$0.session.isPlaying && !$0.session.isInPictureInPicture &&
+            $0.id != selectedID && !$0.pinned && split?.contains($0.id) != true && !$0.session.isPlaying && !$0.session.isInPictureInPicture &&
                 now.timeIntervalSince($0.lastActive) > lifetime
         }
-        batching { for tab in expired where tabs.count > 1 { close(tab, remember: false) } }   // V22.2
+        batching { for tab in expired where tabs.count > 1 { close(tab, remember: true) } }   // V28: terug te halen met ⌘⇧T (zoals de instelling belooft)
     }
     private func persist() {
         guard !isClosed else { return }   // V22.3: gesloten venster schrijft zich niet terug
@@ -867,6 +867,7 @@ final class BrowserWorkspace: ObservableObject {
         #endif
     }
     private func leaveCurrent() {
+        TabPreviewStore.shared.capture(selected)   // V28: voorbeeld voor het Ctrl-Tab-overzicht
         selected.lastActive = Date()
         recent.removeAll { $0 == selectedID }; recent.append(selectedID)
         let session = selected.session
@@ -957,8 +958,30 @@ final class BrowserWorkspace: ObservableObject {
 
     /// Eén stap: eerste Tab = vorige tab, volgende Tab (Ctrl nog vast) = die daarvoor, enz.
     /// Speelde de video fullscreen, dan gaat de nieuwe video ook fullscreen verder.
+    /// V28: het Ctrl-Tab-overzicht (nil = dicht). Zolang het open is wordt er nog NIET gewisseld:
+    /// pas bij het loslaten van Ctrl (of een klik) kies je de tab, zoals ⌘-Tab.
+    @Published private(set) var switcher: TabSwitcherState?
+    private let switcherEscapeID = UUID()
+    static var switcherEnabled: Bool { UserDefaults.standard.object(forKey: "tabSwitcherOverviewV28") as? Bool ?? true }
+
     func cycleRecent(backwards: Bool = false) {
         Self.active = self
+        // V28: overzicht met voorbeelden (niet in video-fullscreen: daar ligt WebKit's venster eroverheen).
+        if Self.switcherEnabled && !selected.session.isFullscreen && (recentCycle.isEmpty || switcher != nil) {
+            if switcher == nil {
+                let order = Array(recentOrder().prefix(TabSwitcherOverlay.maxCards))   // wat je ziet = wat je kiest
+                guard order.count > 1 else { return }
+                TabPreviewStore.shared.capture(selected)
+                recentCycle = order
+                switcher = TabSwitcherState(order: order, index: backwards ? order.count - 1 : 1)
+                EscapeStack.push(switcherEscapeID) { [weak self] in self?.cancelRecentCycle() }
+            } else if var state = switcher {
+                switcherSticky = false   // Ctrl-Tab in het open overzicht: loslaten kiest weer
+                state.index = (state.index + (backwards ? -1 : 1) + state.order.count) % state.order.count
+                switcher = state
+            }
+            return
+        }
         if recentCycle.isEmpty {
             // Volgorde: meest recent gebruikt eerst (huidige tab vooraan), daarna de rest.
             var order = recent.reversed().filter { id in tabs.contains { $0.id == id } }
@@ -990,7 +1013,49 @@ final class BrowserWorkspace: ObservableObject {
             select(target)
         }
     }
+    /// V28: tabs in volgorde van laatst gebruikt (huidige vooraan), alleen uit de actieve Space.
+    func recentOrder() -> [UUID] {
+        let visible = Set(visibleTabsForSwitcher.map(\.id))
+        var order = recent.reversed().filter { visible.contains($0) }
+        if let i = order.firstIndex(of: selectedID) { order.remove(at: i) }
+        order.insert(selectedID, at: 0)
+        for tab in visibleTabsForSwitcher where !order.contains(tab.id) { order.append(tab.id) }
+        return order
+    }
+    private var visibleTabsForSwitcher: [BrowserTab] {
+        let inSpace = visibleTabs
+        return inSpace.isEmpty ? tabs : inSpace
+    }
+    /// V28: overzicht dicht en de gemarkeerde (of aangeklikte) tab kiezen.
+    func commitRecentCycle(to id: UUID? = nil) {
+        guard let state = switcher else { return }
+        let target = id ?? state.order[state.index % state.order.count]
+        switcher = nil; recentCycle = []; switcherSticky = false
+        EscapeStack.pop(switcherEscapeID)
+        if let tab = tabs.first(where: { $0.id == target }), tab.id != selectedID { select(tab) }
+        recent.removeAll { $0 == selectedID }; recent.append(selectedID)
+        persist()
+    }
+    func cancelRecentCycle() {
+        guard switcher != nil else { return }
+        switcher = nil; recentCycle = []; switcherSticky = false
+        EscapeStack.pop(switcherEscapeID)
+    }
+    /// V28: hetzelfde overzicht zonder Ctrl vast te houden (⌥⌘T): blijft open tot je klikt of Esc geeft.
+    private var switcherSticky = false
+    func toggleTabOverview() {
+        if switcher != nil { cancelRecentCycle(); return }
+        Self.active = self
+        let order = Array(recentOrder().prefix(TabSwitcherOverlay.maxCards))
+        showCommandBar = false
+        TabPreviewStore.shared.capture(selected)
+        recentCycle = order; switcherSticky = true
+        switcher = TabSwitcherState(order: order, index: 0)
+        EscapeStack.push(switcherEscapeID) { [weak self] in self?.cancelRecentCycle() }
+    }
     func endRecentCycle() {
+        if switcherSticky { return }
+        if switcher != nil { commitRecentCycle(); return }
         guard !recentCycle.isEmpty else { return }
         recentCycle = []
         recent.removeAll { $0 == selectedID }; recent.append(selectedID)
@@ -1188,6 +1253,7 @@ final class BrowserWorkspace: ObservableObject {
     }
     func close(_ tab: BrowserTab) { close(tab, remember: true) }
     func close(_ tab: BrowserTab, remember: Bool) {
+        TabPreviewStore.shared.forget(tab.id)   // V28
         // V24: een tab die al weg is (dubbel sluiten: sync + klik, of twee snelle ⌘W's) → niets doen.
         // Voorheen crashte de geforceerde index hieronder.
         guard tabs.contains(where: { $0.id == tab.id }) else { return }
@@ -1334,6 +1400,8 @@ final class BrowserWorkspace: ObservableObject {
     @Published private(set) var peekTab: BrowserTab?
     /// Pagina-assistent (zijpaneel op Mac/iPad, blad op iPhone).
     @Published var showAssistant = false
+    /// V28: downloadsvenster (⌥⌘L).
+    @Published var showDownloads = false
     /// Boost-bewerker voor de huidige site.
     @Published var showBoostEditor = false
     private var lastSelectedBySpace: [UUID: UUID] = [:]
@@ -1654,6 +1722,12 @@ struct PlayerShellView: View {
     @State private var sidebarPeek = false
     private var useSidebar: Bool { SidebarPrefs.enabled(sidebarSetting) }
     @State private var windowIsFullscreen = false
+    // V28: zwevende pagina en ruimte.
+    @AppStorage(Air.cardKey) private var floatingPage = true
+    @AppStorage(Air.cardRadiusKey) private var pageRadius = 12.0
+    @AppStorage(Air.key) private var interfaceSpacing = 1.0
+    private var pageFloats: Bool { floatingPage && useSidebar && (!sidebarHidden || sidebarPeek) && !chrome.tabsHidden }
+    private var pageGutter: CGFloat { (8 * Air.clamp(interfaceSpacing)).rounded() }
     @AppStorage(V26Prefs.Key.assistantWidth) private var assistantWidthSetting = 340.0
     /// V26: assistent als zijpaneel (Mac/iPad) of als blad (iPhone).
     private var assistantAsSidePanel: Bool {
@@ -1701,7 +1775,7 @@ struct PlayerShellView: View {
             newTab: workspace.requestNewTab, closeTab: { workspace.close(workspace.selected) },
             pictureInPicture: { workspace.selected.session.togglePictureInPicture() },
             closeWindow: { dismissWindow() }, reload: { workspace.selected.session.reload() },
-            openSettings: { NotificationCenter.default.post(name: .joeToepOpenSettings, object: workspace.selected.session) },
+            openSettings: { workspace.showCommandBar = false; NotificationCenter.default.post(name: .joeToepOpenSettings, object: workspace.selected.session) },
             newPrivateTab: workspace.addPrivateTab, reopenClosedTab: workspace.reopenClosedTab,
             editAddress: { if CommandBarPrefs.overlayForAddress { workspace.requestEditAddress() } else { editingAddress = true } }, find: showFind,
             toggleBookmark: toggleBookmark, showLibrary: { showingLibrary = true },
@@ -1792,7 +1866,7 @@ struct PlayerShellView: View {
                 #if os(macOS)
                 .onHover { inside in if !inside && sidebarHidden { withAnimation(Motion.quick()) { sidebarPeek = false } } }
                 #endif
-            Rectangle().fill(theme.style.separator.opacity(0.4)).frame(width: 0.5)
+            if !pageFloats { Rectangle().fill(theme.style.separator.opacity(0.4)).frame(width: 0.5) }
         }
         VStack(spacing: 0) {
             // V20: tabbalk kan automatisch verbergen (Instellingen › Top bar auto-hide).
@@ -1831,7 +1905,10 @@ struct PlayerShellView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
-            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            // V28: de pagina als zwevende kaart naast de zijbalk (Arc); anders gewoon van rand tot rand.
+            .clipShape(RoundedRectangle(cornerRadius: pageFloats ? CGFloat(pageRadius) : 0, style: .continuous))
+            .padding(.vertical, pageFloats ? pageGutter : 0).padding(.trailing, pageFloats ? pageGutter : 0)
             .animation(theme.anim(.tabs), value: workspace.selectedID)
             .animation(Motion.quick(0.22), value: splitShape)
             .animation(theme.anim(.findBar), value: findVisible)
@@ -1857,6 +1934,7 @@ struct PlayerShellView: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
         }
         }
+        .background { if pageFloats { SidebarBackdrop(workspace: workspace).ignoresSafeArea() } }   // V28
         .animation(Motion.quick(0.22), value: workspace.showAssistant)
         .animation(Motion.quick(0.22), value: sidebarHidden)
         .animation(Motion.quick(0.18), value: sidebarPeek)
@@ -1875,6 +1953,14 @@ struct PlayerShellView: View {
             }
         }
         .animation(Motion.fade(0.18), value: workspace.peekTab?.id)
+        // V28: Ctrl-Tab-overzicht met grote voorbeelden.
+        .overlay {
+            if let state = workspace.switcher {
+                TabSwitcherOverlay(workspace: workspace, state: state).zIndex(30)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.fade(0.12), value: workspace.switcher == nil)
         // V21: zwevende zoekbalk (Arc-stijl) boven de pagina.
         .overlay {
             if workspace.showCommandBar {
@@ -1911,6 +1997,14 @@ struct PlayerShellView: View {
                     .preferredColorScheme(theme.style.colorScheme)
                     .tint(theme.accent)
             }
+        }
+        .sheet(isPresented: $workspace.showDownloads) {
+            NavigationStack { DownloadsView() }
+                .environment(\.joeToepTheme, theme)
+                .preferredColorScheme(theme.style.colorScheme)
+                #if os(macOS)
+                .frame(minWidth: 480, idealWidth: 560, minHeight: 360, idealHeight: 480)
+                #endif
         }
         .sheet(isPresented: $workspace.showBoostEditor) {
             BoostEditorView(workspace: workspace, session: workspace.selected.session)

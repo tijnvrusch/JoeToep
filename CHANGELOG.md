@@ -1,3 +1,34 @@
+# 28.0.0 (43)
+
+**Directe fullscreen (Mac)**
+- Wat je merkte: fullscreen schoof traag naar een andere macOS-Space, ook als JoeToep zelf al fullscreen stond.
+- Oorzaak: WebKit maakt voor fullscreen altijd een tweede venster op een eigen Space; die animatie is niet te versnellen. Daarna wachtte JoeToep nog op vaste pauzes.
+- Oplossing: JoeToep bedekt het scherm nu zelf met de bestaande pagina, zonder nieuwe Space. Gemeten: 4 ms van verzoek tot schermvullend venster; erin én eruit in het slechtste geval 20 ms. Staat je venster zelf in macOS-fullscreen, dan blijft het daarna ook zo staan.
+- Werkt op elke website. Instelbaar onder Look, switcher & shortcuts › Fullscreen speed. Fullscreen in een ingesloten speler (iframe) gebruikt nog de gewone macOS-animatie.
+
+**Rustiger en ruimtelijker**
+- De pagina is een kaart met ronde hoeken naast de zijbalk. Rijen, knoppen en blokken hebben meer ruimte; ✕, Clear en ⋯ verschijnen pas als je de zijbalk aanwijst; mediaknoppen alleen op pagina's met media.
+- Overlay van een nieuw tabblad: geen kopjes, ronde actieknoppen, Spotify in één regel, precies zo hoog als nodig. Nieuw blok "Most Visited" en nieuwe acties: dempen, leesweergave, Split View, assistent en downloads.
+- Alles instelbaar: één schuif voor de ruimte, zwevende pagina en hoekradius, breedte van de overlay, kopjes, labels en toetshints.
+
+**Ctrl-Tab-overzicht (zoals ⌘-Tab of AltTab)**
+- Houd Ctrl vast en tik Tab: grote voorbeelden in volgorde van laatst gebruikt. ⇧ gaat terug, Esc annuleert, loslaten opent. ⌥⌘T toont hetzelfde overzicht en blijft open tot je klikt.
+
+**Nieuw-tabbladpagina**
+- Stijl "Minimal", onderdelen "Open tabs" en "Most visited", kopjes aan/uit. Een nieuwe instelling kan je eigen indeling niet meer wissen.
+
+**Basisfuncties**
+- Tab dempen (⌃M), leesweergave (⌥⌘R), video herhalen (⌥L), andere tabs sluiten (⌥⌘W), downloads (⌥⌘L), en op de Mac afdrukken (⌘P) en PDF (⇧⌘P).
+
+**Opgeloste bugs**
+- YouTube: "Subscribe" en het gekozen filter waren wit zonder leesbare tekst. JoeToep zette alleen een donker-vlag op de pagina; nu staat YouTube's eigen donkere voorkeur aan.
+- Een gepauzeerde, herstelde video hield een draaiend laadrondje.
+- Zoeken in de instellingen: 22 van de 170 resultaten openden de verkeerde pagina of lichtten niets op. Een controle in de tests bewaakt dit nu.
+- JoeToep sloot niet af (⌘Q, uitzetten van de Mac) zolang een instellingenvenster openstond.
+- Automatisch gesloten inactieve tabs waren niet terug te halen met ⌘⇧T, en een helft van Split View kon zo verdwijnen.
+- ⇧⌘\ (Split View) botste met een verborgen macOS-functie voor venstertabs.
+- "Verder kijken" in de overlay toonde ook video's die al openstaan.
+
 # 27.1.0 (42)
 
 **Automatisch opnieuw bouwen: betrouwbaarder en stiller**

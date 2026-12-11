@@ -80,7 +80,7 @@ enum MediaPlatform: String, CaseIterable, Identifiable, Sendable {
 /// Eén onderdeel van de nieuwe-tab-pagina.
 enum NewTabSection: String, CaseIterable, Codable, Identifiable, Sendable {
     case greeting, search, platforms, spotify, nowPlaying, shortcuts, continueWatching, favourites,
-         otherDevices, recentlyClosed, history, quickLinks
+         otherDevices, recentlyClosed, history, quickLinks, openTabs, topSites
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -96,6 +96,8 @@ enum NewTabSection: String, CaseIterable, Codable, Identifiable, Sendable {
         case .recentlyClosed: "Recently closed"
         case .history: "Recent history"
         case .quickLinks: "Quick links"
+        case .openTabs: "Open tabs"
+        case .topSites: "Most visited"
         }
     }
     var symbol: String {
@@ -112,12 +114,15 @@ enum NewTabSection: String, CaseIterable, Codable, Identifiable, Sendable {
         case .recentlyClosed: "arrow.uturn.backward"
         case .history: "clock.arrow.circlepath"
         case .quickLinks: "link"
+        case .openTabs: "square.on.square"
+        case .topSites: "star.circle"
         }
     }
     /// Standaardvolgorde en wat standaard aan staat.
     static let defaultOrder: [NewTabSection] = [.greeting, .search, .platforms, .spotify, .nowPlaying, .shortcuts,
-                                                .continueWatching, .favourites, .otherDevices, .recentlyClosed, .quickLinks, .history]
-    static let defaultOff: Set<NewTabSection> = [.history, .greeting]
+                                                .continueWatching, .favourites, .otherDevices, .recentlyClosed, .quickLinks, .history,
+                                                .openTabs, .topSites]
+    static let defaultOff: Set<NewTabSection> = [.history, .greeting, .openTabs]
 }
 
 /// Een eigen snelkoppeling (tegel) op de nieuwe-tab-pagina.
@@ -152,6 +157,38 @@ struct NewTabLayout: Codable, Equatable {
     var showSleepTimer = true
     var greetingName = ""
     var visiblePlatforms: [MediaPlatform] = MediaPlatform.allCases
+    /// V28: "Minimal" = geen logo/kaders, rustige kopjes, compacte afstanden (standaard voor nieuwe indelingen).
+    var style: Style = .minimal
+    /// V28: kopjes boven de onderdelen tonen.
+    var showHeadings = true
+
+    enum Style: String, Codable, CaseIterable, Identifiable {
+        case minimal, classic
+        var id: String { rawValue }
+        var title: String { self == .minimal ? "Minimal" : "Classic" }
+    }
+
+    init() {}
+    /// V28: tolerant inlezen — ontbrekende of onbekende velden (uit een oudere/nieuwere versie) vallen terug
+    /// op de standaard, in plaats van de hele indeling te wissen.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = NewTabLayout()
+        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+        items = v(.items, d.items); shortcuts = v(.shortcuts, d.shortcuts); itemsPerSection = v(.itemsPerSection, d.itemsPerSection)
+        contentWidth = v(.contentWidth, d.contentWidth); compact = v(.compact, d.compact); alignTop = v(.alignTop, d.alignTop)
+        showLogo = v(.showLogo, d.showLogo); focusSearch = v(.focusSearch, d.focusSearch); tileColumns = v(.tileColumns, d.tileColumns)
+        background = v(.background, d.background); cardStyle = v(.cardStyle, d.cardStyle)
+        spotifySearchInApp = v(.spotifySearchInApp, d.spotifySearchInApp); showSleepTimer = v(.showSleepTimer, d.showSleepTimer)
+        greetingName = v(.greetingName, d.greetingName); visiblePlatforms = v(.visiblePlatforms, d.visiblePlatforms)
+        // Bestaande indelingen houden hun oude uiterlijk tot je zelf "Minimal" kiest.
+        style = v(.style, Style.classic); showHeadings = v(.showHeadings, d.showHeadings)
+    }
+    private enum CodingKeys: String, CodingKey {
+        case items, shortcuts, itemsPerSection, contentWidth, compact, alignTop, showLogo, focusSearch, tileColumns,
+             background, cardStyle, spotifySearchInApp, showSleepTimer, greetingName, visiblePlatforms, style, showHeadings
+    }
+    var isMinimal: Bool { style == .minimal }
 
     enum Background: String, Codable, CaseIterable, Identifiable {
         case theme, gradient, artwork, plain
@@ -233,9 +270,9 @@ struct NewTabPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: layout.compact ? 14 : 22) {
+            VStack(spacing: layout.isMinimal ? (layout.compact ? 10 : 16) : (layout.compact ? 14 : 22)) {   // V28: minimal = rustiger
                 Spacer(minLength: layout.alignTop ? 12 : 28)
-                if layout.showLogo {
+                if layout.showLogo && !layout.isMinimal {
                     Text("JoeToep").font(.system(size: layout.compact ? 24 : 30, weight: .bold, design: .rounded)).foregroundStyle(theme.foreground)
                 }
                 ForEach(layout.items.filter { editing || $0.enabled }, id: \.section) { item in
@@ -324,6 +361,73 @@ struct NewTabPage: View {
         case .otherDevices: otherDevices
         case .recentlyClosed: recentlyClosed
         case .quickLinks: quickLinks
+        case .openTabs: openTabs
+        case .topSites: topSites
+        }
+    }
+
+    // MARK: V28 — kopjes, open tabs en meest bezocht
+
+    @ViewBuilder private func heading(_ title: String, _ symbol: String) -> some View {
+        if layout.showHeadings {
+            if layout.isMinimal {
+                Text(title.uppercased()).font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(theme.secondary)
+            } else {
+                Label(title, systemImage: symbol).font(.headline)
+            }
+        }
+    }
+
+    /// Open tabs in deze Space (behalve deze nieuwe tab) — één klik wisselt erheen.
+    @ViewBuilder private var openTabs: some View {
+        let workspace = BrowserWorkspace.active
+        let tabs = (workspace?.visibleTabs ?? []).filter { $0.session !== session && $0.currentURL != nil }.prefix(limit)
+        if !tabs.isEmpty || editing {
+            VStack(alignment: .leading, spacing: 8) {
+                heading("Open tabs", "square.on.square")
+                if tabs.isEmpty { Text("No other tabs").font(.caption).foregroundStyle(theme.secondary) }
+                ForEach(Array(tabs), id: \.id) { tab in
+                    Button { workspace?.select(tab) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: tab.session.isPlaying ? "speaker.wave.2.fill" : "square.on.square")
+                                .font(.caption).foregroundStyle(tab.session.isPlaying ? theme.accent : theme.secondary).frame(width: 16)
+                            Text(tab.title).lineLimit(1)
+                            Spacer()
+                            Text(tab.currentURL?.host ?? "").font(.caption).foregroundStyle(theme.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(12).background(card(radius: 14))
+            .frame(maxWidth: layout.contentWidth, alignment: .leading)
+        }
+    }
+
+    /// Meest bezochte sites uit je geschiedenis (alleen op dit apparaat berekend).
+    @ViewBuilder private var topSites: some View {
+        let sites = NewTabLogic.topSites(library.history.map(\.url), limit: layout.tileColumns * 2)
+        if !sites.isEmpty || editing {
+            VStack(alignment: .leading, spacing: 8) {
+                heading("Most visited", "star.circle")
+                if sites.isEmpty { Text("Visit a few sites first").font(.caption).foregroundStyle(theme.secondary) }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: layout.tileColumns), spacing: 8) {
+                    ForEach(sites, id: \.self) { url in
+                        Button { open(url) } label: {
+                            VStack(spacing: 5) {
+                                Text(String((url.host ?? "?").replacingOccurrences(of: "www.", with: "").prefix(1)).uppercased())
+                                    .font(.headline).foregroundStyle(theme.accent)
+                                    .frame(width: 34, height: 34).background(Circle().fill(theme.accent.opacity(0.13)))
+                                Text(NewTabLogic.displayHost(url)).font(.caption2).lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity).padding(.vertical, 8).background(card(radius: 12))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(maxWidth: layout.contentWidth, alignment: .leading)
         }
     }
 
@@ -391,7 +495,7 @@ struct NewTabPage: View {
 
     private var shortcutGrid: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("My shortcuts", systemImage: "square.grid.3x3.fill").font(.headline)
+            heading("My shortcuts", "square.grid.3x3.fill")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: layout.tileColumns), spacing: 10) {
                 ForEach(layout.shortcuts) { item in
                     Button { open(item.url) } label: {
@@ -432,7 +536,7 @@ struct NewTabPage: View {
         let snapshots = sync.latestByDevice.values.filter { $0.origin != sync.deviceID && sync.devices[$0.origin] != nil }
         if !snapshots.isEmpty || editing {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Tabs on other devices", systemImage: "laptopcomputer.and.iphone").font(.headline)
+                heading("Tabs on other devices", "laptopcomputer.and.iphone")
                 if snapshots.isEmpty { Text("No other devices connected").font(.caption).foregroundStyle(theme.secondary) }
                 ForEach(snapshots, id: \.origin) { snap in
                     Text(snap.originName).font(.caption.weight(.semibold)).foregroundStyle(theme.secondary)
@@ -459,7 +563,7 @@ struct NewTabPage: View {
         let closed = Array(BrowserWorkspace.active?.closedTabs.prefix(limit) ?? [])
         if !closed.isEmpty || editing {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Recently closed", systemImage: "arrow.uturn.backward").font(.headline)
+                heading("Recently closed", "arrow.uturn.backward")
                 if closed.isEmpty { Text("Nothing closed yet").font(.caption).foregroundStyle(theme.secondary) }
                 ForEach(Array(closed.enumerated()), id: \.offset) { _, saved in
                     Button { open(saved.url) } label: {
@@ -486,7 +590,7 @@ struct NewTabPage: View {
 
     private func list(_ title: String, items: [LibraryItem], symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: symbol).font(.headline)
+            heading(title, symbol)
             if items.isEmpty { Text("Empty").font(.caption).foregroundStyle(theme.secondary) }
             ForEach(items) { item in
                 Button { open(item.url) } label: {
@@ -519,7 +623,7 @@ struct NewTabPage: View {
 
     @ViewBuilder private func card(radius: CGFloat) -> some View {
         switch layout.cardStyle {
-        case .soft: RoundedRectangle(cornerRadius: radius, style: .continuous).fill(theme.foreground.opacity(0.06))
+        case .soft: RoundedRectangle(cornerRadius: radius, style: .continuous).fill(theme.foreground.opacity(layout.isMinimal ? 0.035 : 0.06))
         case .outlined: RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(theme.foreground.opacity(0.15))
         case .none: Color.clear
         }
@@ -781,6 +885,7 @@ struct NewTabCustomizeForm: View {
         Form {
             Section {
                 Toggle("Show the new tab page", isOn: $enabled)
+                    .settingAnchor("Sections — drag to reorder")   // staat er direct boven
             } footer: { Text("Opens when you make a new tab. Tap the pencil on the page itself to drag sections into place.") }
             Section {
                 ForEach($store.layout.items, id: \.section) { $item in
@@ -791,6 +896,11 @@ struct NewTabCustomizeForm: View {
                 Text("Tip: tap the pencil on the page itself to drag sections into place.")
             }
             Section("Layout") {
+                // V28: Minimal = geen logo, rustige kopjes, lichtere kaders.
+                Picker("Style", selection: $store.layout.style) {
+                    ForEach(NewTabLayout.Style.allCases) { Text($0.title).tag($0) }
+                }
+                Toggle("Section headings", isOn: $store.layout.showHeadings)
                 Toggle("Compact", isOn: $store.layout.compact)
                 Toggle("Align to top", isOn: $store.layout.alignTop)
                 Toggle("Show JoeToep logo", isOn: $store.layout.showLogo)
@@ -804,6 +914,7 @@ struct NewTabCustomizeForm: View {
                 Picker("Background", selection: $store.layout.background) {
                     ForEach(NewTabLayout.Background.allCases) { Text($0.title).tag($0) }
                 }
+                .settingAnchor("Background")
                 Picker("Cards", selection: $store.layout.cardStyle) {
                     ForEach(NewTabLayout.CardStyle.allCases) { Text($0.title).tag($0) }
                 }
@@ -827,7 +938,7 @@ struct NewTabCustomizeForm: View {
                 .onDelete { store.layout.shortcuts.remove(atOffsets: $0) }
                 .onMove { store.layout.shortcuts.move(fromOffsets: $0, toOffset: $1) }
                 HStack {
-                    TextField("Title", text: $newTitle)
+                    TextField("Title", text: $newTitle).settingAnchor("My shortcuts")
                     TextField("Address", text: $newURL)
                         #if os(iOS)
                         .textInputAutocapitalization(.never).keyboardType(.URL)

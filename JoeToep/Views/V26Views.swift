@@ -298,7 +298,7 @@ struct SpaceSwitcherBar: View {
     @Environment(\.joeToepTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 10) {
             ForEach(Array(workspace.spaces.enumerated()), id: \.element.id) { index, space in
                 Button { withAnimation(Motion.quick()) { workspace.switchSpace(to: space.id) } } label: {
                     SpaceIcon(space: space, active: space.id == workspace.activeSpaceID, size: 24)
@@ -319,7 +319,7 @@ struct SpaceSwitcherBar: View {
             .disabled(workspace.spaces.count >= SpaceLogic.maximumCount)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 14)
     }
 }
 
@@ -353,13 +353,14 @@ struct SpaceMenuItems: View {
 /// Kop boven de tabs in de zijbalk: icoon + naam van de actieve Space.
 struct SpaceTitleRow: View {
     @ObservedObject var workspace: BrowserWorkspace
+    var showsMenu = true   // V28
     @Environment(\.joeToepTheme) private var theme
 
     var body: some View {
         let space = workspace.activeSpace
         HStack(spacing: 8) {
             SpaceIcon(space: space, active: true, size: 20)
-            Text(space.name).font(.callout.weight(.bold)).lineLimit(1)
+            Text(space.name).font(.callout.weight(.semibold)).lineLimit(1)
             Spacer(minLength: 0)
             Menu {
                 SpaceMenuItems(workspace: workspace, space: space)
@@ -374,8 +375,9 @@ struct SpaceTitleRow: View {
             #endif
             .fixedSize()
             .foregroundStyle(theme.secondary)
+            .opacity(showsMenu ? 1 : 0)
         }
-        .padding(.horizontal, 6).padding(.top, 2)
+        .padding(.horizontal, 8)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { workspace.editingSpaceID = space.id }
         .accessibilityIdentifier("space.title")

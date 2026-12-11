@@ -28,7 +28,7 @@ final class V26FeatureTests: XCTestCase {
     }
 
     func testVersionIs26() {
-        XCTAssertTrue(AppConstants.version.hasPrefix("27."), "27.x")
+        XCTAssertTrue(AppConstants.version.hasPrefix("28."), "28.x")
     }
 
     func testNewTabsLandInTheActiveSpaceAndSwitchingRestoresTheLastTab() throws {

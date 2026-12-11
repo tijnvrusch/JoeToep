@@ -72,6 +72,16 @@ struct JoeToepApp: App {
         NotificationCenter.default.addObserver(forName: quit, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { BrowserWorkspace.flushAllPendingPersists(); PrivacyCleaner.markForClearingOnQuit() }
         }
+        #if os(macOS)
+        // V28: macOS' eigen venstertabs uit: JoeToep heeft eigen tabs, en ⇧⌘\\ botste met Split View.
+        NSWindow.allowsAutomaticWindowTabbing = false
+        // V28: een open venster-blad (Instellingen, bibliotheek …) hield ⌘Q en het uitzetten van de Mac tegen.
+        NotificationCenter.default.addObserver(forName: NSWindow.willBeginSheetNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { for window in NSApp.windows { window.attachedSheet?.preventsApplicationTerminationWhenModal = false } }
+            }
+        }
+        #endif
         // V22.2: afspeelpositie (samengevoegd opgeslagen) meteen wegschrijven bij achtergrond / app inactief.
         #if os(macOS)
         let away = NSApplication.willResignActiveNotification
@@ -151,6 +161,13 @@ struct BrowserCommands: Commands {
         CommandGroup(after: .newItem) {
             Button("Reload Page") { actions?.reload() }.keyboardShortcut("r", modifiers: .command).disabled(actions == nil)
             Button("Force Refresh (restart player)") { actions?.forceRefresh() }.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(actions == nil)
+            // V28: basisfuncties van een browser.
+            Divider()
+            Button("Reader View") { BrowserWorkspace.active?.selected.session.toggleReader() }.keyboardShortcut("r", modifiers: [.command, .option]).disabled(actions == nil)
+            #if os(macOS)
+            Button("Print…") { BrowserWorkspace.active?.selected.session.printPage() }.keyboardShortcut("p", modifiers: .command).disabled(actions == nil)
+            Button("Export as PDF…") { BrowserWorkspace.active?.selected.session.savePDFWithPanel() }.keyboardShortcut("p", modifiers: [.command, .shift]).disabled(actions == nil)
+            #endif
         }
         // Vervangt het standaard tekstbewerkingsmenu met onze eigen "Zoeken"
         // en "Open locatie" opties.
@@ -166,15 +183,19 @@ struct BrowserCommands: Commands {
             Divider()
             Button("Show Bookmarks & History") { actions?.showLibrary() }.keyboardShortcut("y", modifiers: .command).disabled(actions == nil)
             Button("Add / Remove Bookmark") { actions?.toggleBookmark() }.keyboardShortcut("d", modifiers: .command).disabled(actions == nil)
+            Button("Show Downloads") { BrowserWorkspace.active?.showDownloads = true }.keyboardShortcut("l", modifiers: [.command, .option]).disabled(actions == nil)   // V28
         }
         // Een apart menu voor alles wat met tabbladen te maken heeft.
         CommandMenu("Tabs") {
             Button("Show Next Tab") { actions?.nextTab() }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(actions == nil)
             Button("Show Previous Tab") { actions?.previousTab() }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(actions == nil)
+            Button("Show All Tabs") { BrowserWorkspace.active?.toggleTabOverview() }.keyboardShortcut("t", modifiers: [.command, .option]).disabled(actions == nil)   // V28
             Button("Switch to Recent Tab") { actions?.recentTab() }.keyboardShortcut(.tab, modifiers: .option).disabled(actions == nil)
             Button("Duplicate Tab") { actions?.duplicateTab() }.keyboardShortcut("d", modifiers: [.command, .shift]).disabled(actions == nil)
             Button("Copy Link") { actions?.copyLink() }.keyboardShortcut("c", modifiers: [.command, .shift]).disabled(actions == nil)
             Button("Pin / Unpin Tab") { actions?.togglePin() }.disabled(actions == nil)
+            Button("Mute / Unmute Tab") { BrowserWorkspace.active?.selected.session.toggleTabMuted() }.keyboardShortcut("m", modifiers: .control).disabled(actions == nil)   // V28
+            Button("Close Other Tabs") { if let ws = BrowserWorkspace.active { ws.closeOthers(ws.selected) } }.keyboardShortcut("w", modifiers: [.command, .option]).disabled(actions == nil)   // V28
             Divider()
             // ForEach herhaalt hetzelfde stuk UI voor elk getal in het bereik
             // 1..<10 (dus 1 t/m 9): zo maken we automatisch 9 sneltoetsen
@@ -220,6 +241,7 @@ struct BrowserCommands: Commands {
             Button("Toggle Picture in Picture") { actions?.pictureInPicture() }.keyboardShortcut("z", modifiers: .option).disabled(actions == nil)
             Divider()
             Button("Pause Everything") { MediaHub.shared.scan(); MediaHub.shared.pauseAll() }.keyboardShortcut(".", modifiers: [.command, .option])
+            Button("Loop Video") { if let s = BrowserWorkspace.active?.mediaTab.session { MediaExtras.shared.toggleLoop(on: s) } }.keyboardShortcut("l", modifiers: .option).disabled(actions == nil)   // V28
         }
         // V20: Spotify bedienen vanuit JoeToep (Mac: de desktopapp; iPhone/iPad: Spotify op je Mac).
         CommandMenu("Spotify") {

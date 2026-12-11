@@ -1,0 +1,129 @@
+// V28 — Ctrl-Tab-wisselaar zoals ⌘-Tab / AltTab: houd Ctrl vast, tik Tab (⇧ = terug), laat los = kiezen.
+// Grote voorbeeldplaatjes in volgorde van laatst gebruikt; Esc annuleert, klikken kiest direct.
+import SwiftUI
+import WebKit
+#if os(macOS)
+import AppKit
+typealias TabPreviewImage = NSImage
+#else
+import UIKit
+typealias TabPreviewImage = UIImage
+#endif
+
+/// Voorbeeldplaatjes per tab (in het geheugen, klein gehouden).
+@MainActor
+final class TabPreviewStore: ObservableObject {
+    static let shared = TabPreviewStore()
+    @Published private(set) var images: [UUID: TabPreviewImage] = [:]
+    private var order: [UUID] = []
+    private let limit = 40
+
+    /// Maakt een plaatje van wat de tab nu toont (alleen als de webview echt in beeld/geladen is).
+    func capture(_ tab: BrowserTab) {
+        let web = tab.session.webView
+        guard web.bounds.width > 40, web.bounds.height > 40, web.url != nil else { return }
+        let config = WKSnapshotConfiguration()
+        config.snapshotWidth = NSNumber(value: Double(min(web.bounds.width, 640)))
+        config.afterScreenUpdates = false
+        let id = tab.id
+        web.takeSnapshot(with: config) { [weak self] image, _ in
+            guard let self, let image else { return }
+            MainActor.assumeIsolated { self.store(image, for: id) }
+        }
+    }
+    private func store(_ image: TabPreviewImage, for id: UUID) {
+        images[id] = image
+        order.removeAll { $0 == id }; order.append(id)
+        while order.count > limit { images[order.removeFirst()] = nil }
+    }
+    func forget(_ id: UUID) { images[id] = nil; order.removeAll { $0 == id } }
+}
+
+/// Toestand van de wisselaar (in BrowserWorkspace).
+struct TabSwitcherState: Equatable {
+    var order: [UUID]
+    var index: Int
+}
+
+struct TabSwitcherOverlay: View {
+    @ObservedObject var workspace: BrowserWorkspace
+    @ObservedObject private var previews = TabPreviewStore.shared
+    @Environment(\.joeToepTheme) private var theme
+    let state: TabSwitcherState
+
+    @AppStorage("tabSwitcherCardWidthV28") private var preferredWidth = 260.0
+    static var maxCards: Int { min(max(UserDefaults.standard.object(forKey: "tabSwitcherMaxCardsV28") as? Int ?? 12, 2), 30) }
+
+    /// Kolommen en kaartbreedte zo gekozen dat alle kaarten in het venster passen (nooit scrollen, nooit afgeknipt).
+    static func grid(count: Int, width: Double, in size: CGSize) -> (columns: Int, card: Double) {
+        let n = max(count, 1); var card = max(width, 120)
+        while true {
+            let columns = max(1, min(n, Int((size.width - 110) / (card + 34))))
+            let rows = (n + columns - 1) / columns
+            if card <= 120 || Double(rows) * (card * 0.6 + 78) + 70 <= size.height { return (columns, card) }
+            card -= 10
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let fit = Self.grid(count: state.order.count, width: preferredWidth, in: geo.size)
+            ZStack {
+                Color.black.opacity(0.2).ignoresSafeArea().onTapGesture { workspace.cancelRecentCycle() }
+                Grid(horizontalSpacing: 18, verticalSpacing: 18) {
+                    ForEach(0..<((state.order.count + fit.columns - 1) / fit.columns), id: \.self) { row in
+                        GridRow {
+                            ForEach(row * fit.columns..<min((row + 1) * fit.columns, state.order.count), id: \.self) { i in
+                                if let tab = workspace.tabs.first(where: { $0.id == state.order[i] }) {
+                                    card(tab, width: fit.card, selected: i == state.index)
+                                        .onTapGesture { workspace.commitRecentCycle(to: tab.id) }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(20)
+                .joeToepGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .accessibilityIdentifier("tabSwitcher")
+    }
+
+    private func card(_ tab: BrowserTab, width cardWidth: Double, selected: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.06))
+                if let image = previews.images[tab.id] {
+                    #if os(macOS)
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                    #else
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+                    #endif
+                } else {
+                    // Nog geen voorbeeld (tab nog niet geladen): de eerste letter van de site.
+                    Text(String((tab.currentURL?.host?.replacingOccurrences(of: "www.", with: "") ?? tab.title).prefix(1)).uppercased())
+                        .font(.system(size: 34, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: cardWidth, height: cardWidth * 0.6)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(selected ? theme.accent : .clear, lineWidth: 2.5))
+            HStack(spacing: 6) {
+                if tab.session.isPlaying { Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(theme.accent) }
+                if tab.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary) }
+                Text(tab.title).font(.callout.weight(selected ? .semibold : .regular)).lineLimit(1)
+            }
+            Text(tab.currentURL?.host?.replacingOccurrences(of: "www.", with: "") ?? " ").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .frame(width: cardWidth, alignment: .leading)
+        .padding(8)
+        .background(selected ? theme.foreground.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .animation(Motion.quick(0.12), value: selected)
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(tab.title)
+    }
+}

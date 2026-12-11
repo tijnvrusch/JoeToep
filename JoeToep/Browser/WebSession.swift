@@ -32,6 +32,9 @@ final class WebSession: NSObject, ObservableObject {
     @Published var authenticationWebView: WKWebView?
     /// V15: document title (tab titles / AI summaries) and browser state.
     @Published private(set) var pageTitle: String?
+    /// V28: tab gedempt (⌃M) en leesweergave aan.
+    @Published var isTabMuted = false
+    @Published var isReaderActive = false
     @Published private(set) var sponsorStatus = "Idle"
     @Published private(set) var sitePresentationOverride: SitePresentation?
     @Published private(set) var zoomOverride: Double?
@@ -227,6 +230,7 @@ final class WebSession: NSObject, ObservableObject {
         #endif
         webView = JoeToepWebView(frame: .zero, configuration: configuration)
         super.init()
+        Self.preferDarkYouTube(in: configuration.websiteDataStore.httpCookieStore)
         mediaCompatibilityStatus = (nativeMediaEnabled ? "Native PiP configured" : "Native PiP preference unavailable") +
             " · " + JTMediaConfigurationSummary()
         #if os(iOS)
@@ -1413,6 +1417,9 @@ final class WebSession: NSObject, ObservableObject {
         guard isFullscreen || isVideoStage else { return }
         bridge("window.JoeToepBridge?.exitFullscreen()")
         webView.evaluateJavaScript("window.JoeToepStage?.exit()", completionHandler: nil)
+        #if os(macOS)
+        leaveInstantFullscreen()   // V28: niet op de pagina wachten
+        #endif
     }
     /// V19.2: de nieuwe-tab-pagina ligt over deze tab heen (YouTube laadt erachter).
     @Published var showsNewTabPage = false
@@ -1697,6 +1704,7 @@ final class WebSession: NSObject, ObservableObject {
         webView.evaluateJavaScript("window.JoeToepMedia?.leaveForNavigation()", completionHandler: nil)
         webView.stopLoading()
         #if os(macOS)
+        leaveInstantFullscreen()
         floating.restore()
         #endif
         webView.navigationDelegate = nil; webView.uiDelegate = nil
@@ -1709,6 +1717,44 @@ final class WebSession: NSObject, ObservableObject {
         titleObservation = nil
     }
     func resetVideoZoom() { bridge("window.JoeToepBridge?.resetZoom()") }
+
+    #if os(macOS)
+    // MARK: V28 — directe fullscreen
+    private lazy var instantFullscreen: MacInstantFullscreen = {
+        let controller = MacInstantFullscreen()
+        controller.leavePage = { [weak self] in self?.requestInstantFullscreenExit() }
+        return controller
+    }()
+    private var instantFullscreenEndedAt = Date.distantPast
+    var isInstantFullscreenActive: Bool { instantFullscreen.isActive }
+    private func enterInstantFullscreen() {
+        // Alleen de tab die je ziet; een achtergrondtab of PiP krijgt het scherm nooit.
+        guard isVisibleTab, !isFloating, !pip.isActive else { requestInstantFullscreenExit(); return }
+        guard !instantFullscreen.isActive else { return }
+        if !instantFullscreen.enter(webView) { requestInstantFullscreenExit(); return }
+        recordLifecycle("instant fullscreen on")
+    }
+    private func leaveInstantFullscreen() {
+        guard instantFullscreen.isActive else { return }
+        instantFullscreenEndedAt = Date()
+        instantFullscreen.leave()
+        recordLifecycle("instant fullscreen off")
+    }
+    private func requestInstantFullscreenExit() {
+        webView.evaluateJavaScript("document.dispatchEvent(new Event('joetoep-instantfs-exit'));0", completionHandler: nil)
+    }
+    #endif
+
+    /// V28: YouTube's eigen donker-voorkeur aanzetten (zie Models/YouTubeTheme.swift).
+    private static func preferDarkYouTube(in store: WKHTTPCookieStore) {
+        store.getAllCookies { cookies in
+            let current = cookies.first { $0.name == "PREF" && $0.domain.hasSuffix("youtube.com") }
+            guard let value = YouTubeTheme.darkPreference(current?.value),
+                  let cookie = HTTPCookie(properties: [.domain: current?.domain ?? ".youtube.com", .path: current?.path ?? "/", .name: "PREF", .value: value,
+                                                       .secure: "TRUE", .expires: Date().addingTimeInterval(365 * 86_400)]) else { return }
+            store.setCookie(cookie)
+        }
+    }
 
     private func fulfillAutomaticFullscreen(extraChecks: Int = 0) {
         // V22.2: een achtergrondtab (bijv. bijgewerkt door sync) gaat NOOIT vanzelf fullscreen.
@@ -2165,7 +2211,12 @@ final class WebSession: NSObject, ObservableObject {
         // V26: alle Boosts gaan mee bij documentStart (per site gekozen in boosts.js) → geen flits van de
         // oorspronkelijke pagina; een gewijzigde Boost installeert de scripts opnieuw.
         let boosts = Self.boostBootstrap()
-        let key = "\(enabled)|\(level.rawValue)|\(settings.hideAdCards)|\(settings.cookieBannerMode.rawValue)|\(settings.stripTrackingParameters)|\(settings.globalPrivacyControl)|\(settings.blockTrackers)|\(settings.pipOnAllSites)|\(quietVideo)|\(boosts.hashValue)"
+        #if os(macOS)
+        let instantFullscreenKey = MacInstantFullscreen.mode.rawValue
+        #else
+        let instantFullscreenKey = ""
+        #endif
+        let key = "\(enabled)|\(level.rawValue)|\(settings.hideAdCards)|\(settings.cookieBannerMode.rawValue)|\(settings.stripTrackingParameters)|\(settings.globalPrivacyControl)|\(settings.blockTrackers)|\(settings.pipOnAllSites)|\(quietVideo)|\(boosts.hashValue)|\(instantFullscreenKey)"
         guard key != installedScriptKey else { return }
         installedScriptKey = key
         contentController.removeAllUserScripts()
@@ -2174,6 +2225,10 @@ final class WebSession: NSObject, ObservableObject {
             "fastForward:\(enabled && level.fastForwardsAds),prune:\(enabled && level.prunesPlayerAds),pruneFeed:\(enabled && level.prunesFeedAds)," +
             "dismissWarnings:\(enabled && level.dismissesWarnings),cosmetic:\(enabled && settings.hideAdCards && level.blocksMeasurement)};\n"
         installScript("adShield", world: .page, time: .atDocumentStart, prefix: flags + shield)
+        #if os(macOS)
+        // V28: vóór alle andere scripts, zodat die (en de site) de directe fullscreen-API zien.
+        installScript("instantFullscreen", world: .page, time: .atDocumentStart, prefix: flags + "window.JOETOEP_INSTANT_FS = \"\(MacInstantFullscreen.mode.rawValue)\";\n")
+        #endif
         installScript("mediaCompatibility", world: .page, time: .atDocumentStart, prefix: flags + "window.JOETOEP_QUIET_VIDEO = \"\(quietVideo)\";\n")
         // V23.1 (iPhone): desktop-YouTube vanaf het eerste frame in één kolom — vóór elke opmaak.
         if mobile == "true" && !tablet { installScript("phoneLayout", world: .page, time: .atDocumentStart, prefix: flags) }
@@ -2548,7 +2603,7 @@ final class WebSession: NSObject, ObservableObject {
 
     /// V22.2: scriptbronnen één keer van schijf lezen; elke volgende tab hergebruikt de tekst.
     private static var scriptSources: [String: String] = [:]
-    private static func bundledScript(_ name: String) -> String? {
+    static func bundledScript(_ name: String) -> String? {
         if let cached = scriptSources[name] { return cached }
         guard let url = Bundle.main.url(forResource: name, withExtension: "js", subdirectory: "Resources")
             ?? Bundle.main.url(forResource: name, withExtension: "js"),
@@ -2614,6 +2669,12 @@ final class WebSession: NSObject, ObservableObject {
             #endif
             return
         }
+        if event.name == .instantFullscreen {
+            #if os(macOS)
+            if event.fullscreen { enterInstantFullscreen() } else { leaveInstantFullscreen() }
+            #endif
+            return
+        }
         if event.name == .enterWindowFullscreen {
             #if os(macOS)
             if let window = webView.window, !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
@@ -2635,6 +2696,7 @@ final class WebSession: NSObject, ObservableObject {
         // V23.1: NOOIT WebKit's eigen fullscreen-venster omschakelen — dat brak WebKit's eigen
         // terugweg halverwege de animatie en liet de webview los achter (zwarte tab).
         if wasFullscreen && !event.fullscreen && settings.macFullscreenMode == .youtube && !isVideoStage,
+           Date().timeIntervalSince(instantFullscreenEndedAt) > 1, !instantFullscreen.isActive,   // V28: jouw eigen fullscreen-venster blijft staan
            let window = webView.window, window.styleMask.contains(.fullScreen), !window.isWebKitFullScreenWindow {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in   // V23.1: was 0,3 s
                 guard let self, !self.isFullscreen, let w = self.webView.window, w.styleMask.contains(.fullScreen),
@@ -2673,7 +2735,7 @@ final class WebSession: NSObject, ObservableObject {
                 self.recordLifecycle("paused in fullscreen → leave fullscreen (native)")
                 self.webView.evaluateJavaScript("(()=>{window.__joetoepExitedByPause=true;try{if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return 1}}catch(_){}const v=document.querySelector('video');try{if(v&&v.webkitDisplayingFullscreen){v.webkitExitFullscreen();return 2}}catch(_){}window.JoeToepStage&&window.JoeToepStage.exit&&window.JoeToepStage.exit();return 0})()", completionHandler: nil)
                 #if os(macOS)
-                if let w = self.webView.window, w.styleMask.contains(.fullScreen), !w.isWebKitFullScreenWindow,
+                if let w = self.webView.window, w.styleMask.contains(.fullScreen), !w.isWebKitFullScreenWindow, !self.instantFullscreen.isActive, Date().timeIntervalSince(self.instantFullscreenEndedAt) > 1,
                    self.settings.macFullscreenMode == .youtube || self.isVideoStage {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if w.styleMask.contains(.fullScreen), !w.isWebKitFullScreenWindow, !self.isPlaying { w.toggleFullScreen(nil) } }
                 }
@@ -2695,6 +2757,10 @@ final class WebSession: NSObject, ObservableObject {
             }
         } else if wasFullscreen && !event.fullscreen { pendingUserExitUntil = .distantPast }
         if wasFullscreen != event.fullscreen || (event.fullscreen && event.stage != isVideoStage) { fullscreenFit?.fullscreenChanged(event.fullscreen) }
+        #endif
+        #if os(macOS)
+        // V28: de video staat nu in PiP → het schermvullende venster mag niet (leeg) over andere apps blijven staan.
+        if event.pip && instantFullscreen.isActive { requestInstantFullscreenExit(); leaveInstantFullscreen() }
         #endif
         let wasStage = isVideoStage
         isVideoStage = event.stage
@@ -2981,6 +3047,9 @@ extension WebSession: WKNavigationDelegate {
         navigatingAway = false
         fullscreenReturnTask?.cancel(); fullscreenReturnDeadline = nil
         automaticHandoffTask?.cancel(); systemFullscreenHandoff = false; isVideoStage = false
+        #if os(macOS)
+        leaveInstantFullscreen()   // V28: nieuwe pagina of gecrasht webproces
+        #endif
         endHandoff(); orientationTask?.cancel()
         documentID = nil; videoID = 0
         floatingAfterFullscreen = false
@@ -2996,6 +3065,7 @@ extension WebSession: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         guard webView === self.webView else { return }
         isLoading = false; failedNavigationURL = nil; networkRetryCount = 0
+        isReaderActive = false; reapplyTabMuteIfNeeded()   // V28
         refreshNavigationState(); configureCompatibility()
         scheduleHistoryRecord(delay: 0.3)
         if suppressAutoFullscreenOnce {
@@ -3068,6 +3138,9 @@ extension WebSession: WKNavigationDelegate {
             return
         }
         automaticHandoffTask?.cancel(); systemFullscreenHandoff = false; isVideoStage = false
+        #if os(macOS)
+        leaveInstantFullscreen()   // V28: nieuwe pagina of gecrasht webproces
+        #endif
         endHandoff(); orientationTask?.cancel()
         exitTask?.cancel(); qualityTask?.cancel(); pipWatchdog?.cancel()
         #if os(macOS)

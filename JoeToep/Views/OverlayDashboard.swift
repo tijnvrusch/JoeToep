@@ -7,7 +7,7 @@
 import SwiftUI
 
 enum OverlaySection: String, CaseIterable, Codable, Identifiable {
-    case platforms, nowPlaying, devices, spotify, quickActions, favorites, recent, tabs
+    case platforms, nowPlaying, devices, spotify, quickActions, favorites, recent, tabs, topSites
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -19,6 +19,7 @@ enum OverlaySection: String, CaseIterable, Codable, Identifiable {
         case .favorites: "Favourites"
         case .recent: "Continue Watching"
         case .tabs: "Open Tabs"
+        case .topSites: "Most Visited"
         }
     }
     var symbol: String {
@@ -31,13 +32,14 @@ enum OverlaySection: String, CaseIterable, Codable, Identifiable {
         case .favorites: "star"
         case .recent: "clock.arrow.circlepath"
         case .tabs: "square.on.square"
+        case .topSites: "star.circle"
         }
     }
 }
 
 /// Snelle acties die je in het dashboard kunt tonen.
 enum OverlayAction: String, CaseIterable, Codable, Identifiable {
-    case pip, audioOnly, loop, boost, frame, privateTab, reopen, sidebar, pauseAll, sleep, copyLink, reload, settings
+    case pip, audioOnly, loop, boost, frame, privateTab, reopen, sidebar, pauseAll, sleep, copyLink, reload, settings, mute, reader, split, assistant, downloads
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -54,6 +56,11 @@ enum OverlayAction: String, CaseIterable, Codable, Identifiable {
         case .copyLink: "Copy link"
         case .reload: "Reload"
         case .settings: "Settings"
+        case .mute: "Mute tab"
+        case .reader: "Reader"
+        case .split: "Split"
+        case .assistant: "Assistant"
+        case .downloads: "Downloads"
         }
     }
     var symbol: String {
@@ -71,6 +78,11 @@ enum OverlayAction: String, CaseIterable, Codable, Identifiable {
         case .copyLink: "link"
         case .reload: "arrow.clockwise"
         case .settings: "gearshape"
+        case .mute: "speaker.slash"
+        case .reader: "text.justify.left"
+        case .split: "rectangle.split.2x1"
+        case .assistant: "sparkles"
+        case .downloads: "arrow.down.circle"
         }
     }
     @MainActor func run(_ ws: BrowserWorkspace) {
@@ -89,17 +101,25 @@ enum OverlayAction: String, CaseIterable, Codable, Identifiable {
         case .copyLink: if let url = ws.selected.currentURL { Clipboard.copy(url) }
         case .reload: s.reload()
         case .settings: NotificationCenter.default.post(name: .joeToepOpenSettings, object: s)
+        case .mute: s.toggleTabMuted()
+        case .reader: s.toggleReader()
+        case .split: ws.toggleSplit()
+        case .assistant: ws.showAssistant = true
+        case .downloads: ws.showDownloads = true
         }
     }
 }
 
 struct OverlayLayout: Codable, Equatable {
-    var order: [OverlaySection] = [.nowPlaying, .devices, .platforms, .spotify, .quickActions, .favorites, .recent, .tabs]
-    var hidden: Set<OverlaySection> = [.tabs]
+    var order: [OverlaySection] = [.nowPlaying, .devices, .spotify, .quickActions, .recent, .favorites, .topSites, .platforms, .tabs]
+    var hidden: Set<OverlaySection> = [.tabs, .platforms, .topSites]
     var actions: [OverlayAction] = [.pip, .audioOnly, .loop, .boost, .reopen, .privateTab, .pauseAll, .settings]
     var favouriteCount = 8
     var recentCount = 4
     var compact = false
+    /// V28: rustiger — kopjes boven de blokken en tekst onder de actieknoppen zijn een keuze.
+    var headings = false
+    var actionLabels = false
 
     /// Alle secties precies één keer (nieuwe secties uit een update komen achteraan).
     var normalizedOrder: [OverlaySection] {
@@ -112,7 +132,7 @@ struct OverlayLayout: Codable, Equatable {
 // velden krijgen hun standaardwaarde en onbekende secties/acties (uit een andere versie) worden
 // overgeslagen, i.p.v. dat de hele opgeslagen indeling wegvalt. encode(to:) blijft gesynthetiseerd.
 extension OverlayLayout {
-    private enum LenientKeys: String, CodingKey { case order, hidden, actions, favouriteCount, recentCount, compact }
+    private enum LenientKeys: String, CodingKey { case order, hidden, actions, favouriteCount, recentCount, compact, headings, actionLabels }
     init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: LenientKeys.self)
@@ -122,6 +142,10 @@ extension OverlayLayout {
         if let v = try? c.decodeIfPresent(Int.self, forKey: .favouriteCount) { favouriteCount = v }
         if let v = try? c.decodeIfPresent(Int.self, forKey: .recentCount) { recentCount = v }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .compact) { compact = v }
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .headings) { headings = v }
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .actionLabels) { actionLabels = v }
+        // V28: nieuwe blokken staan in een bestaande indeling eerst uit.
+        if !order.contains(.topSites) { hidden.insert(.topSites) }
     }
 }
 
@@ -173,13 +197,15 @@ struct OverlayDashboard: View {
     @ObservedObject private var sync = TabSyncService.shared
     @ObservedObject private var spotify = SpotifyController.shared
     @Environment(\.joeToepTheme) private var theme
+    @AppStorage(Air.key) private var interfaceSpacing = 1.0
+    private var air: CGFloat { Air.clamp(interfaceSpacing) }
 
     private var sections: [OverlaySection] {
         editing ? store.layout.normalizedOrder : store.layout.normalizedOrder.filter { store.isVisible($0) && hasContent($0) }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: store.layout.compact ? 8 : 12) {
+        VStack(alignment: .leading, spacing: (store.layout.compact ? 12 : 20) * air) {
             if editing { editHeader }
             ForEach(sections) { section in
                 sectionView(section)
@@ -192,7 +218,7 @@ struct OverlayDashboard: View {
                     }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, 20).padding(.vertical, 18 * air)
         .animation(Motion.quick(0.2), value: store.layout)
         .onAppear { spotify.beginObserving() }
         .onDisappear { spotify.endObserving() }
@@ -206,6 +232,7 @@ struct OverlayDashboard: View {
         case .favorites: return !library.bookmarks.isEmpty
         case .recent: return library.history.contains { NavigationPolicy.isPlaybackPage($0.url) }
         case .tabs: return workspace.tabs.count > 1
+        case .topSites: return !library.history.isEmpty
         case .platforms, .quickActions: return true
         }
     }
@@ -217,6 +244,8 @@ struct OverlayDashboard: View {
             HStack {
                 Text("Customize").font(.headline)
                 Spacer()
+                Toggle("Headings", isOn: $store.layout.headings).toggleStyle(.switch).controlSize(.mini).fixedSize()
+                Toggle("Labels", isOn: $store.layout.actionLabels).toggleStyle(.switch).controlSize(.mini).fixedSize()
                 Toggle("Compact", isOn: $store.layout.compact).toggleStyle(.switch).controlSize(.mini).fixedSize()
                 Button("Reset") { store.reset() }.buttonStyle(.borderless)
                 Button("Done") { withAnimation(Motion.quick()) { editing = false } }.buttonStyle(.borderedProminent).controlSize(.small)
@@ -244,8 +273,8 @@ struct OverlayDashboard: View {
     }
 
     @ViewBuilder private func sectionView(_ s: OverlaySection) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            header(s)
+        VStack(alignment: .leading, spacing: 10) {
+            if editing || store.layout.headings { header(s) }
             if !editing || store.isVisible(s) {
                 switch s {
                 case .platforms: platforms
@@ -256,10 +285,11 @@ struct OverlayDashboard: View {
                 case .favorites: favourites
                 case .recent: recent
                 case .tabs: openTabs
+                case .topSites: topSites
                 }
             }
         }
-        .padding(editing ? 8 : 0)
+        .padding(editing ? 12 : 0)
         .background(editing ? RoundedRectangle(cornerRadius: 12).fill(theme.foreground.opacity(0.05)) : nil)
     }
 
@@ -380,16 +410,13 @@ struct OverlayDashboard: View {
                     control(sp.playing ? "pause.fill" : "play.fill", big: true) { spotify.perform(.playPause) }
                     control("forward.fill") { spotify.perform(.next) }
                     control("repeat", tinted: sp.repeating) { spotify.perform(.toggleRepeat) }
-                }
-                HStack(spacing: 8) {
-                    Image(systemName: "speaker.fill").font(.caption2).foregroundStyle(theme.secondary)
+                // V28: volume in dezelfde rij, zodat het blok één rustige regel blijft.
                     Slider(value: Binding(get: { sp.volume }, set: { spotify.perform(.setVolume, value: $0) }), in: 0...100)
-                        .controlSize(.mini)
-                    Image(systemName: "speaker.wave.3.fill").font(.caption2).foregroundStyle(theme.secondary)
+                        .controlSize(.mini).frame(width: 84).help("Spotify volume")
                 }
             }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.green.opacity(0.08)))
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.foreground.opacity(0.05)))
         } else if editing {
             Text("Nothing playing in Spotify").font(.caption).foregroundStyle(theme.secondary)
         }
@@ -397,24 +424,44 @@ struct OverlayDashboard: View {
 
     private var quickActions: some View {
         VStack(alignment: .leading, spacing: 6) {
-            let columns = [GridItem(.adaptive(minimum: store.layout.compact ? 64 : 76), spacing: 6)]
-            LazyVGrid(columns: columns, spacing: 6) {
+            // V28: alleen ronde pictogrammen (naam bij aanwijzen); met tekst is een keuze.
+            let labels = editing || store.layout.actionLabels
+            let columns = [GridItem(.adaptive(minimum: labels ? (store.layout.compact ? 64 : 78) : 48), spacing: 10)]
+            LazyVGrid(columns: columns, spacing: 10) {
                 ForEach(editing ? OverlayAction.allCases : store.layout.actions) { a in
                     let on = store.layout.actions.contains(a)
                     Button {
                         if editing { store.toggleAction(a) } else { close(); DispatchQueue.main.async { a.run(workspace) } }
                     } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: a.symbol).font(.system(size: 15, weight: .medium))
-                            Text(a.title).font(.caption2).lineLimit(1)
+                        VStack(spacing: 5) {
+                            Image(systemName: a.symbol).font(.system(size: 15, weight: .regular)).frame(height: 18)
+                            if labels { Text(a.title).font(.caption2).lineLimit(1) }
                         }
-                        .frame(maxWidth: .infinity).padding(.vertical, store.layout.compact ? 6 : 9)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .frame(maxWidth: labels ? .infinity : 44, minHeight: labels ? 0 : 44).padding(.vertical, labels ? (store.layout.compact ? 6 : 10) : 0)
+                        .background(RoundedRectangle(cornerRadius: labels ? 12 : 22, style: .continuous)
                             .fill(editing && on ? theme.accent.opacity(0.22) : theme.foreground.opacity(0.06)))
                         .opacity(editing && !on ? 0.5 : 1)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).help(a.title).accessibilityLabel(a.title)
                 }
+            }
+        }
+    }
+
+    /// V28: meest bezochte sites (op dit apparaat geteld).
+    private var topSites: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10)], spacing: 10) {
+            ForEach(NewTabLogic.topSites(library.history.map(\.url), limit: 6), id: \.self) { url in
+                Button { open(url) } label: {
+                    VStack(spacing: 6) {
+                        Text(String(NewTabLogic.displayHost(url).prefix(1)).uppercased()).font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .frame(width: 38, height: 38).background(Circle().fill(theme.foreground.opacity(0.07)))
+                        Text(NewTabLogic.displayHost(url)).font(.caption2).foregroundStyle(theme.secondary).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -444,14 +491,16 @@ struct OverlayDashboard: View {
     }
 
     private var recent: some View {
-        VStack(spacing: 2) {
-            ForEach(library.recentVideos(store.layout.recentCount)) { item in
+        VStack(spacing: (store.layout.compact ? 6 : 12) * air) {
+            // V28: wat je nu al open hebt staat hierboven (of in de tabs) en hoort niet bij "verder kijken".
+            let openVideos = Set(workspace.tabs.compactMap { $0.currentURL.flatMap { SponsorBlockService.videoID(from: $0) } })
+            let items = library.recentVideos(store.layout.recentCount + openVideos.count).filter { item in SponsorBlockService.videoID(from: item.url).map { !openVideos.contains($0) } ?? true }
+            ForEach(Array(items.prefix(store.layout.recentCount))) { item in
                 Button { open(item.url) } label: {
-                    HStack(spacing: 10) {
-                        thumb(item.url, small: true)
+                    HStack(spacing: 14) {
+                        thumb(item.url, small: store.layout.compact)
                         Text(item.title).font(.callout).lineLimit(1)
-                        Spacer()
-                        Text(item.url.host ?? "").font(.caption2).foregroundStyle(theme.secondary)
+                        Spacer(minLength: 12)
                     }
                     .contentShape(Rectangle())
                 }
@@ -485,8 +534,8 @@ struct OverlayDashboard: View {
             Image(systemName: symbol)
                 .font(.system(size: big ? 17 : 13, weight: .semibold))
                 .frame(width: big ? 34 : 28, height: big ? 34 : 28)
-                .background(Circle().fill(big ? theme.accent.opacity(0.9) : (tinted ? theme.accent.opacity(0.25) : .clear)))
-                .foregroundStyle(big ? Color.white : theme.foreground)
+                .background(Circle().fill(big ? theme.foreground.opacity(0.1) : .clear))
+                .foregroundStyle(tinted ? theme.accent : theme.foreground)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

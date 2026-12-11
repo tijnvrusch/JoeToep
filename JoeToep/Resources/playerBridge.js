@@ -38,6 +38,8 @@
   // Fullscreen-API als naar de oudere webkit-manier (legacyFullscreen).
   const isFullscreen = video => Boolean(video && !isPiP(video) && (
     video.webkitPresentationMode === "fullscreen" || legacyFullscreen.has(video) ||
+    // V28: directe fullscreen loopt via de pagina-wereld; hier (bridge-wereld) alleen aan het DOM te zien.
+    (document.documentElement?.hasAttribute?.("data-joetoep-instantfs") && (video.closest?.("[data-joetoep-fs]") || !document.querySelector("[data-joetoep-fs]"))) ||
     document.fullscreenElement === video || document.fullscreenElement?.contains?.(video)
   ));
   // Kiest, van alle <video>-elementen op de pagina, degene die het meest waarschijnlijk
@@ -221,7 +223,8 @@
       const video = chooseVideo();
       if (isPiP(video)) return false;
       try {
-        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen()?.then(report).catch(() => {});
+        if (document.documentElement.hasAttribute("data-joetoep-instantfs")) document.dispatchEvent(new Event("joetoep-instantfs-exit"));   // V28
+        else if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen()?.then(report).catch(() => {});
         else if (video?.webkitExitFullscreen) video.webkitExitFullscreen();
         else if (video?.webkitSetPresentationMode) video.webkitSetPresentationMode("inline");
         else return false;
@@ -250,6 +253,10 @@
   });
   document.addEventListener("fullscreenchange", report, { passive: true });
   document.addEventListener("joetoep-stage-state", report);
+  // V28: directe fullscreen — meteen aan de app melden (los van of er een video is), daarna de gewone status.
+  document.addEventListener("joetoep-instant-fullscreen", () => {
+    emit("instantFullscreen", { fullscreen: document.documentElement.hasAttribute("data-joetoep-instantfs") }); report();
+  });
   document.addEventListener("joetoep-exit-window-fullscreen", () => emit("exitWindowFullscreen"));
   document.addEventListener("joetoep-automatic-fullscreen", () => emit("automaticFullscreen"));
   document.addEventListener("joetoep-enter-window-fullscreen", () => emit("enterWindowFullscreen"));

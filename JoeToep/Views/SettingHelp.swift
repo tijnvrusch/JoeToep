@@ -166,6 +166,22 @@ extension SettingHelp {
         "Pause hidden tabs in the background": "Pauses videos in tabs you can't see when the app goes to the background; the playing tab and PiP keep going.",
     ]
 
+    /// V28: tab-wisselaar, archiveren en browserfuncties.
+    static let v28Page = "Look, switcher & shortcuts"
+    static let v28Texts: [String: String] = [
+        "Interface spacing": "One slider for the room between elements in the sidebar and the new tab overlay.",
+        "Floating page": "Shows the page as a card with rounded corners next to the sidebar (like Arc). Off: edge to edge.",
+        "Corner radius": "How round the corners of the floating page are.",
+        "Quiet sidebar": "Shows the close, Clear and menu buttons only while you point at the sidebar.",
+        "Media buttons only on pages with media": "Hides speed, quality, download and PiP in the sidebar on pages without video or audio.",
+        "Overlay width": "How wide the new tab overlay is.",
+        "Keyboard hints": "Shows a line with keyboard hints at the bottom of the new tab overlay.",
+        "Ctrl-Tab overview": "Hold Ctrl and tap Tab for a big overview of your tabs in recently-used order; let go to open one.",
+        "Preview size": "How large the tab previews are in the Ctrl-Tab overview.",
+        "Fullscreen speed": "Instant fills the screen at once, without the macOS animation to a separate Space. Also works when JoeToep itself is already full screen.",
+        "Tabs shown": "How many recent tabs the Ctrl-Tab overview shows at most.",
+    ]
+
     /// V20: uitleg + pagina van de nieuwe instellingen (apart, zodat er nooit dubbele sleutels ontstaan).
     static let v20Texts: [String: String] = [
         "Spotify": "Control the Spotify app on your Mac from JoeToep: play, pause, next, volume, shuffle, repeat.",
@@ -343,12 +359,15 @@ extension SettingHelp {
         let q = query.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         guard !q.isEmpty else { return [] }
         let words = q.split(separator: " ").map(String.init)
-        let all = texts.merging(v20Texts) { a, _ in a }.merging(v26Texts) { a, _ in a }.merging(v27Texts) { a, _ in a }
+        let all = texts.merging(v20Texts) { a, _ in a }.merging(v26Texts) { a, _ in a }.merging(v27Texts) { a, _ in a }.merging(v28Texts) { a, _ in a }
         return all.compactMap { title, help in
             if !advanced && advancedOnly.contains(title) { return nil }
+            #if os(iOS)
+            if title == "Fullscreen speed" { return nil }   // V28: alleen op de Mac
+            #endif
             let hay = (title + " " + help).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             guard words.allSatisfy({ hay.contains($0) }) else { return nil }
-            return (title, help, pages[title] ?? v20Pages[title] ?? (v27Texts[title] != nil ? v27Page : v26Texts[title] != nil ? v26Page : "Playback & Picture in Picture"))
+            return (title, help, pages[title] ?? v20Pages[title] ?? (v28Texts[title] != nil ? v28Page : v27Texts[title] != nil ? v27Page : v26Texts[title] != nil ? v26Page : "Playback & Picture in Picture"))
         }
         .sorted { a, b in
             let aTitle = a.title.lowercased().contains(q), bTitle = b.title.lowercased().contains(q)

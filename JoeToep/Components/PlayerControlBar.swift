@@ -18,6 +18,11 @@ struct PlayerControlBar: View {
     var part: Part = .full
     /// V21: vaste knopgrootte in de ene balk (anders passend gemaakt op de breedte).
     var fixedButtonSize: CGFloat? = nil
+    /// V28 (zijbalk): snelheid, kwaliteit, download, PiP en creator tools alleen tonen als de pagina media heeft.
+    var hidesIdleMediaButtons = false
+    private var showsMediaButtons: Bool {
+        !hidesIdleMediaButtons || session.isPlaying || session.isInPictureInPicture || NavigationPolicy.isPlaybackPage(session.currentURL)
+    }
     @Environment(\.joeToepTheme) private var theme
     /// V17: is het Creator-tools-paneel open?
     @State fileprivate var showingCreatorTools = false
@@ -56,6 +61,21 @@ struct PlayerControlBar: View {
     /// V17.1: knopgrootte. De balk scrolt nooit meer: passen niet alle knoppen op de normale maat,
     /// dan worden ze gelijkmatig iets kleiner (minimaal 24 pt), zodat ze altijd vast staan.
     private var buttonSize: CGFloat {
+        // V28 (zijbalk): alle knoppen passen altijd in de breedte, zodat het tandwiel nooit wegvalt.
+        if let fixedButtonSize, hidesIdleMediaButtons, part == .trailing {
+            var n = 0.0
+            if showsMediaButtons {
+                if settings.showQualityButton { n += 1 }
+                if settings.showSpeedControl { n += 3.1 }
+                if settings.showDownloadButton { n += 1 }
+                if settings.showPiPButton { n += 1 }
+                if settings.showCreatorTools { n += 1 }
+            }
+            if showMediaHub { n += 1 }
+            if settings.showMoreMenu { n += 1 }
+            if settings.showSettingsButton { n += 1 }
+            return max(22, min(fixedButtonSize, (availableWidth - 18) / max(n, 1)))
+        }
         if let fixedButtonSize { return fixedButtonSize }
         let density = settings.toolbarDensity
         #if os(macOS)
@@ -81,21 +101,21 @@ struct PlayerControlBar: View {
                     .accessibilityIdentifier("toolbar.airplay")
             }
             #endif
-            if settings.showQualityButton { qualityMenu }
+            if showsMediaButtons && settings.showQualityButton { qualityMenu }
             // V18: afspeelsnelheid met één klik: − langzamer, + sneller; vasthouden = terug naar 1×.
-            if settings.showSpeedControl { speedControl }
+            if showsMediaButtons && settings.showSpeedControl { speedControl }
             // V20: mediacentrum (alle spelende/gepauzeerde tabs + Spotify).
             if showMediaHub { MediaHubButton(size: buttonSize, iconSize: iconSize) }
             // V18: offline opslaan.
-            if settings.showDownloadButton {
+            if showsMediaButtons && settings.showDownloadButton {
                 control("arrow.down.circle", "Download for offline · hold for downloads", action: { showingDownload = true }, secondary: { showingDownloadsList = true })
                     .accessibilityIdentifier("toolbar.download")
             }
-            if settings.showPiPButton {
+            if showsMediaButtons && settings.showPiPButton {
                 PiPButton(session: session, size: buttonSize, iconSize: iconSize)
             }
             // V17: knop voor Creator tools (snelheid, A-B-loop, tap tempo, frame-stap).
-            if settings.showCreatorTools {
+            if showsMediaButtons && settings.showCreatorTools {
                 control("slider.horizontal.3", "Creator tools · hold for speed panel", action: { showingCreatorTools = true }, secondary: { showingSpeedPanel = true })
                     .accessibilityIdentifier("toolbar.creator")
             }

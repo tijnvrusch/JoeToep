@@ -10,12 +10,27 @@ import AppKit
 import UIKit
 #endif
 
+/// V28: zo hoog als de inhoud, met een maximum (daarboven scrolt de inhoud).
+struct FittingHeight: Layout {
+    let maximum: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        let ideal = view.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? ideal.width, height: min(ideal.height, maximum, proposal.height ?? maximum))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 struct CommandBarOverlay: View {
     @ObservedObject var workspace: BrowserWorkspace
     @ObservedObject var settings: AppSettings
     @ObservedObject private var library = BrowserLibrary.shared
     @AppStorage(MediaPlatform.preferenceKey) private var defaultPlatformRaw = "auto"
     @AppStorage("commandBarTintV21") private var tint = 0.12
+    @AppStorage(Air.hintsKey) private var showHints = false
+    @AppStorage(Air.overlayWidthKey) private var overlayWidth = 700.0
     @State private var text = ""
     @State private var token: MediaPlatform?
     @State private var selection = 0
@@ -138,6 +153,9 @@ struct CommandBarOverlay: View {
         #endif
     }
 
+    private var dashboard: some View {
+        OverlayDashboard(workspace: workspace, token: $token, editing: $customizing, open: open, close: close)
+    }
     private var panel: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -200,13 +218,10 @@ struct CommandBarOverlay: View {
                     .accessibilityIdentifier("commandBar.customize")
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 14)
+            .padding(.horizontal, 22).padding(.vertical, 18)
             if showsDashboard {
-                Divider().opacity(0.4)
-                ScrollView {
-                    OverlayDashboard(workspace: workspace, token: $token, editing: $customizing, open: open, close: close)
-                }
-                .frame(maxHeight: dashboardMaxHeight)
+                // V28: precies zo hoog als nodig (geen leeg vlak meer); pas scrollen als het niet past.
+                FittingHeight(maximum: dashboardMaxHeight) { ScrollView { dashboard }.scrollIndicators(.never) }
             } else {
             platformChips
             if !suggestions.isEmpty {
@@ -226,10 +241,10 @@ struct CommandBarOverlay: View {
                 .frame(maxHeight: 360)
             }
             }
-            hintBar
+            if showHints { hintBar }
         }
-        .frame(maxWidth: 680)
-        .joeToepGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .frame(maxWidth: CGFloat(overlayWidth))
+        .joeToepGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
         .animation(Motion.quick(0.2), value: token)
     }
@@ -309,12 +324,12 @@ struct CommandBarOverlay: View {
                 Text("Action").font(.caption).foregroundStyle(theme.secondary)
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? theme.accent.opacity(0.18) : .clear))
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? theme.foreground.opacity(0.09) : .clear))
         .contentShape(Rectangle())
     }
     private func icon(_ name: String) -> some View {
-        Image(systemName: name).frame(width: 20).foregroundStyle(theme.accent)
+        Image(systemName: name).frame(width: 20).foregroundStyle(theme.secondary)
     }
 
     // MARK: Acties

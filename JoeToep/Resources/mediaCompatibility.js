@@ -567,6 +567,13 @@
       lastGestureAt = Date.now();
       if (playerGesture(e)) { lastPlayerGestureAt = Date.now(); if (quietUntil === Infinity) { quietUntil = 0; releasedKey = currentV(); } }
     }, true);
+  // V28: een gepauzeerde video toont nooit YouTube's laadrondje (herstelde tab: gepauzeerd vóór hij klaar was
+  // met laden, waarna het rondje bleef draaien). De opmaakregel staat in sitePreferences.js.
+  for (const t of ["pause", "play", "playing", "emptied"])
+    window.addEventListener(t, e => {
+      const v = e.target;
+      if (v instanceof HTMLVideoElement && v.classList.contains("html5-main-video")) document.documentElement?.toggleAttribute("data-joetoep-paused", v.paused && t === "pause");
+    }, true);
   // Zou de stil-bewaking dit afspelen nu tegenhouden?
   const quietBlocks = () => {
     const now = Date.now();

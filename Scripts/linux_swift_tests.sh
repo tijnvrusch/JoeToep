@@ -20,7 +20,7 @@ for source in Models/AdBlockLevel.swift Models/ExperimentalFilterParser.swift \
               Models/SponsorBlockSettings.swift Models/StartPage.swift Models/TabSessionStore.swift \
               Models/V17Options.swift Models/YouTubeFeedParser.swift Support/AppConstants.swift \
               Support/SigningInfo.swift Support/WebBridgeEvent.swift Support/WindowOpener.swift \
-              Models/BrowserSpaces.swift Models/SplitLayout.swift Models/SiteBoosts.swift Models/PageDigest.swift Models/V26Prefs.swift Models/PowerProfile.swift; do
+              Models/BrowserSpaces.swift Models/SplitLayout.swift Models/SiteBoosts.swift Models/PageDigest.swift Models/V26Prefs.swift Models/PowerProfile.swift Models/NewTabLogic.swift Models/YouTubeTheme.swift; do
   [ -f "$ROOT/JoeToep/$source" ] && cp "$ROOT/JoeToep/$source" "$WORK/pkg/Sources/JoeToep/"
 done
 # Tests die alleen deze bestanden gebruiken (lijst bijhouden bij nieuwe pure tests).

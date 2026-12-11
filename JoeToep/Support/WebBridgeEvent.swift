@@ -1,7 +1,7 @@
 import Foundation
 
 struct WebBridgeEvent {
-    enum Name: String { case ready, automaticFullscreen, state, pipFailure, windowFullscreen, enterWindowFullscreen, exitWindowFullscreen, sponsorSkipped }
+    enum Name: String { case ready, automaticFullscreen, state, pipFailure, windowFullscreen, enterWindowFullscreen, exitWindowFullscreen, sponsorSkipped, instantFullscreen }
     let name: Name
     let documentID: String
     let videoID: Int

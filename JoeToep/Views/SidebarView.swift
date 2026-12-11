@@ -35,8 +35,13 @@ struct SidebarView: View {
     // V26: Spaces (Arc).
     @AppStorage(V26Prefs.Key.spacesEnabled) private var spacesEnabled = true
     @AppStorage(V26Prefs.Key.spaceSwitcher) private var spaceSwitcher = true
-    @AppStorage(V26Prefs.Key.spaceTint) private var spaceTint = true
-    @AppStorage(V26Prefs.Key.spaceTintStrength) private var spaceTintStrength = 0.14
+    // V28: ruimte en rust (zie Design/Air.swift).
+    @AppStorage(Air.key) private var spacing = 1.0
+    @AppStorage(Air.cardKey) private var floatingPage = true
+    @AppStorage(Air.quietKey) private var quiet = true
+    @AppStorage(Air.mediaButtonsKey) private var mediaButtonsOnlyWithMedia = true
+    private var air: CGFloat { Air.clamp(spacing) }
+    @State private var hovering = false
     @AppStorage(V26Prefs.Key.pinnedEverywhere) private var pinnedEverywhere = true
     @AppStorage(V26Prefs.Key.splitEnabled) private var splitEnabled = true
     @State private var renaming: UUID?
@@ -48,38 +53,26 @@ struct SidebarView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12 * air) {
             header
             if showURL { addressPill }
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 16 * air) {
                     if !workspace.pinnedTabs.isEmpty || dropTarget == "pinned" { pinnedGrid }
-                    if spacesEnabled { SpaceTitleRow(workspace: workspace) }
+                    if spacesEnabled { SpaceTitleRow(workspace: workspace, showsMenu: hovering || !quiet) }
                     ForEach(workspace.visibleGroups) { group in groupSection(group) }
                     looseSection
                 }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 12)
+                .padding(.horizontal, 10)
+                .padding(.top, 2).padding(.bottom, 16 * air)
             }
             .scrollIndicators(.never)
             footer
         }
         .padding(.top, topInset)
         .frame(width: width)
-        .background {
-            if GlassPrefs.enabled { Rectangle().fill(.ultraThinMaterial).overlay(theme.background.opacity(0.55)) }
-            else { theme.background.opacity(0.94) }
-        }
-        // V26: de zijbalk kleurt mee met de actieve Space (zoals Arc).
-        .background(alignment: .top) {
-            if spacesEnabled && spaceTint {
-                LinearGradient(colors: [TabGroup.color(named: workspace.activeSpace.color).opacity(min(max(spaceTintStrength, 0), 0.5)),
-                                        TabGroup.color(named: workspace.activeSpace.color).opacity(min(max(spaceTintStrength, 0), 0.5) * 0.35)],
-                               startPoint: .top, endPoint: .bottom)
-                    .allowsHitTesting(false)
-                    .animation(Motion.fade(0.3), value: workspace.activeSpaceID)
-            }
-        }
+        .background { if !floatingPage { SidebarBackdrop(workspace: workspace) } }   // V28: anders ligt één vlak achter alles
+        .onHover { hovering = $0 }
         .overlay(alignment: .trailing) { resizeHandle }
         .accessibilityIdentifier("sidebar")
     }
@@ -94,7 +87,7 @@ struct SidebarView: View {
             Spacer(minLength: 0)
         }
         .padding(.leading, 6 + leadingInset).padding(.trailing, 6)
-        .frame(height: 34)
+        .frame(height: 36)
         .background(WindowDragArea())
     }
 
@@ -107,19 +100,19 @@ struct SidebarView: View {
                 Spacer(minLength: 0)
             }
             .foregroundStyle(theme.secondary)
-            .padding(.horizontal, 10).frame(height: 32)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(theme.foreground.opacity(0.07)))
+            .padding(.horizontal, 12).frame(height: 36 * air)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(theme.foreground.opacity(0.07)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .help("Search or enter address (⌘L)")
     }
 
     // MARK: Vastgezette tabs (tegels)
 
     private var pinnedGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: max(2, pinnedColumns)), spacing: 6) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8 * air), count: max(2, pinnedColumns)), spacing: 8 * air) {
             ForEach(workspace.pinnedTabs) { tab in
                 PinnedTile(tab: tab, session: tab.session, selected: tab.id == workspace.selectedID)
                     .onTapGesture { DispatchQueue.main.async { if Date().timeIntervalSince(TabAudioIcon.lastAction) > 0.4 { workspace.select(tab) } } }
@@ -127,7 +120,7 @@ struct SidebarView: View {
                     .draggable(tab.id.uuidString)
             }
         }
-        .padding(6)
+        .padding(2)
         .background(RoundedRectangle(cornerRadius: 12).fill(dropTarget == "pinned" ? theme.accent.opacity(0.15) : .clear))
         .dropDestination(for: String.self) { items, _ in
             guard let tab = tab(from: items) else { return false }
@@ -140,8 +133,8 @@ struct SidebarView: View {
 
     @ViewBuilder private func groupSection(_ group: TabGroup) -> some View {
         let members = workspace.tabs(in: group.id)
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 4 * air) {
+            HStack(spacing: 8) {
                 Image(systemName: group.collapsed ? "chevron.right" : "chevron.down").font(.caption2.weight(.bold))
                     .foregroundStyle(theme.secondary).frame(width: 12)
                 Circle().fill(group.swiftUIColor).frame(width: 8, height: 8)
@@ -179,15 +172,16 @@ struct SidebarView: View {
     }
 
     private var looseSection: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4 * air) {
             HStack {
                 Text("Tabs").font(.caption.weight(.semibold)).foregroundStyle(theme.secondary)
                 Spacer()
                 Button("Clear") { withAnimation(Motion.quick()) { workspace.clearLooseTabs() } }
                     .buttonStyle(.plain).font(.caption).foregroundStyle(theme.secondary)
+                    .opacity(hovering || !quiet ? 1 : 0)   // V28: rustig tot je de zijbalk gebruikt
                     .help("Close all loose tabs (pinned tabs and groups stay)")
             }
-            .padding(.horizontal, 6).padding(.top, 4)
+            .padding(.horizontal, 8).padding(.bottom, 2)
             .dropDestination(for: String.self) { items, _ in
                 guard let tab = tab(from: items) else { return false }
                 // V22.2: via setPinned → herordenen + opslaan.
@@ -197,7 +191,7 @@ struct SidebarView: View {
                 Label("New Tab", systemImage: "plus").font(.callout)
                     .foregroundStyle(theme.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8).frame(height: compactRows ? 28 : 34)
+                    .padding(.horizontal, 10).frame(height: (compactRows ? 30 : 38) * air)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -207,7 +201,7 @@ struct SidebarView: View {
     }
 
     private func row(_ tab: BrowserTab, accent: Color?) -> some View {
-        SidebarTabRow(tab: tab, session: tab.session, selected: tab.id == workspace.selectedID, compact: compactRows,
+        SidebarTabRow(tab: tab, session: tab.session, selected: tab.id == workspace.selectedID, compact: compactRows, air: air, quiet: quiet,
                       accent: accent, close: { workspace.close(tab) }, select: { workspace.select(tab) })
             .onTapGesture {
                 // V22.2: zelfde bewaking als TabBarView.tapped(): een klik op het geluid-icoontje is geen tab-klik.
@@ -263,18 +257,19 @@ struct SidebarView: View {
     // MARK: Onderkant
 
     private var footer: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 12 * air) {
             if showNowPlaying { SidebarNowPlaying(workspace: workspace) }
             if spacesEnabled && spaceSwitcher { SpaceSwitcherBar(workspace: workspace) }
             ScrollView(.horizontal) {
                 PlayerControlBar(session: workspace.selected.session, settings: settings, availableWidth: width, actions: actions,
-                                 showSettings: actions.openSettings, part: .trailing, fixedButtonSize: 28)
+                                 showSettings: actions.openSettings, part: .trailing, fixedButtonSize: 30, hidesIdleMediaButtons: mediaButtonsOnlyWithMedia)
+                    .frame(minWidth: max(0, width - 16), alignment: .leading)
                     .id(workspace.selectedID)
             }
             .scrollIndicators(.never)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 8)
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, 12 * air)
     }
 
     private var resizeHandle: some View {
@@ -302,6 +297,8 @@ struct SidebarTabRow: View {
     @ObservedObject var session: WebSession
     let selected: Bool
     var compact = false
+    var air: CGFloat = 1
+    var quiet = true
     var accent: Color?
     let close: () -> Void
     /// V22: naar deze tab wisselen (voor het geluid-icoontje).
@@ -310,7 +307,7 @@ struct SidebarTabRow: View {
     @Environment(\.joeToepTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Group {
                 if session.isLoading && !session.isPlaying { ProgressView().controlSize(.mini) }
                 else if TabAudioIcon.isActionable(tab, session) {
@@ -322,22 +319,22 @@ struct SidebarTabRow: View {
                 else { Image(systemName: icon).themedIcon(theme, size: 12, active: session.isPlaying) }
             }
             .frame(width: 18)
-            Text(tab.title).font(.callout.weight(selected ? .semibold : .regular)).lineLimit(1)
+            Text(tab.title).font(.callout.weight(selected ? .medium : .regular)).lineLimit(1)
                 .foregroundStyle(selected ? theme.foreground : theme.foreground.opacity(0.85))
             Spacer(minLength: 0)
             if session.isPlaying {
                 Button { session.remoteToggle() } label: { Image(systemName: "pause.fill").font(.caption2) }
                     .buttonStyle(.plain).foregroundStyle(theme.accent).help("Pause")
             }
-            if hovering || selected {
-                Button(action: close) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 18, height: 18) }
+            if hovering || (selected && !quiet) {
+                Button(action: close) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 22, height: 22).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundStyle(theme.secondary).accessibilityLabel("Close tab")
             }
         }
-        .padding(.horizontal, 8)
-        .frame(height: compact ? 28 : 34)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(selected ? (accent ?? theme.foreground).opacity(selected ? 0.16 : 0) : (hovering ? theme.foreground.opacity(0.06) : .clear)))
+        .padding(.horizontal, 10)
+        .frame(height: (compact ? 30 : 38) * air)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
+            .fill(selected ? (accent ?? theme.foreground).opacity(0.12) : (hovering ? theme.foreground.opacity(0.06) : .clear)))
         .contentShape(Rectangle())
         #if os(macOS)
         .onHover { hovering = $0 }
@@ -366,11 +363,11 @@ struct PinnedTile: View {
                 Text(String((tab.currentURL?.host?.replacingOccurrences(of: "www.", with: "") ?? tab.title).prefix(1)).uppercased())
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundStyle(selected ? Color.white : theme.foreground)
-                    .frame(maxWidth: .infinity).frame(height: 38)
+                    .frame(maxWidth: .infinity).frame(height: 44)
                 if session.isPlaying { Circle().fill(theme.accent).frame(width: 7, height: 7).padding(4) }
             }
         }
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? theme.accent : theme.foreground.opacity(0.08)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? theme.accent : theme.foreground.opacity(0.06)))
         .help(tab.fullTitle)
         .accessibilityLabel(tab.fullTitle)
     }
@@ -386,7 +383,7 @@ struct SidebarNowPlaying: View {
         if playingTab != nil || spotify.current?.hasTrack == true {
             HStack(spacing: 8) {
                 Image(systemName: playingTab != nil ? "play.rectangle.fill" : "music.note").foregroundStyle(theme.accent)
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(playingTab?.title ?? spotify.current?.track ?? "").font(.caption.weight(.semibold)).lineLimit(1)
                     Text(playingTab != nil ? "Playing" : (spotify.current?.artist ?? "")).font(.caption2).foregroundStyle(theme.secondary).lineLimit(1)
                 }
@@ -395,12 +392,13 @@ struct SidebarNowPlaying: View {
                     if let playingTab { playingTab.session.remoteToggle() } else { spotify.perform(.playPause) }
                 } label: {
                     Image(systemName: (playingTab != nil || spotify.current?.playing == true) ? "pause.fill" : "play.fill")
+                        .frame(width: 28, height: 28).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.foreground.opacity(0.06)))
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.foreground.opacity(0.05)))
+            .padding(.horizontal, 10)
             .onTapGesture { if let playingTab { workspace.select(playingTab) } }
         }
     }

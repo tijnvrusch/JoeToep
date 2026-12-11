@@ -107,6 +107,7 @@ struct SettingsView: View {
                     // V26: Arc/Dia-functies.
                     link(SettingHelp.v26Page, "square.stack.3d.up.fill", .purple, "Spaces, Split View, Peek, Boosts and the page assistant") { V26Settings() }
                     link(SettingHelp.v27Page, "battery.75percent", .green, "Power profiles, video quality cap and background time") { PowerSettings() }
+                    link(SettingHelp.v28Page, "rectangle.stack", .indigo, "Spacing, floating page, Ctrl-Tab overview and shortcuts") { V28Settings() }
                 }
                 Section("Watching & listening") {
                     link("Playback & Picture in Picture", "pip.fill", .red, "Fullscreen, theater mode, speed, gestures, PiP") { PlaybackSettings(settings: settings, session: session) }
@@ -228,6 +229,7 @@ struct SettingsView: View {
         case "Internals & diagnostics": AdvancedSettings(settings: settings, session: session).navigationTitle(name)
         case SettingHelp.v26Page: V26Settings().navigationTitle(name)
         case SettingHelp.v27Page: PowerSettings().navigationTitle(name)
+        case SettingHelp.v28Page: V28Settings().navigationTitle(name)
         default: PlaybackSettings(settings: settings, session: session).navigationTitle("Playback & Picture in Picture")
         }
     }
@@ -323,6 +325,7 @@ private struct AppearanceSettings: View {
                     ColorPicker("Custom accent", selection: Binding(
                         get: { Color(hexString: settings.customAccentHex) ?? .red },
                         set: { settings.customAccentHex = $0.hexString }), supportsOpacity: false)
+                        .settingAnchor("Custom accent")
                 }
                 detail("The theme colours JoeToep's menu bar, tabs and settings. YouTube itself stays in its dark theme.")
             }
@@ -402,7 +405,7 @@ private struct AppearanceSettings: View {
                 // uitgelegd) dat een normale schuifbalk vervangt omdat de
                 // snelheid over een heel groot bereik moet kunnen lopen.
                 AnimationSpeedSlider(title: "Speed", value: $settings.animationSpeed)
-                detail("Fast and smooth by default. Every animation can get its own curve and speed in Advanced settings.")
+                detail("Fast and smooth by default. Every animation can get its own curve and speed in Advanced settings.").settingAnchor("Icons in the app")
             }
             // V17.1: meer weergave-instellingen op eigen pagina's.
             Section("More appearance") {
@@ -411,7 +414,7 @@ private struct AppearanceSettings: View {
                 NavigationLink { VisualizerSettings(settings: settings).navigationTitle("Audio visualizer") } label: { Label("Audio visualizer", systemImage: "waveform") }
             }
             Section("App icon") {
-                IconPickerGrid()
+                IconPickerGrid().settingAnchor("App icon")
                 // "if let error = ..." is Swifts manier om veilig met een
                 // optionele waarde (die er wel of niet kan zijn, hier
                 // AppIconController.shared.error) om te gaan: de tekst wordt
@@ -1105,6 +1108,7 @@ private struct VisualizerSettings: View {
                     ColorPicker("Colour", selection: Binding(
                         get: { Color(hexString: settings.visualizerConfig.colorA) ?? .red },
                         set: { settings.visualizerConfig.colorA = $0.hexString }))
+                        .settingAnchor("Colour")
                 }
                 slider("Opacity", $settings.visualizerConfig.opacity, 0.1...1, "%.0f %%", scale: 100)
                 SettingToggle("Glow", isOn: $settings.visualizerConfig.glow)

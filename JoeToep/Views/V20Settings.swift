@@ -13,7 +13,7 @@ struct MusicSettings: View {
     var body: some View {
         Form {
             Section {
-                SpotifyWidget().listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6))
+                SpotifyWidget().listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)).settingAnchor("Spotify")
             } header: { Text("Spotify") } footer: {
                 #if os(macOS)
                 Text("JoeToep controls the Spotify app on this Mac. The first time, macOS asks whether JoeToep may control Spotify — choose OK. Your iPhone and iPad can control it too while they are connected (Sync & devices).")
@@ -25,6 +25,7 @@ struct MusicSettings: View {
                 Picker("Spotify", selection: $coordinator.behaviourRaw) {
                     ForEach(SpotifyCoordinator.VideoBehaviour.allCases) { Text($0.title).tag($0.rawValue) }
                 }
+                .settingAnchor("When a video starts playing")
                 if coordinator.behaviour == .pause {
                     Toggle("Resume Spotify after the video", isOn: $coordinator.resumeAfterVideo)
                 }
@@ -47,10 +48,10 @@ struct MusicSettings: View {
                         }
                     }
                 }
-                detail("Pauses Spotify and every playing tab when the time is up.")
+                detail("Pauses Spotify and every playing tab when the time is up.").settingAnchor("Sleep timer")
             }
             Section("Now playing button") {
-                Toggle("Show the Now playing button in the menu bar", isOn: $showMediaHub)
+                Toggle("Show the Now playing button in the menu bar", isOn: $showMediaHub).settingAnchor("Now playing button")
                 Toggle("Also list paused tabs", isOn: $showPaused).settingAnchor("Also list paused tabs")
                 detail("One click shows every tab with video or audio (YouTube, Twitch, SoundCloud, Spotify Web …) and Spotify: play or pause each one, play only that one, and set its volume. Hold the button to pause everything.")
             }
@@ -174,15 +175,16 @@ struct AutoHideSettings: View {
                 Picker("Hide automatically", selection: $mode) {
                     ForEach(AutoHideMode.allCases) { Text($0.title).tag($0.rawValue) }
                 }
+                .settingAnchor("Hide automatically")
                 Picker("What to hide", selection: $parts) {
                     ForEach(AutoHideParts.allCases) { Text($0.title).tag($0.rawValue) }
                 }
-                .disabled(mode == AutoHideMode.off.rawValue)
+                .disabled(mode == AutoHideMode.off.rawValue).settingAnchor("What to hide")
                 VStack(alignment: .leading) {
                     Text("Hide after \(String(format: delay < 10 ? "%.1f" : "%.0f", delay)) s without activity")
                     Slider(value: $delay, in: 0.5...15, step: 0.5)
                 }
-                .disabled(mode == AutoHideMode.off.rawValue)
+                .disabled(mode == AutoHideMode.off.rawValue).settingAnchor("Hide after")
             } footer: {
                 Text("Gives the video and page all the room. Tabs and buttons come back as soon as you need them.")
             }
@@ -266,6 +268,7 @@ struct HandoffSettingsSection: View {
                     Text("Timing compensation: \(Int(latency * 1000)) ms")
                     Slider(value: $latency, in: 0...0.5, step: 0.01)
                 }
+                .settingAnchor("Timing compensation")
                 Picker("Only if the other device played within", selection: $maxAge) {
                     Text("2 minutes").tag(120.0); Text("5 minutes").tag(300.0); Text("15 minutes").tag(900.0); Text("1 hour").tag(3600.0)
                 }
@@ -319,6 +322,7 @@ struct SidebarAndCommandBarSettings: View {
                         Text("At the top").tag(false)
                         Text("Vertical sidebar (like Arc)").tag(true)
                     }
+                    .settingAnchor("Vertical sidebar (like Arc)")
                     if sidebar {
                         Toggle("Hide sidebar (show it at the left edge)", isOn: $sidebarHidden)
                         VStack(alignment: .leading) {
@@ -338,7 +342,7 @@ struct SidebarAndCommandBarSettings: View {
                 Toggle("Liquid Glass (tabs, sidebar, panels)", isOn: $glass).settingAnchor("Liquid Glass (tabs, sidebar, panels)")
             } header: { Text("Look") }
             Section {
-                Toggle("New tab opens a floating search bar", isOn: $overlayNewTab)
+                Toggle("New tab opens a floating search bar", isOn: $overlayNewTab).settingAnchor("Search bar (⌘T / ⌘L)")
                 Toggle("Clicking the address opens it too", isOn: $overlayAddress)
                 Picker("Search on", selection: $defaultPlatform) {
                     Text("Same as address bar (\(SearchEngine(rawValue: UserDefaults.standard.string(forKey: "searchEngineV15") ?? "")?.title ?? "YouTube"))").tag("auto")
@@ -391,6 +395,7 @@ struct AutoRotateFullscreenSection: View {
         Section {
             Toggle(isOn: $autoRotate) { SettingLabel(title: "Auto-rotate fullscreen (even with rotation lock)") }
                 .accessibilityIdentifier("settings.autoRotateFullscreen")
+                .settingAnchor("Auto-rotate fullscreen (even with rotation lock)")
         } header: { Text("Fullscreen rotation") } footer: {
             Text(autoRotate
                  ? "A video that opens fullscreen turns to landscape straight away, also when Portrait Orientation Lock is on, and turns back to portrait the moment fullscreen closes. Turn your iPhone sideways yourself and normal rotation takes over again."

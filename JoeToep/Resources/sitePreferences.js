@@ -46,14 +46,27 @@
     if (!window.document?.documentElement) return;
     // Zet YouTube in donkere modus door het "dark"-attribuut op <html> te zetten, en
     // vertel de browser zelf ook dat we donker thema gebruiken (colorScheme).
-    if (!document.documentElement.hasAttribute('dark')) document.documentElement.setAttribute('dark', '');
+    if (!document.documentElement.hasAttribute('dark')) {
+      document.documentElement.setAttribute('dark', '');
+      // V28: YouTube gaf een lichte pagina → zijn eigen donker-voorkeur aanzetten voor de volgende keer laden
+      // (alleen het attribuut geeft lichte tekst op lichte knoppen). f6 = hexadecimale vlaggen, 0x400 = donker.
+      try {
+        const pref = (document.cookie.match(/(?:^|; )PREF=([^;]*)/)?.[1] || '').split('&').filter(Boolean);
+        const at = pref.findIndex(p => p.startsWith('f6=')), flags = at < 0 ? 0n : BigInt('0x' + (pref[at].slice(3) || '0'));
+        if (!(flags & 0x400n)) {
+          const next = 'f6=' + (flags | 0x400n).toString(16);
+          if (at < 0) pref.push(next); else pref[at] = next;
+          document.cookie = 'PREF=' + pref.join('&') + '; domain=.youtube.com; path=/; max-age=31536000; secure';
+        }
+      } catch (_) {}
+    }
     document.documentElement.style.colorScheme = 'dark';
     // Eén <style>-element hergebruiken/aanmaken voor onze eigen CSS-regels.
     let style = document.getElementById('joetoep-preferences');
     if (!style) { style = document.createElement('style'); style.id = 'joetoep-preferences'; (document.head || document.documentElement).append(style); }
     // CSS opbouwen die ondertitels verstopt: op de kijkpagina zelf (disableCaptions) en/of
     // in de voorvertoningen van video's in de feed (disablePreviewCaptions).
-    const css = (config.disableCaptions && watchPage() ? '.ytp-caption-window-container{display:none!important}' : '') +
+    const css = 'html[data-joetoep-paused] .ytp-spinner{display:none!important}' + (config.disableCaptions && watchPage() ? '.ytp-caption-window-container{display:none!important}' : '') +
       (config.disablePreviewCaptions ? 'ytd-video-preview .ytp-caption-window-container, ytd-rich-item-renderer .ytp-caption-window-container, ytm-rich-item-renderer .ytp-caption-window-container, ytm-inline-player .ytp-caption-window-container{display:none!important}' : '');
     // Alleen aanpassen als de tekst echt anders is, om onnodig herschilderen te voorkomen.
     if (style.textContent !== css) style.textContent = css;
@@ -138,7 +151,8 @@
         v.webkitPresentationMode === 'picture-in-picture' || document.pictureInPictureElement) return false;
     // Op desktop kan het richten van het toetsenbord op de speler ('focus') soms als
     // vervanger dienen voor echte fullscreen wanneer dit via het toetsenbord kwam.
-    if (nativeKeyboard && !window.JOETOEP_MOBILE) {
+    // V28: directe fullscreen heeft geen nagebootste F-toets nodig.
+    if (nativeKeyboard && !window.JOETOEP_MOBILE && !window.JoeToepInstantFS?.enabled()) {
       const player = document.querySelector('#movie_player');
       if (player && !document.fullscreenElement) { player.focus(); return 'keyboard'; }
     }
