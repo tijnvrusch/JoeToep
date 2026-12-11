@@ -1,3 +1,4 @@
+import Network
 import WebKit
 import XCTest
 @testable import JoeToep
@@ -90,6 +91,55 @@ final class V29FeatureTests: XCTestCase {
         let opened = try await web.evaluateJavaScript(WebSession.readerScript) as? Int
         let count = try await web.evaluateJavaScript("document.querySelectorAll('#joetoep-reader p').length") as? Int
         XCTAssertEqual(opened, 1); XCTAssertEqual(count, 8)
+    }
+    /// Mini-webserver op 127.0.0.1: /file = bijlage, /secret = HTTP-wachtwoord, anders een gewone pagina.
+    private final class TinyServer {
+        let listener: NWListener
+        var port: UInt16 { listener.port?.rawValue ?? 0 }
+        init() throws {
+            listener = try NWListener(using: .tcp, on: .any)
+            listener.newConnectionHandler = { c in
+                c.start(queue: .global())
+                c.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
+                    let req = String(decoding: data ?? Data(), as: UTF8.self)
+                    let path = req.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+                    let (head, body): (String, String) = switch path {
+                    case "/file": ("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"rapport.bin\"", "BIJLAGE")
+                    case "/secret": ("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"test\"\r\nContent-Type: text/html", "<p>no</p>")
+                    default: ("HTTP/1.1 200 OK\r\nContent-Type: text/html", "<p id=ok>ok</p>")
+                    }
+                    let reply = head + "\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
+                    c.send(content: Data(reply.utf8), completion: .contentProcessed { _ in c.cancel() })
+                }
+            }
+            let ready = DispatchSemaphore(value: 0)
+            listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
+            listener.start(queue: .global())
+            _ = ready.wait(timeout: .now() + 5)
+        }
+        deinit { listener.cancel() }
+    }
+    func testAttachmentFromServerIsDownloadedAndPageStays() async throws {
+        let server = try TinyServer(); XCTAssertGreaterThan(server.port, 0)
+        let ws = workspace(); let session = ws.selected.session
+        session.webView.load(URLRequest(url: u("http://127.0.0.1:\(server.port)/")))
+        _ = await wait { (try? await session.webView.evaluateJavaScript("!!document.getElementById('ok')")) as? Bool == true }
+        let before = FileDownloads.shared.items.count
+        session.webView.load(URLRequest(url: u("http://127.0.0.1:\(server.port)/file")))
+        let done = await wait { FileDownloads.shared.items.count > before && FileDownloads.shared.items.first?.state == .done }
+        let item = try XCTUnwrap(FileDownloads.shared.items.first)
+        XCTAssertTrue(done, "\(item.state) \(item.error ?? "")"); XCTAssertTrue(item.name.hasPrefix("rapport"))
+        XCTAssertEqual(try? String(contentsOfFile: item.path, encoding: .utf8), "BIJLAGE")
+        let still = try await session.webView.evaluateJavaScript("!!document.getElementById('ok')") as? Bool
+        XCTAssertEqual(still, true, "de pagina blijft staan")
+        try? FileManager.default.removeItem(atPath: item.path); FileDownloads.shared.remove(item)
+    }
+    func testPasswordPageInBackgroundTabNeverHangs() async throws {
+        let server = try TinyServer()
+        let ws = workspace(); let session = ws.selected.session   // niet zichtbaar: geen venster, dus geen vraag
+        session.webView.load(URLRequest(url: u("http://127.0.0.1:\(server.port)/secret")))
+        let settled = await wait(10) { !session.webView.isLoading }
+        XCTAssertTrue(settled, "het inloggen wordt netjes afgebroken in plaats van te blijven hangen")
     }
     func testConfirmInBackgroundAlwaysAnswers() async throws {
         let ws = workspace(); let web = ws.selected.session.webView
