@@ -185,7 +185,7 @@ struct SidebarView: View {
                 Text("Tabs").font(.caption.weight(.semibold)).foregroundStyle(theme.secondary)
                 Spacer()
                 if hovering && workspace.tabs(in: nil).count > 3 {
-                    Button { withAnimation(Motion.quick()) { workspace.tidyTabs() } } label: { Image(systemName: "wand.and.sparkles") }
+                    Button { withAnimation(Motion.quick()) { _ = workspace.tidyTabs() } } label: { Image(systemName: "wand.and.sparkles") }
                         .buttonStyle(.plain).font(.caption).foregroundStyle(theme.secondary).help("Group these tabs by site")   // V29
                 }
                 Button("Clear") { withAnimation(Motion.quick()) { workspace.clearLooseTabs() } }

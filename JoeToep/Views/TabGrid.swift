@@ -73,8 +73,8 @@ struct TabGrid: View {
                 Spacer()
                 icon("magnifyingglass", "Search tabs") { withAnimation(Motion.quick()) { searching = true }; searchFocused = true }
                 Menu {
-                    Button { withAnimation(Motion.quick()) { workspace.tidyTabs() } } label: { Label("Tidy Tabs by Site", systemImage: "wand.and.sparkles") }
-                    Button { withAnimation(Motion.quick()) { workspace.closeDuplicateTabs() } } label: { Label("Close Duplicate Tabs", systemImage: "square.on.square.dashed") }
+                    Button { withAnimation(Motion.quick()) { _ = workspace.tidyTabs() } } label: { Label("Tidy Tabs by Site", systemImage: "wand.and.sparkles") }
+                    Button { withAnimation(Motion.quick()) { _ = workspace.closeDuplicateTabs() } } label: { Label("Close Duplicate Tabs", systemImage: "square.on.square.dashed") }
                     Button { workspace.reopenClosedTab(); dismiss() } label: { Label("Reopen Closed Tab", systemImage: "arrow.uturn.backward") }.disabled(workspace.closedTabs.isEmpty)
                     Button { workspace.addPrivateTab(); dismiss() } label: { Label("New Private Tab", systemImage: "eyeglasses") }
                     if spacesEnabled {

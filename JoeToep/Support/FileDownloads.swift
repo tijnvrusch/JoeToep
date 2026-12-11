@@ -49,10 +49,10 @@ final class FileDownloads: NSObject, ObservableObject {
     }
     private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(Array(items.prefix(100))), forKey: Self.key) }
 
-    /// Beveiligde YouTube-streams zijn geen gewone bestanden.
+    /// Nooit vanaf YouTube: beveiligde streams zijn geen gewone bestanden (WebSession kijkt ook naar de pagina zelf).
     static func allowed(_ url: URL?) -> Bool {
         let host = url?.host?.lowercased() ?? ""
-        return !["googlevideo.com", "youtube.com", "youtu.be"].contains { host == $0 || host.hasSuffix("." + $0) }
+        return !["youtube.com", "youtu.be"].contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
     func adopt(_ download: WKDownload, from session: WebSession?) {

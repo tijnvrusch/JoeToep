@@ -2997,7 +2997,7 @@ extension WebSession: WKNavigationDelegate {
             return
         }
         // V29: <a download> en vergelijkbare links: opslaan in plaats van openen.
-        if action.shouldPerformDownload, FileDownloads.allowed(url) { decisionHandler(.download, preferences); return }
+        if action.shouldPerformDownload, !isOnYouTube, FileDownloads.allowed(url) { decisionHandler(.download, preferences); return }
         if action.targetFrame?.isMainFrame == false { decisionHandler(.allow, preferences); return }
         #if os(iOS)
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -3042,7 +3042,7 @@ extension WebSession: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         let disposition = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
         let wantsFile = !response.canShowMIMEType || disposition.hasPrefix("attachment")
-        decisionHandler(wantsFile ? (FileDownloads.allowed(response.response.url) ? .download : .cancel) : .allow)
+        decisionHandler(wantsFile ? (!isOnYouTube && FileDownloads.allowed(response.response.url) ? .download : .cancel) : .allow)
     }
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { becameDownload(download) }
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { becameDownload(download) }
