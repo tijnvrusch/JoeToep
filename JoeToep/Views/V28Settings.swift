@@ -18,6 +18,14 @@ struct V28Settings: View {
     @AppStorage(MacInstantFullscreen.modeKey) private var instantFullscreen = MacInstantFullscreen.Mode.all
     #endif
 
+    /// V29: op de iPhone bestaan zijbalk, overlaybreedte en het Ctrl-Tab-overzicht niet.
+    static var phone: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
+    }
     var body: some View {
         Form {
             Section {
@@ -31,10 +39,13 @@ struct V28Settings: View {
                 .settingAnchor("Interface spacing")
                 Toggle("Floating page", isOn: $floatingPage).settingAnchor("Floating page")
                 if floatingPage { Stepper("Corner radius: \(Int(radius))", value: $radius, in: 0...24, step: 2).settingAnchor("Corner radius") }
-                Toggle("Quiet sidebar", isOn: $quiet).settingAnchor("Quiet sidebar")
-                Toggle("Media buttons only on pages with media", isOn: $mediaButtons).settingAnchor("Media buttons only on pages with media")
+                if !Self.phone {
+                    Toggle("Quiet sidebar", isOn: $quiet).settingAnchor("Quiet sidebar")
+                    Toggle("Media buttons only on pages with media", isOn: $mediaButtons).settingAnchor("Media buttons only on pages with media")
+                }
             } header: { Text("Look & spacing") } footer: {
-                Text("Spacing changes the sidebar and the new tab overlay together. Quiet sidebar shows ✕, Clear and ⋯ only while you point at it.")
+                Text(Self.phone ? "Spacing changes the search overlay. Floating page gives the page round corners above the bar."
+                     : "Spacing changes the sidebar and the new tab overlay together. Quiet sidebar shows ✕, Clear and ⋯ only while you point at it.")
             }
             #if os(macOS)
             Section {
@@ -46,6 +57,7 @@ struct V28Settings: View {
                 Text("Instant fills the screen right away, without sliding to a separate Space — also when the JoeToep window is already full screen. A change applies to the next page you open.")
             }
             #endif
+            if !Self.phone {
             Section("New tab overlay") {
                 LabeledContent("Overlay width") {
                     Slider(value: $overlayWidth, in: 520...960, step: 20) { Text("Overlay width") }.labelsHidden().frame(maxWidth: 200)
@@ -66,6 +78,8 @@ struct V28Settings: View {
             } header: { Text("Tab switcher") } footer: {
                 Text("Hold Ctrl and tap Tab to walk through your tabs in recently-used order; ⇧ goes back, Esc cancels, letting go of Ctrl opens the highlighted tab. Off: every Tab switches immediately.")
             }
+            }
+            if !Self.phone {
             Section("Shortcuts") {
                 LabeledContent("Show all tabs", value: "⌥⌘T")
                 LabeledContent("Mute / unmute tab", value: "⌃M")
@@ -76,6 +90,7 @@ struct V28Settings: View {
                 #if os(macOS)
                 LabeledContent("Print / Export as PDF", value: "⌘P / ⇧⌘P")
                 #endif
+            }
             }
         }
     }

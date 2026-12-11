@@ -373,6 +373,9 @@ extension SettingHelp {
             if !advanced && advancedOnly.contains(title) { return nil }
             #if os(iOS)
             if title == "Fullscreen speed" { return nil }   // V28: alleen op de Mac
+            // V29: op de iPhone verborgen (geen zijbalk, overlaybreedte of Ctrl-Tab).
+            if UIDevice.current.userInterfaceIdiom == .phone, ["Quiet sidebar", "Media buttons only on pages with media", "Overlay width", "Keyboard hints",
+                "Ctrl-Tab overview", "Preview size", "Tabs shown", "Swipe the sidebar to switch Spaces"].contains(title) { return nil }
             #endif
             let hay = (title + " " + help).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             guard words.allSatisfy({ hay.contains($0) }) else { return nil }

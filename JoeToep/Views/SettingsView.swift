@@ -884,6 +884,12 @@ private struct LayoutSettings: View {
                 Section {
                     Toggle("One bar: tabs and buttons together", isOn: $oneBar).settingAnchor("One bar: tabs and buttons together")
                 } footer: { Text("Like Safari on iPad: all buttons sit in the tab bar at the top, so the page gets the most room.") }
+            } else {
+                // V29: met de rustige iPhone-balk gelden de knoppen hieronder niet; zeg dat meteen.
+                Section {
+                    Toggle("One simple bar", isOn: Binding(get: { UserDefaults.standard.object(forKey: PhoneLayout.key) as? Bool ?? true },
+                                                           set: { UserDefaults.standard.set($0, forKey: PhoneLayout.key) }))
+                } footer: { Text("On: back, address and tabs at the bottom; everything else is in the ⋯ menu, and media buttons appear on video pages. The buttons below are for the classic layout (simple bar off).") }
             }
             #endif
             AdvancedSection("Size") {
