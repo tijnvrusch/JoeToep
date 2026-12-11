@@ -11,3 +11,4 @@
 - iPhone-bediening: schema `JoeToepUITests`, klasse `V29PhoneTests`; draait in CI (taak "iPhone-bediening", schermafbeeldingen in artifact `iphone-ui`). Start met `--uitesting --live-pages`: echte pagina's, losse opslag, geen tab-sync.
 - Op deze Mac werkt de testrunner niet in de iOS 27-bètasimulator. Ook wacht WebKit daar eindeloos op de Schermtijd-dienst; `Support/SimulatorWorkaround.swift` omzeilt dat (alleen in simulatorbuilds).
 - De Mac-tests starten de app en sluiten daarbij een draaiende JoeToep. Start hem daarna opnieuw.
+- De Mac-tests delen de instellingen met de echte app. `JoeToepTests/TestDefaultsGuard.swift` bewaart ze vooraf en zet ze terug; laat `parallelizable = NO` in het schema staan. Twee testprocessen tegelijk hadden op 11-12-2026 test-Spaces in de echte app achtergelaten (hersteld).

@@ -679,6 +679,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
+				INFOPLIST_KEY_NSPrincipalClass = TestDefaultsGuard;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 37WRZNSADT;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -699,6 +700,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
+				INFOPLIST_KEY_NSPrincipalClass = TestDefaultsGuard;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 37WRZNSADT;
 				GENERATE_INFOPLIST_FILE = YES;
