@@ -1294,7 +1294,7 @@ final class BrowserWorkspace: ObservableObject {
         guard tabs.count > 1 else {
             tab.session.goHome(); return
         }
-        if remember && !tab.isPrivate {
+        if remember && !tab.isPrivate && tab.currentURL != nil && !tab.session.showsNewTabPage {   // V29: lege tabs valt niets terug te halen
             // V22.3: "speelde hij?" = speelde hij op het moment van sluiten (niet een oude opgeslagen stand).
             var closedState = Self.saved(tab)
             closedState.playing = tab.session.isPlaying || tab.session.isInPictureInPicture
@@ -1364,6 +1364,9 @@ final class BrowserWorkspace: ObservableObject {
     func togglePin(_ tab: BrowserTab) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         tab.pinned.toggle()
+        // V29: een losgemaakte tab die je nu ziet blijft in de huidige Space (anders verdween hij uit de zijbalk
+        // terwijl hij nog in beeld stond — vastgezette tabs zijn in elke Space zichtbaar, losse niet).
+        if !tab.pinned, V26Prefs.spacesEnabled(), isOnScreen(tab), spaceID(of: tab) != activeSpaceID { tab.spaceID = activeSpaceID }
         tabs.remove(at: index)
         let pinnedCount = tabs.filter(\.pinned).count
         tabs.insert(tab, at: min(pinnedCount, tabs.count))

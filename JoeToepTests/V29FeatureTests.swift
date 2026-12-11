@@ -98,6 +98,38 @@ final class V29FeatureTests: XCTestCase {
         let answer = try await web.evaluateJavaScript("[confirm('zeker?'), prompt('naam?')===null].join()") as? String
         XCTAssertEqual(answer, "false,true", "een onzichtbare tab blokkeert nooit")
     }
+    /// 1000 willekeurige V29-acties door elkaar; de werkruimte blijft altijd consistent en gesloten tabs blijven terug te halen.
+    func testV29WorkspaceStress() {
+        let ws = workspace()
+        for seed in [29, 290, 2900] {
+        var g = SeededGenerator(seed: UInt64(seed))
+        let urls = (0..<12).map { u("https://site\($0 % 4).example/\($0 % 6)") }
+        for _ in 0..<1000 {
+            switch Int.random(in: 0..<12, using: &g) {
+            case 0, 1: ws.addTab(url: urls.randomElement(using: &g), activate: Bool.random(using: &g))
+            case 2: if ws.tabs.count > 1, let t = ws.tabs.randomElement(using: &g) { ws.close(t) }
+            case 3: ws.tidyTabs()
+            case 4: ws.closeDuplicateTabs()
+            case 5: ws.tabs.randomElement(using: &g)?.rename(to: Bool.random(using: &g) ? "Naam \(Int.random(in: 0..<9, using: &g))" : nil)
+            case 6: if !ws.closedTabs.isEmpty { ws.reopenClosedTab(at: Int.random(in: 0..<ws.closedTabs.count, using: &g)) }
+            case 7: if let t = ws.tabs.randomElement(using: &g) { ws.togglePin(t) }
+            case 8: if let t = ws.tabs.randomElement(using: &g) { ws.returnToPinnedPage(t) }
+            case 9: if ws.spaces.count < 4 { ws.addSpace(named: "T", switchTo: Bool.random(using: &g)) } else if let s = ws.spaces.randomElement(using: &g) { ws.switchSpace(to: s.id) }
+            case 10: if let t = ws.tabs.randomElement(using: &g), let s = ws.spaces.randomElement(using: &g) { ws.moveTab(t, toSpace: s.id) }
+            default: if let t = ws.visibleTabs.randomElement(using: &g) { ws.select(t) }
+            }
+            XCTAssertTrue(ws.tabs.contains { $0.id == ws.selectedID })
+            XCTAssertEqual(Set(ws.tabs.map(\.id)).count, ws.tabs.count, "geen dubbele tabs")
+            XCTAssertTrue(ws.isInActiveSpace(ws.selected))
+            XCTAssertLessThanOrEqual(ws.closedTabs.count, 60)
+            XCTAssertTrue(ws.tabs.filter(\.pinned).allSatisfy { $0.pinnedURL != nil || $0.currentURL == nil }, "vastgezet onthoudt zijn pagina")
+            for tab in ws.tabs where tab.groupID != nil { XCTAssertTrue(ws.groups.contains { $0.id == tab.groupID }, "groep bestaat") }
+        }
+        }
+        let again = workspace()
+        XCTAssertEqual(again.closedTabs.count, ws.closedTabs.count, "gesloten tabs overleven een herstart")
+    }
+
     #if os(macOS)
     func testSidebarSwipeFiresOncePerGesture() {
         var c = SwipeCounter(); c.begin()

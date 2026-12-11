@@ -6,6 +6,8 @@
 
 **Opgelost**
 - Knoppen die in de rustige zijbalk onzichtbaar waren (Space-knoppen, Clear, het Space-menu), bleven aanklikbaar. Zo kon je per ongeluk een lege Space maken.
+- Maakte je een vastgezette tab uit een andere Space los terwijl je hem bekeek, dan verdween hij uit de zijbalk (al sinds V26). Hij blijft nu in de Space waar je bent. Gevonden met een nieuwe test van 1000 willekeurige acties.
+- Lege nieuwe tabs kwamen in Recently closed terecht.
 - De simulator van Apple bleef soms hangen bij het opruimen van websitegegevens (Schermtijd). Dat raakte alleen het testen, niet je iPhone; de omweg zit alleen in simulatorbuilds.
 - De automatische herbouw voor de eiFoon bleef 3 uur hangen toen er tegelijk een andere build liep. Een bouwstap stopt nu na 40 minuten en probeert het één keer opnieuw.
 
