@@ -18,4 +18,15 @@
 - Tabwissel-animatie: `slide(_:)` en `Motion.spring` in `WorkspaceTabStack` (niet tijdens Split View).
 - Tests: `testV29WorkspaceStress` (3 × 1000 willekeurige acties), `testClosedTabsAreReleased` (geheugenlekken), servertests (Mac), `V29PhoneTests.testMonkey` (CI). Elke test heeft in CI een tijdslimiet van 240 s.
 - Een gratis Apple-account laat maar 3 eigen apps tegelijk toe: UI-tests op de eiFoon zelf kunnen niet (de testrunner zou de 4e zijn).
-- Open punt: een lege Space "New Space" in de Mac-app van Tijn, waarschijnlijk per ongeluk gemaakt via de (toen nog aanklikbare) onzichtbare +-knop. Niet verwijderd zonder zijn akkoord.
+- (Opgehelderd) De Space "New Space" met het muziekicoon heeft Tijn zelf gemaakt.
+
+## V29.2
+- Vegen tussen Spaces op alle apparaten (`SpaceSwipe` in `Models/V29Logic.swift`, `Support/SidebarSwipe.swift` op de Mac, `TabGrid`/`PhoneBar` op iOS), Space-naam als toast (`SpaceToast`).
+
+## V29.3
+- `Views/SpacePager.swift`: `SpacePagerModel` (@Observable) + `SpacePager`. De actieve Space en (tijdens het vegen) de buur-Space staan naast elkaar. Alleen de pager leest `offset`/`side`, zodat de zijbalk en het overzicht niet per frame opnieuw worden opgebouwd. Na het loslaten gebeurt het wisselen in dezelfde animatie als `offset → 0` en `side = -step`. Elke pagina loopt zo van zijn huidige plek naar zijn eindplek, en `side = 0` volgt in de completion.
+- Pagina's zijn eigen views zonder closures (`SidebarSpacePage`, `TabGridPage`) en nemen hun Space als parameter. Daarvoor heeft `BrowserWorkspace` nu `tabs(in:space:)`, `pinnedTabs(space:)`, `groups(space:)`, `tabs(space:)` en `isIn(_:space:)`.
+- `SpaceSwipe.pageWidth` geeft 1-op-1 meeschuiven, met weerstand pas voorbij een hele pagina. `finish` werkt met projectie plus een flick-regel. `springVelocity` levert de beginvaart voor `Motion.swipe(velocity:)` (interpolatingSpring).
+- 120 Hz: `CADisableMinimumFrameDurationOnPhone` in `JoeToep/Info.plist`.
+- `PressStyle` (Design/Motion.swift) voor knoppen. De selectie in de zijbalk gebruikt `matchedGeometryEffect` met één naamruimte per pagina.
+- De downloadtest draait alleen nog op de Mac: WebKit bleef in de iOS-simulator van CI soms hangen.
