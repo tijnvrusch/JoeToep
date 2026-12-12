@@ -5,6 +5,7 @@
 - iPhone en iPad, in het tabbladoverzicht: veeg opzij over de titel, de onderbalk of lege ruimte. Een veeg over een kaart blijft "tab sluiten".
 - iPhone: veeg opzij over de tabsknop rechtsonder voor de vorige of volgende Space.
 - iPad: veeg opzij over de lijst in de zijbalk.
+- Een snelle veeg omhoog over de adresbalk kon het overzicht én de zoekbalk tegelijk openen (gevonden door de aap-test).
 - Maakte je in het tabbladoverzicht een nieuwe Space, dan sprong het toetsenbord omhoog over het overzicht. Dat gebeurt niet meer.
 - Overal: de pagina, de lijst en de titel schuiven mee in de richting van de Space, en het icoon en de naam van de Space verschijnen even bovenin.
 

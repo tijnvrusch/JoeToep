@@ -1066,7 +1066,7 @@ final class BrowserWorkspace: ObservableObject {
     /// V28: hetzelfde overzicht zonder Ctrl vast te houden (⌥⌘T): blijft open tot je klikt of Esc geeft.
     private var switcherSticky = false
     /// V29 (iPhone/iPad): schermvullend tabbladoverzicht met aanraakbediening.
-    @Published var showTabGrid = false
+    @Published var showTabGrid = false { didSet { if showTabGrid && showCommandBar { showCommandBar = false } } }   // V29.2: nooit beide tegelijk
     /// V29: panelen die vanuit menu's en de zoekbalk opengaan.
     @Published var panel: WorkspacePanel?
     func toggleTabOverview() {

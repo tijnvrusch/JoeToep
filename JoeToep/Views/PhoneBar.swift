@@ -119,7 +119,11 @@ struct PhoneBar: View {
         // Tik en veeg samen op de hele pil: de knoppen links en rechts houden voorrang op hun eigen tik.
         .onTapGesture {
             // Een korte veeg telt voor iOS soms ook als tik: dan opende de zoekbalk boven op het overzicht.
-            DispatchQueue.main.async { if Date().timeIntervalSince(lastDrag) > 0.35 { workspace.requestEditAddress() } }
+            // V29.2: even wachten tot het gebaar af is; iOS meldt de tik soms vóór het einde van de veeg.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+                guard Date().timeIntervalSince(lastDrag) > 0.35, !workspace.showTabGrid, !workspace.showCommandBar else { return }
+                workspace.requestEditAddress()
+            }
         }
         .simultaneousGesture(DragGesture(minimumDistance: 12)
             .onChanged { drag = $0.translation; lastDrag = Date() }
