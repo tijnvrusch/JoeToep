@@ -12,3 +12,10 @@
 - Op deze Mac werkt de testrunner niet in de iOS 27-bètasimulator. Ook wacht WebKit daar eindeloos op de Schermtijd-dienst; `Support/SimulatorWorkaround.swift` omzeilt dat (alleen in simulatorbuilds).
 - De Mac-tests starten de app en sluiten daarbij een draaiende JoeToep. Start hem daarna opnieuw.
 - De Mac-tests delen de instellingen met de echte app. `JoeToepTests/TestDefaultsGuard.swift` bewaart ze vooraf en zet ze terug; laat `parallelizable = NO` in het schema staan. Twee testprocessen tegelijk hadden op 11-12-2026 test-Spaces in de echte app achtergelaten (hersteld).
+
+## V29.1
+- Adrespil → zoekveld: `AddressMorph` (matchedGeometryEffect, gedeelde `Namespace` in `PlayerShellView`); op de iPhone staat het veld onderaan (`solid` in `CommandBarOverlay`).
+- Tabwissel-animatie: `slide(_:)` en `Motion.spring` in `WorkspaceTabStack` (niet tijdens Split View).
+- Tests: `testV29WorkspaceStress` (3 × 1000 willekeurige acties), `testClosedTabsAreReleased` (geheugenlekken), servertests (Mac), `V29PhoneTests.testMonkey` (CI). Elke test heeft in CI een tijdslimiet van 240 s.
+- Een gratis Apple-account laat maar 3 eigen apps tegelijk toe: UI-tests op de eiFoon zelf kunnen niet (de testrunner zou de 4e zijn).
+- Open punt: een lege Space "New Space" in de Mac-app van Tijn, waarschijnlijk per ongeluk gemaakt via de (toen nog aanklikbare) onzichtbare +-knop. Niet verwijderd zonder zijn akkoord.
