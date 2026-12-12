@@ -1224,12 +1224,22 @@ final class BrowserWorkspace: ObservableObject {
         batching { for tab in loose where tabs.count > 1 { close(tab) } }   // V22.2
     }
     /// V26: alleen tabs in de actieve Space (vastgezette tabs volgens "Pinned tabs in every Space").
-    func tabs(in group: UUID?) -> [BrowserTab] { tabs.filter { !$0.pinned && $0.groupID == group && isInActiveSpace($0) } }
-    var pinnedTabs: [BrowserTab] { tabs.filter { $0.pinned && isInActiveSpace($0) } }
+    func tabs(in group: UUID?) -> [BrowserTab] { tabs(in: group, space: activeSpaceID) }
+    var pinnedTabs: [BrowserTab] { pinnedTabs(space: activeSpaceID) }
     /// V26: groepen van de actieve Space.
-    var visibleGroups: [TabGroup] {
+    var visibleGroups: [TabGroup] { groups(space: activeSpaceID) }
+    /// V29.3: hetzelfde voor elke Space (de buur-Space schuift tijdens het vegen al mee in beeld).
+    func isIn(_ tab: BrowserTab, space: UUID) -> Bool {
+        guard V26Prefs.spacesEnabled() else { return true }
+        return SpaceLogic.isVisible(SpaceMember(id: tab.id, spaceID: tab.spaceID, pinned: tab.pinned), active: space,
+                                    spaces: spaces, pinnedEverywhere: V26Prefs.pinnedEverywhere())
+    }
+    func tabs(in group: UUID?, space: UUID) -> [BrowserTab] { tabs.filter { !$0.pinned && $0.groupID == group && isIn($0, space: space) } }
+    func pinnedTabs(space: UUID) -> [BrowserTab] { tabs.filter { $0.pinned && isIn($0, space: space) } }
+    func tabs(space: UUID) -> [BrowserTab] { V26Prefs.spacesEnabled() ? tabs.filter { isIn($0, space: space) } : tabs }
+    func groups(space: UUID) -> [TabGroup] {
         guard V26Prefs.spacesEnabled() else { return groups }
-        return groups.filter { SpaceLogic.resolve($0.spaceID, in: spaces) == activeSpaceID }
+        return groups.filter { SpaceLogic.resolve($0.spaceID, in: spaces) == space }
     }
 
     /// V20: alle open vensters (zwak), voor het mediacentrum.
@@ -1454,11 +1464,7 @@ final class BrowserWorkspace: ObservableObject {
 
     var activeSpace: BrowserSpace { spaces.first { $0.id == activeSpaceID } ?? spaces[0] }
     func spaceID(of tab: BrowserTab) -> UUID { SpaceLogic.resolve(tab.spaceID, in: spaces) }
-    func isInActiveSpace(_ tab: BrowserTab) -> Bool {
-        guard V26Prefs.spacesEnabled() else { return true }
-        return SpaceLogic.isVisible(SpaceMember(id: tab.id, spaceID: tab.spaceID, pinned: tab.pinned), active: activeSpaceID,
-                                    spaces: spaces, pinnedEverywhere: V26Prefs.pinnedEverywhere())
-    }
+    func isInActiveSpace(_ tab: BrowserTab) -> Bool { isIn(tab, space: activeSpaceID) }
     /// De tabs in de tabbalk/zijbalk: die van de actieve Space (alles als Spaces uit staan).
     var visibleTabs: [BrowserTab] { V26Prefs.spacesEnabled() ? tabs.filter(isInActiveSpace) : tabs }
     private var spaceMembers: [SpaceMember] { tabs.map { SpaceMember(id: $0.id, spaceID: $0.spaceID, pinned: $0.pinned) } }

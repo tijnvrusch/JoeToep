@@ -79,6 +79,26 @@ final class V29LogicTests: XCTestCase {
         XCTAssertEqual(SpaceSwipe.rubber(-50, limit: 110), -SpaceSwipe.rubber(50, limit: 110), accuracy: 0.0001)
         XCTAssertGreaterThan(SpaceSwipe.rubber(40, limit: 110), 20, "begint bijna 1-op-1")
     }
+    func testSpacePagerSwipe() {   // V29.3
+        var s = SpaceSwipe(); s.pageWidth = 250; s.threshold = SpaceSwipe.pageThreshold(250)
+        s.track(dx: -100, dy: 3)
+        XCTAssertEqual(s.offset, -100, "binnen een pagina precies met je vingers mee")
+        XCTAssertEqual(s.finish(), 1, "voorbij de drempel")
+        XCTAssertEqual(s.finish(velocityX: 900), 0, "terugzwaaien = blijven")
+        var flick = SpaceSwipe(); flick.pageWidth = 250; flick.threshold = 70; flick.track(dx: -30, dy: 0)
+        XCTAssertEqual(flick.finish(velocityX: -1000), 1, "kort maar snel geveegd")
+        XCTAssertEqual(flick.finish(velocityX: -100), 0, "kort en langzaam")
+        XCTAssertEqual(flick.finish(velocityX: -600), 1, "korte flick zoals op de iPhone")
+        var far = SpaceSwipe(); far.pageWidth = 250; far.track(dx: 600, dy: 0)
+        XCTAssertGreaterThan(far.offset, 250); XCTAssertLessThan(far.offset, 250 + 36, "voorbij een pagina stroef")
+        XCTAssertEqual(far.finish(), -1)
+        XCTAssertEqual(SpaceSwipe.pageThreshold(1000), 120); XCTAssertEqual(SpaceSwipe.pageThreshold(100), 56)
+        XCTAssertEqual(SpaceSwipe.springVelocity(-800, remaining: 100), 8, accuracy: 0.001)
+        XCTAssertEqual(SpaceSwipe.springVelocity(300, remaining: -150), 2, accuracy: 0.001)
+        XCTAssertEqual(SpaceSwipe.springVelocity(800, remaining: 100), 0, "tegen de richting in: geen duw")
+        XCTAssertEqual(SpaceSwipe.springVelocity(-5000, remaining: 10), 30, "begrensd")
+        XCTAssertEqual(SpaceSwipe.springVelocity(-500, remaining: 0), 0)
+    }
     func testFileNames() {
         XCTAssertEqual(FileNames.unique("a.pdf") { _ in false }, "a.pdf")
         XCTAssertEqual(FileNames.unique("a.pdf") { ["a.pdf", "a 2.pdf"].contains($0) }, "a 3.pdf")

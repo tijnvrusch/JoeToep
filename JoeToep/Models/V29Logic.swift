@@ -199,8 +199,18 @@ struct SpaceSwipe: Equatable, Sendable {
     /// Duidelijk opzij (en niet schuin scrollen).
     var isHorizontal: Bool { abs(x) > 8 && abs(x) > abs(y) * 1.5 }
     var passedThreshold: Bool { isHorizontal && abs(x) >= threshold }
+    /// V29.3: breedte van één pagina (zijbalk/overzicht). > 0 = de buur-Space schuift er echt naast mee
+    /// (1-op-1 met je vingers, pas voorbij een hele pagina stroef); 0 = oude gedrag met alleen weerstand.
+    var pageWidth = 0.0
     /// Hoe ver de inhoud meeschuift: eerst gewoon mee, daarna steeds stroever (nooit verder dan `limit`).
-    var offset: Double { isHorizontal ? Self.rubber(x, limit: 110) : 0 }
+    var offset: Double {
+        guard isHorizontal else { return 0 }
+        guard pageWidth > 0 else { return Self.rubber(x, limit: 110) }
+        let d = abs(x), sign: Double = x < 0 ? -1 : 1
+        return d <= pageWidth ? x : sign * (pageWidth + Self.rubber(d - pageWidth, limit: 36))
+    }
+    /// V29.3: drempel bij pagina's: ruim een kwart pagina (tussen 56 en 120 punten).
+    static func pageThreshold(_ width: Double) -> Double { min(120, max(56, width * 0.28)) }
     static func rubber(_ value: Double, limit: Double) -> Double {
         guard limit > 0 else { return 0 }
         let d = abs(value)
@@ -209,8 +219,23 @@ struct SpaceSwipe: Equatable, Sendable {
     /// +1 = volgende Space (vingers naar links), −1 = vorige, 0 = terugveren.
     func finish(velocityX: Double = 0) -> Int {
         guard isHorizontal else { return 0 }
+        if pageWidth > 0 {
+            // V29.3: zoals bij iOS-pagina's: waar zou de veeg uitkomen met deze vaart? Voorbij de halve pagina = wisselen.
+            // Terugzwaaien (vaart tegen de veeg in) wint altijd.
+            // Een korte, snelle flick (> 550 pt/s) telt altijd, net als bij iOS-pagina's.
+            let projected = x + velocityX * 0.2
+            if x < -12 && velocityX < 250 && (x <= -threshold || projected <= -pageWidth * 0.5 || (x < -20 && velocityX < -550)) { return 1 }
+            if x > 12 && velocityX > -250 && (x >= threshold || projected >= pageWidth * 0.5 || (x > 20 && velocityX > 550)) { return -1 }
+            return 0
+        }
         if x <= -threshold || (x < -20 && velocityX < -600) { return 1 }
         if x >= threshold || (x > 20 && velocityX > 600) { return -1 }
         return 0
+    }
+    /// V29.3: beginvaart voor de veer na het loslaten, als deel van de resterende afstand per seconde
+    /// (wat SwiftUI's `initialVelocity` verwacht). `remaining` = afstand tot de eindplek; nooit negatief.
+    static func springVelocity(_ velocity: Double, remaining: Double) -> Double {
+        guard abs(remaining) > 0.5 else { return 0 }
+        return min(30, max(0, -velocity / remaining))
     }
 }

@@ -1,3 +1,27 @@
+# 29.3.0 (47)
+
+**Vegen tussen Spaces zoals in Arc**
+- De buur-Space schuift nu live naast de huidige mee, precies met je vingers. Voorheen schoof alleen de huidige lijst een stukje met weerstand, en verscheen de nieuwe Space pas na het loslaten. Dat gaf een schokje.
+- Na het loslaten loopt een veer door met precies jouw veegsnelheid, met een lichte vering. Er verspringt niets meer: de pagina's lopen gewoon door naar hun plek.
+- Wisselen gaat zoals bij iOS-pagina's: voorbij een kwart pagina, of een korte snelle flick. Zwaai je terug, dan blijf je.
+- Geldt voor de zijbalk op Mac (twee vingers op het trackpad) en iPad, en voor het tabbladoverzicht op iPhone en iPad. In het overzicht schuiven ook de naam en het aantal tabs van de Space mee.
+- Mac en iPad: vastgezette tabs (in elke Space) blijven bovenaan staan terwijl de lijst eronder wisselt, zoals Arc.
+- iPhone: veeg je over de tabsknop, dan schuift de knop een stukje mee en rolt het getal naar het aantal tabs van de nieuwe Space.
+
+**120 Hz op de iPhone**
+- iOS hield de eigen animaties van JoeToep op 60 Hz: de instelling voor ProMotion stond niet aan. Op de iPhone 13 Pro lopen vegen, veren en overgangen nu op 120 Hz. Scrollen in websites deed dat al.
+- Tijdens het vegen wordt alleen de schuivende laag opnieuw getekend, niet de hele zijbalk of het hele overzicht. Elk beeldje kost zo veel minder tijd.
+
+**Meer animaties**
+- Zijbalk: de selectie glijdt van tab naar tab. Nieuwe tabs schuiven erin en gesloten tabs vallen weg.
+- Onder de actieve Space staat een streepje (Mac), of een cirkel in het overzicht (iPhone). Het glijdt mee als je wisselt.
+- Knoppen geven gevoel: ze worden even kleiner als je drukt en veren terug als je loslaat. Dit geldt voor de Space-knoppen, de knoppen in het overzicht en de ronde knoppen in de iPhone-balk.
+- Tabbladoverzicht: sluiten en openen van kaarten verend in plaats van stap voor stap.
+
+**Tests**
+- De downloadtest bleef in de iOS-simulator van GitHub soms minutenlang hangen in WebKit. Op de iPhone zelf gebeurde dat niet. Hij draait nu alleen op de Mac (dezelfde code).
+- Nieuwe tests voor de veeglogica: met je vingers mee, terugveren, flicks, terugzwaaien, verticaal scrollen, trackpadstapjes, en de lijst van de buur-Space zonder te wisselen.
+
 # 29.2.0 (46)
 
 **Vegen tussen Spaces**

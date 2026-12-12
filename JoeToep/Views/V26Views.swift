@@ -312,14 +312,22 @@ struct SpaceIcon: View {
 struct SpaceSwitcherBar: View {
     @ObservedObject var workspace: BrowserWorkspace
     @Environment(\.joeToepTheme) private var theme
+    @Namespace private var dot   // V29.3
 
     var body: some View {
         HStack(spacing: 10) {
             ForEach(Array(workspace.spaces.enumerated()), id: \.element.id) { index, space in
                 Button { withAnimation(Motion.quick()) { workspace.switchSpace(to: space.id) } } label: {
                     SpaceIcon(space: space, active: space.id == workspace.activeSpaceID, size: 24)
+                        // V29.3: een streepje onder de actieve Space glijdt mee bij wisselen.
+                        .overlay(alignment: .bottom) {
+                            if space.id == workspace.activeSpaceID {
+                                Capsule().fill(TabGroup.color(named: space.color)).frame(width: 10, height: 3).offset(y: 6)
+                                    .matchedGeometryEffect(id: "active", in: dot)
+                            }
+                        }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .help(index < 9 ? "\(space.name) (⌃\(index + 1))" : space.name)
                 .contextMenu { SpaceMenuItems(workspace: workspace, space: space) }
                 .accessibilityIdentifier("space.\(index)")
@@ -328,7 +336,7 @@ struct SpaceSwitcherBar: View {
                 Image(systemName: "plus").font(.system(size: 11, weight: .bold)).frame(width: 24, height: 24)
                     .background(Circle().fill(theme.foreground.opacity(0.08)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .foregroundStyle(theme.secondary)
             .help("New Space")
             .accessibilityIdentifier("space.new")
@@ -369,11 +377,13 @@ struct SpaceMenuItems: View {
 /// Kop boven de tabs in de zijbalk: icoon + naam van de actieve Space.
 struct SpaceTitleRow: View {
     @ObservedObject var workspace: BrowserWorkspace
+    /// V29.3: elke pagina in de zijbalk toont zijn eigen Space (nil = de actieve).
+    var space: BrowserSpace? = nil
     var showsMenu = true   // V28
     @Environment(\.joeToepTheme) private var theme
 
     var body: some View {
-        let space = workspace.activeSpace
+        let space = self.space ?? workspace.activeSpace
         HStack(spacing: 8) {
             SpaceIcon(space: space, active: true, size: 20)
             Text(space.name).font(.callout.weight(.semibold)).lineLimit(1)

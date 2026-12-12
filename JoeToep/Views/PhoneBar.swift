@@ -24,6 +24,7 @@ struct PhoneBar: View {
     @State private var lastDrag = Date.distantPast
     @State private var progress = 0.0
     @State private var feedback = 0
+    @State private var tabsNudge: CGFloat = 0   // V29.3
     @Environment(\.joeToepTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -156,13 +157,15 @@ struct PhoneBar: View {
     private var tabsButton: some View {
         Button { workspace.toggleTabOverview(); feedback += 1 } label: {
             Text("\(min(workspace.visibleTabs.count, 99))").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+                .contentTransition(.numericText())   // V29.3: het getal rolt bij een nieuwe tab of Space
                 .frame(width: 22, height: 22)
                 .overlay(RoundedRectangle(cornerRadius: 6.5, style: .continuous).strokeBorder(lineWidth: 1.6))
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(theme.foreground.opacity(0.08)))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain).foregroundStyle(theme.foreground)
+        .buttonStyle(PressStyle()).foregroundStyle(theme.foreground)
+        .offset(x: tabsNudge)   // V29.3: de knop schuift een stukje mee met je vinger
         .contextMenu {
             Button { workspace.requestNewTab() } label: { Label("New Tab", systemImage: "plus") }
             Button { workspace.addPrivateTab() } label: { Label("New Private Tab", systemImage: "eyeglasses") }
@@ -171,13 +174,18 @@ struct PhoneBar: View {
             Button(role: .destructive) { workspace.close(workspace.selected) } label: { Label("Close This Tab", systemImage: "xmark") }
         }
         // V29.2: opzij vegen over de tabsknop = naar de vorige/volgende Space.
-        .simultaneousGesture(DragGesture(minimumDistance: 16).onEnded { v in
-            guard V26Prefs.spacesEnabled(), workspace.spaces.count > 1 else { return }
+        .simultaneousGesture(DragGesture(minimumDistance: 16).onChanged { v in
+            guard V26Prefs.spacesEnabled(), workspace.spaces.count > 1, abs(v.translation.width) > abs(v.translation.height) else { return }
+            tabsNudge = CGFloat(SpaceSwipe.rubber(Double(v.translation.width), limit: 16))
+        }.onEnded { v in
+            guard V26Prefs.spacesEnabled(), workspace.spaces.count > 1 else { tabsNudge = 0; return }
             var s = SpaceSwipe(); s.threshold = 40; s.track(dx: v.translation.width, dy: v.translation.height)
             let step = s.finish(velocityX: v.velocity.width)
-            guard step != 0 else { return }
-            withAnimation(Motion.spring(0.4)) { workspace.switchToNeighbourSpace(step) }
-            feedback += 1
+            withAnimation(Motion.swipe(velocity: SpaceSwipe.springVelocity(Double(v.velocity.width), remaining: Double(tabsNudge)))) {
+                if step != 0 { workspace.switchToNeighbourSpace(step) }
+                tabsNudge = 0
+            }
+            if step != 0 { feedback += 1 }
         })
         .accessibilityLabel("\(workspace.visibleTabs.count) tabs").accessibilityIdentifier("phone.tabs")
         .accessibilityAction(named: "Next Space") { workspace.switchToNeighbourSpace(1) }
@@ -189,7 +197,7 @@ struct PhoneBar: View {
             Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(width: 44, height: 44)
                 .background(Circle().fill(theme.foreground.opacity(0.08))).contentShape(Circle())
         }
-        .buttonStyle(.plain).foregroundStyle(theme.foreground).accessibilityLabel(label)
+        .buttonStyle(PressStyle()).foregroundStyle(theme.foreground).accessibilityLabel(label)
     }
 }
 

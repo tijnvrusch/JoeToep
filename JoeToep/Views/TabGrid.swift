@@ -5,32 +5,27 @@ import SwiftUI
 
 struct TabGrid: View {
     @ObservedObject var workspace: BrowserWorkspace
-    @ObservedObject private var previews = TabPreviewStore.shared
     @AppStorage(V26Prefs.Key.spacesEnabled) private var spacesEnabled = true
     @State private var query = ""
     @State private var searching = false
     @FocusState private var searchFocused: Bool
-    @State private var closed = 0
-    /// V29.2: vegen tussen Spaces (titel, onderbalk en lege ruimte; de kaarten zelf vegen naar "sluiten").
-    @State private var spaceDrag: CGFloat = 0
+    /// V29.3: de Spaces als pagina's naast elkaar (zie SpacePager.swift): de buur-Space schuift live mee.
+    @State private var pager = SpacePagerModel()
     @State private var spaceHaptic = 0
-    @State private var cardSwiping = false
+    @Namespace private var spaceDot
+    private var canSwipeSpaces: Bool { spacesEnabled && workspace.spaces.count > 1 && !searching }
     private var spaceSwipe: some Gesture {
         DragGesture(minimumDistance: 28).onChanged { v in   // na de kaartveeg (24), zodat die eerst kan claimen
-            guard spacesEnabled, workspace.spaces.count > 1, !searching, !cardSwiping else { spaceDrag = 0; return }
-            var s = SpaceSwipe(); s.track(dx: v.translation.width, dy: v.translation.height)
-            let was = abs(spaceDrag) >= CGFloat(SpaceSwipe.rubber(s.threshold, limit: 110))
-            spaceDrag = CGFloat(s.offset)
-            if s.passedThreshold != was { spaceHaptic += 1 }
+            guard canSwipeSpaces, !pager.cardSwiping else { return }
+            if !pager.tracking { pager.begin() }
+            let was = pager.passedThreshold
+            pager.drag(dx: v.translation.width, dy: v.translation.height)
+            if pager.passedThreshold != was { spaceHaptic += 1 }
         }.onEnded { v in
-            defer { cardSwiping = false }
-            guard spacesEnabled, workspace.spaces.count > 1, !searching, !cardSwiping else { withAnimation(Motion.spring(0.4)) { spaceDrag = 0 }; return }
-            var s = SpaceSwipe(); s.track(dx: v.translation.width, dy: v.translation.height)
-            let step = s.finish(velocityX: v.velocity.width)
-            withAnimation(Motion.spring(0.4)) {
-                if step != 0 { workspace.switchToNeighbourSpace(step) }
-                spaceDrag = 0
-            }
+            defer { pager.cardSwiping = false }
+            guard pager.tracking else { return }
+            guard canSwipeSpaces else { pager.cancel(); return }
+            pager.end(velocity: v.velocity.width) { workspace.switchToNeighbourSpace($0) }
         }
     }
     @Environment(\.joeToepTheme) private var theme
@@ -47,40 +42,20 @@ struct TabGrid: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 220 : 150), spacing: 16)], spacing: 20) {
-                        ForEach(shown) { tab in
-                            TabCard(tab: tab, session: tab.session, image: previews.images[tab.id], selected: tab.id == workspace.selectedID,
-                                    open: { open(tab) }, close: { close(tab) }, swiping: { cardSwiping = true })
-                                .contextMenu { TabMenu(workspace: workspace, tab: tab) }
-                                .draggable(tab.id.uuidString)
-                                .dropDestination(for: String.self) { items, _ in
-                                    guard let raw = items.first, let id = UUID(uuidString: raw) else { return false }
-                                    return withAnimation(Motion.quick()) { workspace.moveTab(id: id, before: tab.id) }
-                                }
-                                .id(tab.id)
-                                .transition(.scale(scale: 0.85).combined(with: .opacity))
-                        }
+            Group {
+                if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    SpacePager(workspace: workspace, model: pager) { id in
+                        TabGridPage(workspace: workspace, space: id, query: "", wide: wide, pager: pager)
                     }
-                    .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 28)
-                    // V29.2: de kaarten van de nieuwe Space schuiven in vanaf de kant waar die Space staat.
-                    .id(workspace.activeSpaceID)
-                    .transition(.asymmetric(insertion: .move(edge: workspace.spaceDirection > 0 ? .trailing : .leading).combined(with: .opacity),
-                                            removal: .move(edge: workspace.spaceDirection > 0 ? .leading : .trailing).combined(with: .opacity)))
-                    .offset(x: spaceDrag)
-                    if shown.isEmpty { ContentUnavailableView.search(text: query).padding(.top, 60) }
+                } else {
+                    TabGridPage(workspace: workspace, space: workspace.activeSpaceID, query: query, wide: wide, pager: pager)
                 }
-                .scrollIndicators(.never).scrollDismissesKeyboard(.immediately)
-                // Een veeg op een kaart blijft "sluiten" (die kaart meldt zich); elders = andere Space.
-                .simultaneousGesture(spaceSwipe)
-                .onAppear { proxy.scrollTo(workspace.selectedID, anchor: .center) }
             }
+            // Een veeg op een kaart blijft "sluiten" (die kaart meldt zich); elders = andere Space.
+            .simultaneousGesture(spaceSwipe)
             footer
         }
         .background { SidebarBackdrop(workspace: workspace).ignoresSafeArea() }
-        .animation(Motion.quick(0.25), value: workspace.tabs.map(\.id))
-        .sensoryFeedback(.impact(weight: .light), trigger: closed)
         .sensoryFeedback(.selection, trigger: spaceHaptic)
         .sensoryFeedback(.impact(weight: .medium), trigger: workspace.activeSpaceID)
         .closesOnEscape { dismiss() }
@@ -102,11 +77,16 @@ struct TabGrid: View {
                 .padding(.horizontal, 14).frame(height: 40).background(Capsule().fill(theme.foreground.opacity(0.08)))
                 Button("Cancel") { query = ""; withAnimation(Motion.quick()) { searching = false } }.buttonStyle(.plain).foregroundStyle(theme.secondary)
             } else {
-                Text(spacesEnabled ? workspace.activeSpace.name : "Tabs").font(.title2.weight(.semibold)).lineLimit(1)
-                    .id(workspace.activeSpaceID).transition(.push(from: workspace.spaceDirection > 0 ? .trailing : .leading))
-                    .offset(x: spaceDrag * 0.4)
-                Text("\(workspace.visibleTabs.count)").font(.title3).foregroundStyle(theme.secondary).monospacedDigit()
-                Spacer()
+                // V29.3: titel en aantal schuiven mee met de pagina's (iets trager, zodat ze over elkaar heen vloeien).
+                SpacePager(workspace: workspace, model: pager, parallax: 0.45, fade: 1.4, maxFade: 1) { id in
+                    HStack(spacing: 12) {
+                        Text(spacesEnabled ? (workspace.spaces.first { $0.id == id }?.name ?? "Tabs") : "Tabs").font(.title2.weight(.semibold)).lineLimit(1)
+                        Text("\(workspace.tabs(space: id).count)").font(.title3).foregroundStyle(theme.secondary).monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
+                    .frame(maxHeight: .infinity)
+                }
+                .frame(height: 44)
                 icon("magnifyingglass", "Search tabs") { withAnimation(Motion.quick()) { searching = true }; searchFocused = true }
                 Menu {
                     Button { withAnimation(Motion.quick()) { _ = workspace.tidyTabs() } } label: { Label("Tidy Tabs by Site", systemImage: "wand.and.sparkles") }
@@ -139,9 +119,12 @@ struct TabGrid: View {
                                 Group { if space.symbolIsEmoji { Text(space.symbol) } else { Image(systemName: space.symbol) } }
                                     .font(.system(size: 15, weight: .medium)).frame(width: 40, height: 40)
                                     .foregroundStyle(active ? TabGroup.color(named: space.color) : theme.secondary)
-                                    .background(Circle().fill(active ? TabGroup.color(named: space.color).opacity(0.18) : .clear)).contentShape(Circle())
+                                    .background {   // V29.3: de cirkel glijdt naar de nieuwe Space
+                                        if active { Circle().fill(TabGroup.color(named: space.color).opacity(0.18)).matchedGeometryEffect(id: "space", in: spaceDot) }
+                                    }
+                                    .contentShape(Circle())
                             }
-                            .buttonStyle(.plain).accessibilityLabel(space.name).accessibilityAddTraits(active ? .isSelected : [])
+                            .buttonStyle(PressStyle()).accessibilityLabel(space.name).accessibilityAddTraits(active ? .isSelected : [])
                         }
                     }
                 }
@@ -149,7 +132,7 @@ struct TabGrid: View {
             } else { Spacer() }
             icon("plus", "New tab") { dismiss(); workspace.requestNewTab() }.accessibilityIdentifier("tabGrid.new")
             Button { dismiss() } label: { Text("Done").font(.callout.weight(.semibold)).padding(.horizontal, 18).frame(height: 44).background(Capsule().fill(theme.foreground.opacity(0.08))).contentShape(Capsule()) }
-                .buttonStyle(.plain).accessibilityIdentifier("tabGrid.done")
+                .buttonStyle(PressStyle(scale: 0.94)).accessibilityIdentifier("tabGrid.done")
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 2)
         .contentShape(Rectangle()).simultaneousGesture(spaceSwipe)   // V29.2
@@ -160,10 +143,58 @@ struct TabGrid: View {
             .frame(width: 44, height: 44).background(Circle().fill(theme.foreground.opacity(0.08))).contentShape(Circle())
     }
     private func icon(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { iconImage(symbol) }.buttonStyle(.plain).accessibilityLabel(label)
+        Button(action: action) { iconImage(symbol) }.buttonStyle(PressStyle()).accessibilityLabel(label)
     }
     private func dismiss() { workspace.showTabGrid = false }
     private func open(_ tab: BrowserTab) { workspace.select(tab); dismiss() }
+}
+
+/// V29.3: de kaarten van één Space (of de zoekresultaten over alle Spaces).
+private struct TabGridPage: View {
+    @ObservedObject var workspace: BrowserWorkspace
+    let space: UUID
+    let query: String
+    let wide: Bool
+    let pager: SpacePagerModel
+    @ObservedObject private var previews = TabPreviewStore.shared
+    @State private var closed = 0
+
+    private var shown: [BrowserTab] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return workspace.tabs(space: space) }
+        // Zoeken gaat over alle Spaces.
+        return workspace.tabs.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.fullTitle.localizedCaseInsensitiveContains(q) || ($0.currentURL?.absoluteString.localizedCaseInsensitiveContains(q) ?? false) }
+    }
+
+    var body: some View {
+        let tabs = shown
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 220 : 150), spacing: 16)], spacing: 20) {
+                    ForEach(tabs) { tab in
+                        TabCard(tab: tab, session: tab.session, image: previews.images[tab.id], selected: tab.id == workspace.selectedID,
+                                open: { open(tab) }, close: { close(tab) }, swiping: { pager.cardSwiping = true })
+                            .contextMenu { TabMenu(workspace: workspace, tab: tab) }
+                            .draggable(tab.id.uuidString)
+                            .dropDestination(for: String.self) { items, _ in
+                                guard let raw = items.first, let id = UUID(uuidString: raw) else { return false }
+                                return withAnimation(Motion.quick()) { workspace.moveTab(id: id, before: tab.id) }
+                            }
+                            .id(tab.id)
+                            .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    }
+                }
+                .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 28)
+                if tabs.isEmpty && !query.isEmpty { ContentUnavailableView.search(text: query).padding(.top, 60) }
+            }
+            .scrollIndicators(.never).scrollDismissesKeyboard(.immediately)
+            .onAppear { if tabs.contains(where: { $0.id == workspace.selectedID }) { proxy.scrollTo(workspace.selectedID, anchor: .center) } }
+        }
+        // V29.3: sluiten/openen verend in plaats van stap voor stap.
+        .animation(Motion.spring(0.34), value: tabs.map(\.id))
+        .sensoryFeedback(.impact(weight: .light), trigger: closed)
+    }
+    private func open(_ tab: BrowserTab) { workspace.select(tab); workspace.showTabGrid = false }
     private func close(_ tab: BrowserTab) { closed += 1; workspace.close(tab) }
 }
 

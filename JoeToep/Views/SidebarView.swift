@@ -28,10 +28,8 @@ struct SidebarView: View {
     /// Mac: ruimte voor de venster-knopjes links in de bovenste rij.
     var leadingInset: CGFloat = 0
     @AppStorage("sidebarWidthV21") private var width = 250.0
-    @AppStorage("sidebarPinnedColumnsV21") private var pinnedColumns = 4
     @AppStorage("sidebarShowNowPlayingV21") private var showNowPlaying = true
     @AppStorage("sidebarShowURLV21") private var showURL = true
-    @AppStorage("sidebarCompactRowsV21") private var compactRows = false
     // V26: Spaces (Arc).
     @AppStorage(V26Prefs.Key.spacesEnabled) private var spacesEnabled = true
     @AppStorage(V26Prefs.Key.spaceSwitcher) private var spaceSwitcher = true
@@ -43,60 +41,43 @@ struct SidebarView: View {
     private var air: CGFloat { Air.clamp(spacing) }
     @AppStorage(V29Prefs.sidebarSwipe) private var sidebarSwipe = true
     @State private var hovering = false
-    /// V29.2: hoe ver de lijst nu meeschuift met je vingers.
-    @State private var spaceDrag: CGFloat = 0
-    private func finishSpaceSwipe(_ step: Int) {
-        withAnimation(Motion.spring(0.4)) {
-            if step != 0 { workspace.switchToNeighbourSpace(step) }
-            spaceDrag = 0
-        }
-    }
+    /// V29.3: de Spaces als pagina's naast elkaar (zie SpacePager.swift); alleen de pager leest de veegstand.
+    @State private var pager = SpacePagerModel()
+    private func switchSpace(_ step: Int) { workspace.switchToNeighbourSpace(step) }
     #if os(iOS)
     /// iPad: met één vinger opzij vegen over de lijst (verticaal scrollen blijft gewoon werken).
     private var spaceDragGesture: some Gesture {
         DragGesture(minimumDistance: 24).onChanged { v in
             guard spacesEnabled, workspace.spaces.count > 1 else { return }
-            var s = SpaceSwipe(); s.track(dx: v.translation.width, dy: v.translation.height)
-            spaceDrag = CGFloat(s.offset)
+            if !pager.tracking { pager.begin() }
+            pager.drag(dx: v.translation.width, dy: v.translation.height)
         }.onEnded { v in
-            guard spacesEnabled, workspace.spaces.count > 1 else { return }
-            var s = SpaceSwipe(); s.track(dx: v.translation.width, dy: v.translation.height)
-            finishSpaceSwipe(s.finish(velocityX: v.velocity.width))
+            guard spacesEnabled, workspace.spaces.count > 1 else { pager.cancel(); return }
+            pager.end(velocity: v.velocity.width, switchTo: switchSpace)
         }
     }
     #endif
     @AppStorage(V26Prefs.Key.pinnedEverywhere) private var pinnedEverywhere = true
     @AppStorage(V26Prefs.Key.splitEnabled) private var splitEnabled = true
-    @State private var renaming: UUID?
-    @State private var renameText = ""
-    @State private var dropTarget: String?
     /// V22.2: breedte bij het begin van het verslepen van de rand.
     @State private var dragStartWidth: Double?
     @Environment(\.joeToepTheme) private var theme
     @Environment(\.openWindow) private var openWindow
 
+    private var pinnedFixed: Bool { spacesEnabled && pinnedEverywhere && !workspace.pinnedTabs.isEmpty }
+
     var body: some View {
         VStack(spacing: 12 * air) {
             header
             if showURL { addressPill }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16 * air) {
-                    if !workspace.pinnedTabs.isEmpty || dropTarget == "pinned" { pinnedGrid }
-                    if spacesEnabled && (workspace.spaces.count > 1 || !quiet) { SpaceTitleRow(workspace: workspace, showsMenu: hovering || !quiet) }
-                    ForEach(workspace.visibleGroups) { group in groupSection(group) }
-                    looseSection
+            // V29.3: vastgezette tabs (in elke Space) blijven staan; alleen de lijst van de Space schuift, zoals Arc.
+            if pinnedFixed { SidebarSpacePage(workspace: workspace, space: workspace.activeSpaceID, hovering: hovering, part: .pinned) }
+            SpacePager(workspace: workspace, model: pager) { id in
+                ScrollView {
+                    SidebarSpacePage(workspace: workspace, space: id, hovering: hovering, part: pinnedFixed ? .list : .all)
                 }
-                .padding(.horizontal, 10)
-                .padding(.top, 2).padding(.bottom, 16 * air)
-                // V29.2: de lijst van de nieuwe Space schuift in vanaf de kant waar die Space in de rij staat.
-                .id(workspace.activeSpaceID)
-                .transition(.asymmetric(insertion: .move(edge: workspace.spaceDirection > 0 ? .trailing : .leading).combined(with: .opacity),
-                                        removal: .move(edge: workspace.spaceDirection > 0 ? .leading : .trailing).combined(with: .opacity)))
+                .scrollIndicators(.never)
             }
-            .scrollIndicators(.never)
-            .clipped()
-            .offset(x: spaceDrag)
-            .opacity(1 - min(0.35, Double(abs(spaceDrag)) / 320))
             #if os(iOS)
             .simultaneousGesture(spaceDragGesture)
             #endif
@@ -109,7 +90,7 @@ struct SidebarView: View {
         #if os(macOS)
         .background {
             if spacesEnabled && sidebarSwipe && workspace.spaces.count > 1 {
-                SidebarSwipe(progress: { spaceDrag = $0 }, finish: { step in finishSpaceSwipe(step) })   // V29.2: volgt je vingers
+                SidebarSwipe(pager: pager, switchTo: switchSpace)   // V29.3: pagina's volgen je vingers
             }
         }
         #endif
@@ -149,11 +130,88 @@ struct SidebarView: View {
         .help("Search or enter address (⌘L)")
     }
 
+    // MARK: Onderkant
+
+    private var footer: some View {
+        VStack(spacing: 12 * air) {
+            if showNowPlaying { SidebarNowPlaying(workspace: workspace) }
+            if spacesEnabled && spaceSwitcher {
+                // V29: met één Space pas zichtbaar als je de zijbalk aanwijst (de plek blijft vrij, dus niets verspringt).
+                SpaceSwitcherBar(workspace: workspace).opacity(workspace.spaces.count > 1 || hovering || !quiet ? 1 : 0)
+                    .allowsHitTesting(workspace.spaces.count > 1 || hovering || !quiet)
+            }
+            // V29: past altijd; de mediaknoppen zitten achter één knop.
+            PlayerControlBar(session: workspace.selected.session, settings: settings, availableWidth: width, actions: actions,
+                             showSettings: actions.openSettings, part: .trailing, fixedButtonSize: 30, hidesIdleMediaButtons: mediaButtonsOnlyWithMedia)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .id(workspace.selectedID)
+            .padding(.horizontal, 8)
+        }
+        .padding(.bottom, 12 * air)
+    }
+
+    private var resizeHandle: some View {
+        Rectangle().fill(Color.clear).frame(width: 6).contentShape(Rectangle())
+            #if os(macOS)
+            .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            #endif
+            .gesture(DragGesture(minimumDistance: 1).onChanged { value in
+                // V22.2: vanaf de breedte bij het begin van het slepen rekenen (translation is cumulatief).
+                let start = dragStartWidth ?? width
+                if dragStartWidth == nil { dragStartWidth = width }
+                width = min(420, max(190, start + value.translation.width))
+            }.onEnded { _ in dragStartWidth = nil })
+    }
+
+}
+
+/// V29.3: de inhoud van één Space in de zijbalk (vastgezette tabs, kop, groepen, losse tabs).
+/// Een eigen view zonder closures, zodat SwiftUI hem overslaat als alleen de veegstand verandert.
+struct SidebarSpacePage: View {
+    enum Part { case all, pinned, list }
+    @ObservedObject var workspace: BrowserWorkspace
+    let space: UUID
+    var hovering = false
+    var part: Part = .all
+    @AppStorage("sidebarPinnedColumnsV21") private var pinnedColumns = 4
+    @AppStorage("sidebarCompactRowsV21") private var compactRows = false
+    @AppStorage(V26Prefs.Key.spacesEnabled) private var spacesEnabled = true
+    @AppStorage(Air.key) private var spacing = 1.0
+    @AppStorage(Air.quietKey) private var quiet = true
+    private var air: CGFloat { Air.clamp(spacing) }
+    @State private var renaming: UUID?
+    @State private var renameText = ""
+    @State private var dropTarget: String?
+    /// V29.3: de selectie glijdt van rij naar rij (elke pagina een eigen naamruimte).
+    @Namespace private var selection
+    @Environment(\.joeToepTheme) private var theme
+
+    private var pinned: [BrowserTab] { workspace.pinnedTabs(space: space) }
+    private var spaceInfo: BrowserSpace? { workspace.spaces.first { $0.id == space } }
+
+    var body: some View {
+        if part == .pinned {
+            pinnedGrid.padding(.horizontal, 10)
+        } else {
+            VStack(alignment: .leading, spacing: 16 * air) {
+                if part == .all && (!pinned.isEmpty || dropTarget == "pinned") { pinnedGrid }
+                if spacesEnabled && (workspace.spaces.count > 1 || !quiet) { SpaceTitleRow(workspace: workspace, space: spaceInfo, showsMenu: hovering || !quiet) }
+                ForEach(workspace.groups(space: space)) { group in groupSection(group) }
+                looseSection
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 2).padding(.bottom, 16 * air)
+            // V29.3: nieuwe tabs schuiven erin, gesloten tabs vallen weg, de selectie glijdt mee.
+            .animation(Motion.spring(0.34), value: workspace.selectedID)
+            .animation(Motion.spring(0.34), value: workspace.tabs(in: nil, space: space).map(\.id))
+        }
+    }
+
     // MARK: Vastgezette tabs (tegels)
 
     private var pinnedGrid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8 * air), count: max(2, pinnedColumns)), spacing: 8 * air) {
-            ForEach(workspace.pinnedTabs) { tab in
+            ForEach(pinned) { tab in
                 PinnedTile(tab: tab, session: tab.session, selected: tab.id == workspace.selectedID)
                     .onTapGesture { DispatchQueue.main.async { if Date().timeIntervalSince(TabAudioIcon.lastAction) > 0.4 { workspace.select(tab) } } }
                     .contextMenu { tabMenu(tab) }
@@ -169,10 +227,8 @@ struct SidebarView: View {
         } isTargeted: { dropTarget = $0 ? "pinned" : (dropTarget == "pinned" ? nil : dropTarget) }
     }
 
-    // MARK: Groepen
-
     @ViewBuilder private func groupSection(_ group: TabGroup) -> some View {
-        let members = workspace.tabs(in: group.id)
+        let members = workspace.tabs(in: group.id, space: space)
         VStack(alignment: .leading, spacing: 4 * air) {
             HStack(spacing: 8) {
                 Image(systemName: group.collapsed ? "chevron.right" : "chevron.down").font(.caption2.weight(.bold))
@@ -215,9 +271,9 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 4 * air) {
             HStack {
                 Text("Tabs").font(.caption.weight(.semibold)).foregroundStyle(theme.secondary)
-                    .opacity(hovering || !quiet || !workspace.pinnedTabs.isEmpty || !workspace.visibleGroups.isEmpty ? 1 : 0)   // V29
+                    .opacity(hovering || !quiet || !pinned.isEmpty || !workspace.groups(space: space).isEmpty ? 1 : 0)   // V29
                 Spacer()
-                if hovering && workspace.tabs(in: nil).count > 3 {
+                if hovering && workspace.tabs(in: nil, space: space).count > 3 {
                     Button { withAnimation(Motion.quick()) { _ = workspace.tidyTabs() } } label: { Image(systemName: "wand.and.sparkles") }
                         .buttonStyle(.plain).font(.caption).foregroundStyle(theme.secondary).help("Group these tabs by site")   // V29
                 }
@@ -242,13 +298,13 @@ struct SidebarView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("sidebar.newTab")
-            ForEach(workspace.tabs(in: nil)) { tab in row(tab, accent: nil) }
+            ForEach(workspace.tabs(in: nil, space: space)) { tab in row(tab, accent: nil).transition(.opacity.combined(with: .offset(y: -6))) }
         }
     }
 
     private func row(_ tab: BrowserTab, accent: Color?) -> some View {
         SidebarTabRow(tab: tab, session: tab.session, selected: tab.id == workspace.selectedID, compact: compactRows, air: air, quiet: quiet,
-                      accent: accent, close: { workspace.close(tab) }, select: { workspace.select(tab) })
+                      accent: accent, selectionSpace: selection, close: { workspace.close(tab) }, select: { workspace.select(tab) })
             .onTapGesture {
                 // V22.2: zelfde bewaking als TabBarView.tapped(): een klik op het geluid-icoontje is geen tab-klik.
                 if TabAudioIcon.selecting { workspace.select(tab); return }
@@ -268,39 +324,6 @@ struct SidebarView: View {
         TabMenu(workspace: workspace, tab: tab) { g in renameText = g.name; renaming = g.id }   // V29: gedeeld menu
     }
 
-    // MARK: Onderkant
-
-    private var footer: some View {
-        VStack(spacing: 12 * air) {
-            if showNowPlaying { SidebarNowPlaying(workspace: workspace) }
-            if spacesEnabled && spaceSwitcher {
-                // V29: met één Space pas zichtbaar als je de zijbalk aanwijst (de plek blijft vrij, dus niets verspringt).
-                SpaceSwitcherBar(workspace: workspace).opacity(workspace.spaces.count > 1 || hovering || !quiet ? 1 : 0)
-                    .allowsHitTesting(workspace.spaces.count > 1 || hovering || !quiet)
-            }
-            // V29: past altijd; de mediaknoppen zitten achter één knop.
-            PlayerControlBar(session: workspace.selected.session, settings: settings, availableWidth: width, actions: actions,
-                             showSettings: actions.openSettings, part: .trailing, fixedButtonSize: 30, hidesIdleMediaButtons: mediaButtonsOnlyWithMedia)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .id(workspace.selectedID)
-            .padding(.horizontal, 8)
-        }
-        .padding(.bottom, 12 * air)
-    }
-
-    private var resizeHandle: some View {
-        Rectangle().fill(Color.clear).frame(width: 6).contentShape(Rectangle())
-            #if os(macOS)
-            .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
-            #endif
-            .gesture(DragGesture(minimumDistance: 1).onChanged { value in
-                // V22.2: vanaf de breedte bij het begin van het slepen rekenen (translation is cumulatief).
-                let start = dragStartWidth ?? width
-                if dragStartWidth == nil { dragStartWidth = width }
-                width = min(420, max(190, start + value.translation.width))
-            }.onEnded { _ in dragStartWidth = nil })
-    }
-
     private func tab(from items: [String]) -> BrowserTab? {
         guard let raw = items.first, let id = UUID(uuidString: raw) else { return nil }
         return workspace.tabs.first { $0.id == id }
@@ -316,6 +339,8 @@ struct SidebarTabRow: View {
     var air: CGFloat = 1
     var quiet = true
     var accent: Color?
+    /// V29.3: gedeelde naamruimte, zodat de selectie van rij naar rij glijdt.
+    var selectionSpace: Namespace.ID? = nil
     let close: () -> Void
     /// V22: naar deze tab wisselen (voor het geluid-icoontje).
     var select: (() -> Void)? = nil
@@ -349,8 +374,15 @@ struct SidebarTabRow: View {
         }
         .padding(.horizontal, 10)
         .frame(height: (compact ? 30 : 38) * air)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
-            .fill(selected ? (accent ?? theme.foreground).opacity(0.12) : (hovering ? theme.foreground.opacity(0.06) : .clear)))
+        .background {
+            ZStack {
+                if hovering && !selected { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(theme.foreground.opacity(0.06)) }
+                if selected {
+                    let fill = RoundedRectangle(cornerRadius: 11, style: .continuous).fill((accent ?? theme.foreground).opacity(0.12))
+                    if let selectionSpace { fill.matchedGeometryEffect(id: "selection", in: selectionSpace) } else { fill }
+                }
+            }
+        }
         .contentShape(Rectangle())
         #if os(macOS)
         .onHover { hovering = $0 }
