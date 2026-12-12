@@ -727,6 +727,15 @@ test('V16.2.1 500 rapid click-pause/play cycles never auto-resume and leave no t
   for(let i=0;i<500;i++){ h.userClick(h.v); h.v.pause(); assert.equal(h.v.paused,true); h.advance(50); h.userClick(h.v); h.v.play(); assert.equal(h.v.paused,false); h.advance(50); }
   assert.equal(h.timerCalls,0); h.close();
 });
+test('V29.3.2 WebKit pause right after leaving fullscreen is undone at once (no audio gap)', () => {
+  const h=harness(); h.v.play(); h.advance(1000); h.fire(h.v,'webkitendfullscreen'); h.advance(300);
+  h.rawPause(h.v); assert.equal(h.v.paused,false,'system pause after fullscreen exit resumes immediately');
+  h.advance(200); h.rawPause(h.v); assert.equal(h.v.paused,true,'only once'); h.close();
+});
+test('V29.3.2 pausing yourself and then closing fullscreen stays paused', () => {
+  const h=harness(); h.v.play(); h.advance(1000); h.userClick(h.v); h.v.pause(); h.advance(100);
+  h.fire(h.v,'webkitendfullscreen'); h.advance(300); h.rawPause(h.v); assert.equal(h.v.paused,true); h.close();
+});
 test('V10 keyboard modifiers map to 5/30/60 seconds and ignore text entry', () => {
   const h=harness({mobile:false}), listeners={};
   h.w.addEventListener=(type,fn)=>{listeners[type]=fn;};

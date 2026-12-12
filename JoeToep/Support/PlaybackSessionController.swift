@@ -19,9 +19,40 @@ final class PlaybackSessionController {
         observers.append(NotificationCenter.default.addObserver(
             forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.configureCategory() }
+            Task { @MainActor [weak self] in
+                self?.configureCategory()
+                // V29.3.2: na een reset van de mediadiensten opnieuw activeren als er iets speelde,
+                // anders bleef het geluid op de luidspreker hangen tot een herstart van de app.
+                if self?.playing == true { try? AVAudioSession.sharedInstance().setActive(true) }
+            }
+        })
+        // V29.3.2: AirPods (of andere koptelefoon) verbonden terwijl JoeToep al geluid had: route controleren.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+            let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
+            Task { @MainActor [weak self] in
+                guard let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return }
+                if reason == .newDeviceAvailable || reason == .routeConfigurationChange || reason == .categoryChange {
+                    self?.checkRoute(reason: "route change \(raw)")
+                }
+            }
         })
     }
+    /// V29.3.2: speelt JoeToep via de iPhone-luidspreker terwijl een koptelefoon/AirPods verbonden zijn?
+    /// Dan de sessie opnieuw instellen en activeren zodat iOS de route opnieuw kiest. Alleen als het
+    /// geluid nú op de luidspreker zit, want her-activeren kan een heel korte hapering geven.
+    func checkRoute(reason: String) {
+        let session = AVAudioSession.sharedInstance()
+        let outputs = session.currentRoute.outputs.map(\.portType)
+        lastRoute = outputs.map(\.rawValue).joined(separator: ",") + " (" + reason + ")"
+        guard outputs.contains(.builtInSpeaker) || outputs.isEmpty else { return }
+        configureCategory()
+        if playing { try? session.setActive(true) }
+    }
+    /// V29.3.2: laatste route (voor diagnose).
+    private(set) var lastRoute = ""
+
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
     func notePlayback(_ isPlaying: Bool) { playing = isPlaying }
     func prepareForPictureInPicture() {
@@ -44,8 +75,12 @@ final class PlaybackSessionController {
         let spatial = UserDefaults.standard.object(forKey: "spatialAudioV17") as? Bool ?? true
         let mode: AVAudioSession.Mode = spatial ? .moviePlayback : .default
         // Alleen iets veranderen als het nog niet goed staat (een wijziging kost een hapering).
-        if session.category != .playback || session.mode != mode || session.routeSharingPolicy != .longFormVideo || !session.categoryOptions.isEmpty {
-            do { try session.setCategory(.playback, mode: mode, policy: .longFormVideo, options: []) }
+        // V29.3.2: route-beleid `.default` i.p.v. `.longFormVideo`. Met long-form volgde JoeToep de gedeelde
+        // "lange-video-route" van het systeem; na het (opnieuw) verbinden van AirPods (automatisch wisselen
+        // tussen apparaten) bleef die soms op de iPhone-luidspreker staan tot je de app herstartte.
+        // Met `.default` kiest iOS gewoon het nieuwste apparaat (je AirPods), zoals bij andere apps.
+        if session.category != .playback || session.mode != mode || session.routeSharingPolicy != .default || !session.categoryOptions.isEmpty {
+            do { try session.setCategory(.playback, mode: mode, policy: .default, options: []) }
             catch { /* WebKit owns activation; a future user gesture can activate it. */ }
         }
         // Meerkanaals doorgeven voor Dolby Atmos / 5.1 naar AirPods (bestaat sinds iOS 15).
@@ -80,5 +115,6 @@ final class PlaybackSessionController {
     var onInterruption: ((Bool, Bool) -> Void)?
     func notePlayback(_ isPlaying: Bool) {}
     func prepareForPictureInPicture() {}
+    func checkRoute(reason: String) {}
 }
 #endif

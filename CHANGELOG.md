@@ -1,3 +1,25 @@
+# 29.3.2 (49)
+
+**Geluid blijft op je AirPods (iPhone)**
+- Wat je merkte: met je AirPods Pro 3 verbonden kwam het geluid van een video soms uit de iPhone-luidspreker; na een herstart van JoeToep werkte het weer.
+- Oorzaak: JoeToep volgde de gedeelde "lange-video-route" van iOS. Na het (opnieuw) verbinden van de AirPods (automatisch wisselen tussen apparaten) bleef die route soms op de luidspreker hangen. Ook na een herstart van de mediadiensten werd de sessie niet opnieuw geactiveerd.
+- Oplossing: gewoon audiobeleid, zodat iOS altijd het nieuwste apparaat kiest. Komt het geluid toch op de luidspreker terwijl er een nieuw apparaat bijkomt (of als je terugkomt in de app), dan stelt JoeToep de sessie opnieuw in, zodat iOS de route opnieuw kiest.
+
+**Geen geluidsgat meer bij fullscreen sluiten (iPhone)**
+- Wat je merkte: bij het sluiten van een spelende fullscreen-video (naar PiP) viel het geluid ongeveer een halve seconde weg.
+- Oorzaak: WebKit pauzeert de video zelf ~0,3 s na het sluiten van fullscreen en hervat hem pas later; met PiP erachteraan duurde dat langer.
+- Oplossing: zo'n systeempauze vlak na het sluiten wordt meteen (één keer) teruggedraaid. Pauzeerde je zelf, dan blijft hij gepauzeerd.
+
+**Soepeler draaien naar landscape**
+- Wat je merkte: het automatisch draaien na de fullscreen-knop haperde.
+- Oorzaak: twee signalen (fullscreen-venster zichtbaar + bridge-event) deden kort na elkaar een draaiverzoek, en de herkansing kwam midden in de draai-animatie. Bij het sluiten weigerde het fullscreen-venster eerst rechtop, waarna het pas later terugdraaide.
+- Oplossing: geen tweede verzoek tijdens een lopende draai, herkansingen pas na de animatie, en bij het sluiten draait het venster in één beweging terug.
+
+**PiP verspringt niet meer**
+- Wat je merkte: na het verlaten van de app vanuit een fullscreen-video verscheen de PiP-speler eerst onderaan en sprong hij daarna naar jouw plek.
+- Oorzaak: JoeToep draaide het (achtergrond-)venster terug naar portrait terwijl PiP opstartte; iOS plaatste PiP daardoor opnieuw.
+- Oplossing: op de achtergrond wordt de landscape-klem stil losgelaten en pas bij terugkeer toegepast.
+
 # 29.3.1 (48)
 
 **Geen rode focusrand meer op de Mac**

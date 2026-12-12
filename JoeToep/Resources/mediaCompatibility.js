@@ -73,6 +73,11 @@
   const ownPause = v => { ownMediaAt = Date.now(); return native.pause.call(v); };
   for (const name of ["webkitbeginfullscreen", "webkitendfullscreen", "webkitpresentationmodechanged", "enterpictureinpicture", "leavepictureinpicture"])
     window.addEventListener(name, () => { presentationChangedAt = Date.now(); }, true);
+  // V29.3.2: moment waarop Apple's fullscreen-speler sloot. WebKit pauzeert de video daarna heel even
+  // zelf (~0,3 s na het sluiten) en hervat hem pas later — met PiP-bij-sluiten erachteraan viel het
+  // geluid zo een halve seconde weg. Een pauze in dat venster herstellen we meteen (één keer).
+  let fullscreenLeftAt = 0, fullscreenExitRecovered = false;
+  window.addEventListener("webkitendfullscreen", () => { fullscreenLeftAt = Date.now(); fullscreenExitRecovered = false; }, true);
   // Al deze "let"-variabelen zijn de gedeelde toestand van het script: ze onthouden wat er
   // op dit moment aan de hand is (welke video, of de gebruiker pauzeerde, tot wanneer we
   // nog mogen "herstellen", enz.). "let" (niet "const") omdat hun waarde steeds verandert.
@@ -641,6 +646,14 @@
     if (e.target !== pick()) return;              // only the main video matters
     lastPauseAt = Date.now();                     // remember when it happened
     if (interrupted) return; // An interruption (phone call, Siri, …) is not a user pause.
+    // V29.3.2: WebKit's eigen pauze vlak na het sluiten van fullscreen (geen gebruiker, geen script):
+    // direct doorspelen, zodat het geluid niet wegvalt (ook niet als PiP net start).
+    if (platform && Date.now() - fullscreenLeftAt < 1500 && !fullscreenExitRecovered && desiredPlaying && !userPause &&
+        Date.now() >= allowPauseUntil && Date.now() - Math.max(scriptPauseAt, ownMediaAt) > 300 && !e.target.ended) {
+      fullscreenExitRecovered = true; lastStatus = "fullscreen-exit-pause-recovered";
+      ownPlay(e.target)?.catch(() => { lastStatus = "fullscreen-exit-resume-declined"; });
+      return;
+    }
     // V16.2.1: the user just clicked the video / pressed space: always respect it, never
     // resume. Clearing returnWantsPlay/handoff stops every recovery path below.
     if (Date.now() < allowPauseUntil) {

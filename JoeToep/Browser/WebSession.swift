@@ -897,6 +897,11 @@ final class WebSession: NSObject, ObservableObject {
         #endif
         applicationActive = true; leavingEpisode = false
         if isVisibleTab { recoverWebProcessIfNeeded() }
+        #if os(iOS)
+        // V29.3.2: een op de achtergrond stil losgelaten landscape-klem nu laten gelden.
+        if isVisibleTab { OrientationCoordinator.refreshSupportedOrientations() }
+        playbackSession.checkRoute(reason: "app active")
+        #endif
         if settings.automaticFullscreen && !pip.isActive && !pip.isRequesting {
             fulfillAutomaticFullscreen()
         }
@@ -2867,7 +2872,8 @@ final class WebSession: NSObject, ObservableObject {
             if UIDevice.current.orientation.isLandscape { landscapeFullscreenArmed = false }
             // V23.1: op de achtergrond nooit "vast" in landscape blijven.
             if !applicationActive && OrientationCoordinator.fullscreenLandscape {
-                OrientationCoordinator.endFullscreenLandscape(returnToPortrait: false)
+                // V29.3.2: stil (geen draai terwijl PiP vanuit fullscreen opstart → PiP verspringt niet).
+                OrientationCoordinator.endFullscreenLandscape(returnToPortrait: false, quiet: true)
             }
             #endif
             #if os(macOS)

@@ -26,6 +26,12 @@ enum OrientationCoordinator {
     /// "Veilige fullscreen" (JoeToep's eigen weergave) zit in het app-venster zelf: dat moet dan meedraaien.
     private(set) static var appWindowRotates = false
     private static var retryWork: [DispatchWorkItem] = []
+    /// V29.3.2: laatste draaiverzoek (om dubbele verzoeken midden in een draai te voorkomen).
+    private static var lastRequest: (mask: UIInterfaceOrientationMask, at: Date)?
+    /// V29.3.2: net uit fullscreen — het sluitende fullscreen-venster mag dan ook rechtop, zodat de
+    /// terugdraai naar portrait meteen in één beweging gaat (i.p.v. "geweigerd" + herkansing later).
+    private static var fullscreenEndedAt: Date?
+    private static var justEnded: Bool { Date().timeIntervalSince(fullscreenEndedAt ?? .distantPast) < 1.5 }
     static var log: ((String) -> Void)?
 
     /// Fullscreen gaat open → meteen naar landscape (+ twee controles, want iOS weigert een verzoek
@@ -36,9 +42,13 @@ enum OrientationCoordinator {
         fullscreenLandscape = true
         appWindowRotates = appWindow
         fullscreenExpectedUntil = nil
+        fullscreenEndedAt = nil   // V29.3.2
         // V24: staat de interface al in landscape (bijv. het venster-signaal hieronder was eerder),
         // dan géén tweede verzoek — een dubbel verzoek tijdens de draai gaf een zichtbare schok.
         if already, let scene = activeScene(), scene.interfaceOrientation.isLandscape { return }
+        // V29.3.2: loopt er al een landscape-draai (venster-signaal en bridge-event komen vlak na elkaar),
+        // dan geen tweede verzoek midden in de animatie — dat gaf de schokkerige, haperende draai.
+        if already, let last = lastRequest, last.mask == .landscape, Date().timeIntervalSince(last.at) < 0.9 { return }
         refreshSupportedOrientations()
         requestRepeatedly(.landscape, until: { $0.isLandscape })
     }
@@ -55,6 +65,7 @@ enum OrientationCoordinator {
     static func expectFullscreen() {
         guard UIDevice.current.userInterfaceIdiom == .phone, autoRotateEnabled else { return }
         fullscreenExpectedUntil = Date().addingTimeInterval(2)
+        fullscreenEndedAt = nil   // V29.3.2
     }
     private static var expectingFullscreen: Bool { (fullscreenExpectedUntil ?? .distantPast) > Date() }
     /// Is dit (vermoedelijk) het fullscreen-venster van WebKit/AVKit? Toetsenbord-, tekst-, menu- en
@@ -66,11 +77,25 @@ enum OrientationCoordinator {
         return true
     }
     private static var windowObserver: NSObjectProtocol?
+    private static var hiddenObserver: NSObjectProtocol?
+    /// V29.3.2: terug naar portrait aangevraagd terwijl AVKit's sluitende fullscreen-venster nog alleen
+    /// landscape toestond → zodra dat venster weg is meteen opnieuw (i.p.v. pas bij de herkansing).
+    private static var portraitPending = false
     /// Zodra WebKit/AVKit zijn fullscreen-venster zichtbaar maakt — nog vóór het bridge-event — al de
     /// landscape-klem zetten. Dan presenteert iOS de video direct liggend: één beweging, geen
     /// tussenbeeld in portrait en geen tweede draai erachteraan.
     static func installWindowObserver() {
         guard windowObserver == nil, UIDevice.current.userInterfaceIdiom == .phone else { return }
+        hiddenObserver = NotificationCenter.default.addObserver(forName: UIWindow.didBecomeHiddenNotification, object: nil, queue: .main) { note in
+            let window = note.object as? UIWindow
+            MainActor.assumeIsolated {
+                guard portraitPending, !fullscreenLandscape, isVideoFullscreenWindow(window),
+                      let scene = activeScene(), !scene.interfaceOrientation.isPortrait else { return }
+                log?("fullscreen window hidden: portrait now")
+                portraitPending = false
+                request(.portrait)
+            }
+        }
         windowObserver = NotificationCenter.default.addObserver(forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: .main) { note in
             let window = note.object as? UIWindow
             MainActor.assumeIsolated {
@@ -93,19 +118,29 @@ enum OrientationCoordinator {
         }
     }
     /// Fullscreen dicht → klem eraf en (optioneel) meteen terug naar portrait.
-    static func endFullscreenLandscape(returnToPortrait: Bool) {
+    static func endFullscreenLandscape(returnToPortrait: Bool, quiet: Bool = false) {
         let wasClamped = fullscreenLandscape
         fullscreenLandscape = false
         appWindowRotates = false
+        fullscreenEndedAt = Date()
+        fullscreenExpectedUntil = nil
         retryWork.forEach { $0.cancel() }; retryWork.removeAll()
+        // V29.3.2: op de achtergrond (PiP start net) de klem stil loslaten: iOS vraagt de standen pas
+        // opnieuw op bij terugkeer. Een draai van het app-venster tijdens de PiP-start zette het
+        // PiP-venster eerst onderaan en liet het daarna naar jouw plek springen.
+        if quiet { return }
         refreshSupportedOrientations()
         guard UIDevice.current.userInterfaceIdiom == .phone, returnToPortrait || wasClamped else { return }
         requestRepeatedly(.portrait, until: { $0.isPortrait })
     }
     private static func requestRepeatedly(_ mask: UIInterfaceOrientationMask, until done: @escaping @MainActor (UIInterfaceOrientation) -> Bool) {
         retryWork.forEach { $0.cancel() }; retryWork.removeAll()
+        portraitPending = mask == .portrait
+        if portraitPending {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { portraitPending = false } }
+        }
         request(mask)
-        for delay in [0.35, 0.8] {
+        for delay in [0.5, 1.0] {
             let work = DispatchWorkItem {
                 MainActor.assumeIsolated {
                     guard let scene = activeScene() else { return }
@@ -127,6 +162,7 @@ enum OrientationCoordinator {
         // iPad's native video controller owns presentation, including Split View.
         // Forcing scene geometry while it presents can produce an empty fullscreen.
         guard let scene = activeScene() else { return }
+        lastRequest = (mask, Date())
         for window in scene.windows { window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
             let text = "rotation request failed: \(error.localizedDescription)"
@@ -154,7 +190,7 @@ enum OrientationCoordinator {
             return .landscape
         }
         // V24: een fullscreen-venster dat net verschijnt, meteen liggend presenteren.
-        if autoRotateEnabled && (expectingFullscreen || videoContextActive) && isVideoFullscreenWindow(window) {
+        if autoRotateEnabled && (expectingFullscreen || (videoContextActive && !justEnded)) && isVideoFullscreenWindow(window) {
             return .landscape
         }
         if portraitLocked && isAppInterfaceWindow(window) { return .portrait }
