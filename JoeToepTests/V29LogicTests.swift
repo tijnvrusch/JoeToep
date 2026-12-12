@@ -68,6 +68,17 @@ final class V29LogicTests: XCTestCase {
         XCTAssertEqual(BarSwipe.decide(dx: 15, dy: 5, predictedX: 20), .none)
         XCTAssertEqual(BarSwipe.decide(dx: 5, dy: 80, predictedX: 5), .none)
     }
+    func testSpaceSwipe() {
+        var s = SpaceSwipe()
+        s.track(dx: -30, dy: 2); XCTAssertEqual(s.finish(), 0, "te kort: terugveren")
+        XCTAssertEqual(s.finish(velocityX: -900), 1, "kort maar snel: toch wisselen")
+        s.track(dx: -60, dy: 0); XCTAssertTrue(s.passedThreshold); XCTAssertEqual(s.finish(), 1)
+        var back = SpaceSwipe(); back.track(dx: 90, dy: 5); XCTAssertEqual(back.finish(), -1)
+        var diagonal = SpaceSwipe(); diagonal.track(dx: -90, dy: -120); XCTAssertEqual(diagonal.finish(), 0, "schuin scrollen is geen wissel"); XCTAssertEqual(diagonal.offset, 0)
+        XCTAssertLessThan(SpaceSwipe.rubber(10_000, limit: 110), 110, "nooit verder dan de grens")
+        XCTAssertEqual(SpaceSwipe.rubber(-50, limit: 110), -SpaceSwipe.rubber(50, limit: 110), accuracy: 0.0001)
+        XCTAssertGreaterThan(SpaceSwipe.rubber(40, limit: 110), 20, "begint bijna 1-op-1")
+    }
     func testFileNames() {
         XCTAssertEqual(FileNames.unique("a.pdf") { _ in false }, "a.pdf")
         XCTAssertEqual(FileNames.unique("a.pdf") { ["a.pdf", "a 2.pdf"].contains($0) }, "a 3.pdf")

@@ -43,6 +43,28 @@ struct SidebarView: View {
     private var air: CGFloat { Air.clamp(spacing) }
     @AppStorage(V29Prefs.sidebarSwipe) private var sidebarSwipe = true
     @State private var hovering = false
+    /// V29.2: hoe ver de lijst nu meeschuift met je vingers.
+    @State private var spaceDrag: CGFloat = 0
+    private func finishSpaceSwipe(_ step: Int) {
+        withAnimation(Motion.spring(0.4)) {
+            if step != 0 { workspace.switchToNeighbourSpace(step) }
+            spaceDrag = 0
+        }
+    }
+    #if os(iOS)
+    /// iPad: met één vinger opzij vegen over de lijst (verticaal scrollen blijft gewoon werken).
+    private var spaceDragGesture: some Gesture {
+        DragGesture(minimumDistance: 24).onChanged { v in
+            guard spacesEnabled, workspace.spaces.count > 1 else { return }
+            var s = SpaceSwipe(); s.track(dx: v.translation.width, dy: v.translation.height)
+            spaceDrag = CGFloat(s.offset)
+        }.onEnded { v in
+            guard spacesEnabled, workspace.spaces.count > 1 else { return }
+            var s = SpaceSwipe(); s.track(dx: v.translation.width, dy: v.translation.height)
+            finishSpaceSwipe(s.finish(velocityX: v.velocity.width))
+        }
+    }
+    #endif
     @AppStorage(V26Prefs.Key.pinnedEverywhere) private var pinnedEverywhere = true
     @AppStorage(V26Prefs.Key.splitEnabled) private var splitEnabled = true
     @State private var renaming: UUID?
@@ -66,8 +88,18 @@ struct SidebarView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.top, 2).padding(.bottom, 16 * air)
+                // V29.2: de lijst van de nieuwe Space schuift in vanaf de kant waar die Space in de rij staat.
+                .id(workspace.activeSpaceID)
+                .transition(.asymmetric(insertion: .move(edge: workspace.spaceDirection > 0 ? .trailing : .leading).combined(with: .opacity),
+                                        removal: .move(edge: workspace.spaceDirection > 0 ? .leading : .trailing).combined(with: .opacity)))
             }
             .scrollIndicators(.never)
+            .clipped()
+            .offset(x: spaceDrag)
+            .opacity(1 - min(0.35, Double(abs(spaceDrag)) / 320))
+            #if os(iOS)
+            .simultaneousGesture(spaceDragGesture)
+            #endif
             footer
         }
         .padding(.top, topInset)
@@ -77,7 +109,7 @@ struct SidebarView: View {
         #if os(macOS)
         .background {
             if spacesEnabled && sidebarSwipe && workspace.spaces.count > 1 {
-                SidebarSwipe { step in withAnimation(Motion.quick(0.25)) { workspace.switchToNeighbourSpace(step) } }   // V29
+                SidebarSwipe(progress: { spaceDrag = $0 }, finish: { step in finishSpaceSwipe(step) })   // V29.2: volgt je vingers
             }
         }
         #endif

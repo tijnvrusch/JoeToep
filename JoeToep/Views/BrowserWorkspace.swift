@@ -1499,8 +1499,23 @@ final class BrowserWorkspace: ObservableObject {
         return tab
     }
 
+    /// V29.2: +1 = naar een Space rechts in de rij, −1 = links (voor de schuifanimaties).
+    @Published private(set) var spaceDirection = 1
+    /// V29.2: kort de naam van de nieuwe Space tonen.
+    @Published private(set) var spaceToast: BrowserSpace?
+    private var spaceToastTask: Task<Void, Never>?
     func switchSpace(to id: UUID) {
         guard V26Prefs.spacesEnabled(), id != activeSpaceID, spaces.contains(where: { $0.id == id }) else { return }
+        if let from = spaces.firstIndex(where: { $0.id == activeSpaceID }), let to = spaces.firstIndex(where: { $0.id == id }) {
+            spaceDirection = to >= from ? 1 : -1
+        }
+        spaceToast = spaces.first { $0.id == id }
+        spaceToastTask?.cancel()
+        spaceToastTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            self?.spaceToast = nil
+        }
         Self.active = self
         if peekTab != nil { closePeek() }
         lastSelectedBySpace[activeSpaceID] = selectedID
@@ -1781,6 +1796,13 @@ struct PlayerShellView: View {
     #if os(iOS)
     private var phoneCorner: CGFloat { phoneBar && floatingPage && !workspace.selected.session.isVideoStage && !chrome.buttonsHidden ? CGFloat(pageRadius) : 0 }
     #endif
+    private var tabGridOpen: Bool {
+        #if os(iOS)
+        workspace.showTabGrid
+        #else
+        false
+        #endif
+    }
     private var pageGutter: CGFloat { (8 * Air.clamp(interfaceSpacing)).rounded() }
     @AppStorage(V26Prefs.Key.assistantWidth) private var assistantWidthSetting = 340.0
     /// V26: assistent als zijpaneel (Mac/iPad) of als blad (iPhone).
@@ -2037,6 +2059,14 @@ struct PlayerShellView: View {
             PanelSheet(workspace: workspace, panel: panel)
                 .environment(\.joeToepTheme, theme).preferredColorScheme(theme.style.colorScheme).tint(theme.accent)
         }
+        // V29.2: bij het wisselen van Space kort het icoon en de naam.
+        .overlay(alignment: .top) {
+            if let space = workspace.spaceToast, workspace.spaces.count > 1, !tabGridOpen {   // het overzicht toont de naam al
+                SpaceToast(space: space).padding(.top, 14).allowsHitTesting(false)
+                    .transition(.move(edge: .top).combined(with: .opacity)).zIndex(28)
+            }
+        }
+        .animation(Motion.spring(0.35), value: workspace.spaceToast?.id)
         // V28: Ctrl-Tab-overzicht met grote voorbeelden.
         .overlay {
             if let state = workspace.switcher {

@@ -1,3 +1,13 @@
+# 29.2.0 (46)
+
+**Vegen tussen Spaces**
+- Mac: met twee vingers opzij over de zijbalk. De lijst volgt je vingers met wat weerstand. Over de drempel voel je een tikje van het trackpad, en bij loslaten schuift de nieuwe Space in beeld. Niet ver genoeg: hij veert terug. Voorheen wisselde hij abrupt zodra je een stukje veegde.
+- iPhone en iPad, in het tabbladoverzicht: veeg opzij over de titel, de onderbalk of lege ruimte. Een veeg over een kaart blijft "tab sluiten".
+- iPhone: veeg opzij over de tabsknop rechtsonder voor de vorige of volgende Space.
+- iPad: veeg opzij over de lijst in de zijbalk.
+- Maakte je in het tabbladoverzicht een nieuwe Space, dan sprong het toetsenbord omhoog over het overzicht. Dat gebeurt niet meer.
+- Overal: de pagina, de lijst en de titel schuiven mee in de richting van de Space, en het icoon en de naam van de Space verschijnen even bovenin.
+
 # 29.1.0 (45)
 
 **Meer beweging op de iPhone**

@@ -25,6 +25,12 @@ struct WorkspaceTabStack: View {
 
     /// Verborgen tabs liggen een stukje opzij: links van de huidige tab links, rechts ervan rechts.
     private func slide(_ tab: BrowserTab) -> CGFloat {
+        // V29.2: een tab uit een andere Space ligt verder weg, aan de kant van die Space in de rij.
+        if V26Prefs.spacesEnabled(), workspace.spaceID(of: tab) != workspace.activeSpaceID, !(tab.pinned && V26Prefs.pinnedEverywhere()),
+           let mine = workspace.spaces.firstIndex(where: { $0.id == workspace.spaceID(of: tab) }),
+           let current = workspace.spaces.firstIndex(where: { $0.id == workspace.activeSpaceID }) {
+            return mine < current ? -120 : 120
+        }
         guard let mine = workspace.tabs.firstIndex(where: { $0.id == tab.id }), let current = workspace.tabs.firstIndex(where: { $0.id == workspace.selectedID }) else { return 0 }
         return mine < current ? -36 : 36
     }
@@ -83,6 +89,7 @@ struct WorkspaceTabStack: View {
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .animation(workspace.split == nil ? Motion.spring(0.36) : nil, value: workspace.selectedID)
+            .animation(workspace.split == nil ? Motion.spring(0.4) : nil, value: workspace.activeSpaceID)
         }
     }
 

@@ -285,7 +285,11 @@ struct NewTabPage: View {
         }
         .background(backgroundView.ignoresSafeArea())
         .overlay(alignment: .topTrailing) { editBar.padding(12) }
-        .onAppear { if layout.focusSearch { DispatchQueue.main.async { focused = true } } }
+        // V29.2: niet het toetsenbord laten opspringen terwijl het tabbladoverzicht of de zoekbalk erboven ligt.
+        .onAppear { if layout.focusSearch { DispatchQueue.main.async {
+            if let ws = BrowserWorkspace.active, ws.showTabGrid || ws.showCommandBar { return }
+            focused = true
+        } } }
         #if os(macOS)
         .onExitCommand { if editing { editing = false } else { dismissToPage() } }
         #endif

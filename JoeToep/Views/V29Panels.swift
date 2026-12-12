@@ -302,3 +302,19 @@ extension WebSession {
     }
     #endif
 }
+
+/// V29.2: kort zichtbaar bij het wisselen van Space.
+struct SpaceToast: View {
+    let space: BrowserSpace
+    @Environment(\.joeToepTheme) private var theme
+    var body: some View {
+        HStack(spacing: 8) {
+            SpaceIcon(space: space, active: true, size: 20)
+            Text(space.name).font(.callout.weight(.semibold)).lineLimit(1)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 9)
+        .joeToepGlass(in: Capsule())
+        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+        .accessibilityElement(children: .combine)
+    }
+}

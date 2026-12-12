@@ -188,3 +188,29 @@ enum FileNames {
         return ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
     }
 }
+
+/// V29.2 — Vegen tussen Spaces dat je vingers volgt (trackpad op de Mac, aanraken op iPhone/iPad).
+/// De inhoud schuift mee met weerstand; bij loslaten voorbij de drempel (of met genoeg vaart) wordt gewisseld.
+struct SpaceSwipe: Equatable, Sendable {
+    private(set) var x = 0.0, y = 0.0
+    var threshold = 70.0
+    mutating func begin() { x = 0; y = 0 }
+    mutating func track(dx: Double, dy: Double) { x += dx; y += dy }
+    /// Duidelijk opzij (en niet schuin scrollen).
+    var isHorizontal: Bool { abs(x) > 8 && abs(x) > abs(y) * 1.5 }
+    var passedThreshold: Bool { isHorizontal && abs(x) >= threshold }
+    /// Hoe ver de inhoud meeschuift: eerst gewoon mee, daarna steeds stroever (nooit verder dan `limit`).
+    var offset: Double { isHorizontal ? Self.rubber(x, limit: 110) : 0 }
+    static func rubber(_ value: Double, limit: Double) -> Double {
+        guard limit > 0 else { return 0 }
+        let d = abs(value)
+        return (value < 0 ? -1 : 1) * limit * (1 - 1 / (d / limit * 0.9 + 1))
+    }
+    /// +1 = volgende Space (vingers naar links), −1 = vorige, 0 = terugveren.
+    func finish(velocityX: Double = 0) -> Int {
+        guard isHorizontal else { return 0 }
+        if x <= -threshold || (x < -20 && velocityX < -600) { return 1 }
+        if x >= threshold || (x > 20 && velocityX > 600) { return -1 }
+        return 0
+    }
+}

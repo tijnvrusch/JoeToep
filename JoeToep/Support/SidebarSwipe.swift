@@ -1,4 +1,6 @@
 // V29 (Mac): met twee vingers opzij vegen over de zijbalk wisselt van Space, zoals in Arc.
+// V29.2: de zijbalk volgt je vingers (met weerstand), je voelt een tikje als de drempel gepasseerd is,
+// en pas bij loslaten wordt gewisseld; niet ver genoeg = terugveren.
 #if os(macOS)
 import AppKit
 import SwiftUI
@@ -18,14 +20,21 @@ struct SwipeCounter {
 }
 
 struct SidebarSwipe: NSViewRepresentable {
-    let step: (Int) -> Void
-    func makeNSView(context: Context) -> Catcher { Catcher(step: step) }
-    func updateNSView(_ view: Catcher, context: Context) { view.step = step }
+    /// Hoe ver de inhoud nu meeschuift (punten); 0 = rust.
+    let progress: (CGFloat) -> Void
+    /// Einde van het gebaar: +1 / −1 = wisselen, 0 = terugveren.
+    let finish: (Int) -> Void
+    func makeNSView(context: Context) -> Catcher { Catcher(progress: progress, finish: finish) }
+    func updateNSView(_ view: Catcher, context: Context) { view.progress = progress; view.finish = finish }
     final class Catcher: NSView {
-        var step: (Int) -> Void
+        var progress: (CGFloat) -> Void
+        var finish: (Int) -> Void
         private var monitor: Any?
-        private var counter = SwipeCounter()
-        init(step: @escaping (Int) -> Void) { self.step = step; super.init(frame: .zero) }
+        private var swipe = SpaceSwipe()
+        private var active = false, felt = false
+        init(progress: @escaping (CGFloat) -> Void, finish: @escaping (Int) -> Void) {
+            self.progress = progress; self.finish = finish; super.init(frame: .zero)
+        }
         required init?(coder: NSCoder) { nil }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func viewDidMoveToWindow() {
@@ -33,14 +42,29 @@ struct SidebarSwipe: NSViewRepresentable {
             if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-                guard let self, event.hasPreciseScrollingDeltas, event.window === self.window,
-                      self.bounds.contains(self.convert(event.locationInWindow, from: nil)) else { return event }
-                if event.phase == .began { self.counter.begin() }
-                // Uitloop na het loslaten telt niet mee.
-                guard event.momentumPhase.isEmpty else { return self.counter.fired ? nil : event }
-                let move = self.counter.add(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
-                if move != 0 { self.step(move) }
-                return self.counter.horizontal ? nil : event
+                guard let self, event.hasPreciseScrollingDeltas, event.window === self.window else { return event }
+                // Uitloop na het loslaten: slikken als wij het gebaar hadden, anders gewoon doorgeven.
+                guard event.momentumPhase.isEmpty else { return self.active ? nil : event }
+                if event.phase == .began {
+                    guard self.bounds.contains(self.convert(event.locationInWindow, from: nil)) else { self.active = false; return event }
+                    self.swipe.begin(); self.active = true; self.felt = false
+                }
+                guard self.active else { return event }
+                if event.phase == .ended || event.phase == .cancelled {
+                    let step = event.phase == .ended ? self.swipe.finish() : 0
+                    let wasOurs = self.swipe.isHorizontal
+                    self.finish(step)
+                    self.swipe.begin()
+                    return wasOurs ? nil : event
+                }
+                self.swipe.track(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
+                guard self.swipe.isHorizontal else { return event }   // gewoon verticaal scrollen in de zijbalk
+                self.progress(CGFloat(self.swipe.offset))
+                if self.swipe.passedThreshold != self.felt {
+                    self.felt = self.swipe.passedThreshold
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                }
+                return nil
             }
         }
         deinit { if let monitor { NSEvent.removeMonitor(monitor) } }

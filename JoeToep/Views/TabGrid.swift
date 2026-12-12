@@ -11,6 +11,28 @@ struct TabGrid: View {
     @State private var searching = false
     @FocusState private var searchFocused: Bool
     @State private var closed = 0
+    /// V29.2: vegen tussen Spaces (titel, onderbalk en lege ruimte; de kaarten zelf vegen naar "sluiten").
+    @State private var spaceDrag: CGFloat = 0
+    @State private var spaceHaptic = 0
+    @State private var cardSwiping = false
+    private var spaceSwipe: some Gesture {
+        DragGesture(minimumDistance: 28).onChanged { v in   // na de kaartveeg (24), zodat die eerst kan claimen
+            guard spacesEnabled, workspace.spaces.count > 1, !searching, !cardSwiping else { spaceDrag = 0; return }
+            var s = SpaceSwipe(); s.track(dx: v.translation.width, dy: v.translation.height)
+            let was = abs(spaceDrag) >= CGFloat(SpaceSwipe.rubber(s.threshold, limit: 110))
+            spaceDrag = CGFloat(s.offset)
+            if s.passedThreshold != was { spaceHaptic += 1 }
+        }.onEnded { v in
+            defer { cardSwiping = false }
+            guard spacesEnabled, workspace.spaces.count > 1, !searching, !cardSwiping else { withAnimation(Motion.spring(0.4)) { spaceDrag = 0 }; return }
+            var s = SpaceSwipe(); s.track(dx: v.translation.width, dy: v.translation.height)
+            let step = s.finish(velocityX: v.velocity.width)
+            withAnimation(Motion.spring(0.4)) {
+                if step != 0 { workspace.switchToNeighbourSpace(step) }
+                spaceDrag = 0
+            }
+        }
+    }
     @Environment(\.joeToepTheme) private var theme
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -30,7 +52,7 @@ struct TabGrid: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 220 : 150), spacing: 16)], spacing: 20) {
                         ForEach(shown) { tab in
                             TabCard(tab: tab, session: tab.session, image: previews.images[tab.id], selected: tab.id == workspace.selectedID,
-                                    open: { open(tab) }, close: { close(tab) })
+                                    open: { open(tab) }, close: { close(tab) }, swiping: { cardSwiping = true })
                                 .contextMenu { TabMenu(workspace: workspace, tab: tab) }
                                 .draggable(tab.id.uuidString)
                                 .dropDestination(for: String.self) { items, _ in
@@ -42,9 +64,16 @@ struct TabGrid: View {
                         }
                     }
                     .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 28)
+                    // V29.2: de kaarten van de nieuwe Space schuiven in vanaf de kant waar die Space staat.
+                    .id(workspace.activeSpaceID)
+                    .transition(.asymmetric(insertion: .move(edge: workspace.spaceDirection > 0 ? .trailing : .leading).combined(with: .opacity),
+                                            removal: .move(edge: workspace.spaceDirection > 0 ? .leading : .trailing).combined(with: .opacity)))
+                    .offset(x: spaceDrag)
                     if shown.isEmpty { ContentUnavailableView.search(text: query).padding(.top, 60) }
                 }
                 .scrollIndicators(.never).scrollDismissesKeyboard(.immediately)
+                // Een veeg op een kaart blijft "sluiten" (die kaart meldt zich); elders = andere Space.
+                .simultaneousGesture(spaceSwipe)
                 .onAppear { proxy.scrollTo(workspace.selectedID, anchor: .center) }
             }
             footer
@@ -52,7 +81,11 @@ struct TabGrid: View {
         .background { SidebarBackdrop(workspace: workspace).ignoresSafeArea() }
         .animation(Motion.quick(0.25), value: workspace.tabs.map(\.id))
         .sensoryFeedback(.impact(weight: .light), trigger: closed)
+        .sensoryFeedback(.selection, trigger: spaceHaptic)
+        .sensoryFeedback(.impact(weight: .medium), trigger: workspace.activeSpaceID)
         .closesOnEscape { dismiss() }
+        // V29.2: een veld op de pagina eronder (bijv. van een nieuwe Space) mag hier geen toetsenbord tonen.
+        .onAppear { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tabGrid")
     }
@@ -70,6 +103,8 @@ struct TabGrid: View {
                 Button("Cancel") { query = ""; withAnimation(Motion.quick()) { searching = false } }.buttonStyle(.plain).foregroundStyle(theme.secondary)
             } else {
                 Text(spacesEnabled ? workspace.activeSpace.name : "Tabs").font(.title2.weight(.semibold)).lineLimit(1)
+                    .id(workspace.activeSpaceID).transition(.push(from: workspace.spaceDirection > 0 ? .trailing : .leading))
+                    .offset(x: spaceDrag * 0.4)
                 Text("\(workspace.visibleTabs.count)").font(.title3).foregroundStyle(theme.secondary).monospacedDigit()
                 Spacer()
                 icon("magnifyingglass", "Search tabs") { withAnimation(Motion.quick()) { searching = true }; searchFocused = true }
@@ -90,6 +125,7 @@ struct TabGrid: View {
             }
         }
         .frame(height: 44).padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 8)
+        .contentShape(Rectangle()).gesture(spaceSwipe)   // V29.2
     }
 
     private var footer: some View {
@@ -116,6 +152,7 @@ struct TabGrid: View {
                 .buttonStyle(.plain).accessibilityIdentifier("tabGrid.done")
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 2)
+        .contentShape(Rectangle()).simultaneousGesture(spaceSwipe)   // V29.2
     }
 
     private func iconImage(_ symbol: String) -> some View {
@@ -138,6 +175,7 @@ private struct TabCard: View {
     let selected: Bool
     let open: () -> Void
     let close: () -> Void
+    var swiping: () -> Void = {}
     @State private var drag: CGFloat = 0
     @Environment(\.joeToepTheme) private var theme
 
@@ -180,7 +218,7 @@ private struct TabCard: View {
         .onTapGesture(perform: open)
         // Alleen duidelijk horizontale vegen, zodat verticaal scrollen altijd wint.
         .simultaneousGesture(DragGesture(minimumDistance: 24)
-            .onChanged { v in if abs(v.translation.width) > abs(v.translation.height) * 1.8 { drag = v.translation.width } }
+            .onChanged { v in if abs(v.translation.width) > abs(v.translation.height) * 1.8 { drag = v.translation.width; swiping() } }
             .onEnded { v in
                 if abs(drag) > 90 { close() }
                 withAnimation(Motion.quick()) { drag = 0 }

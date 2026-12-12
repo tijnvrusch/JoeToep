@@ -166,7 +166,18 @@ struct PhoneBar: View {
             Divider()
             Button(role: .destructive) { workspace.close(workspace.selected) } label: { Label("Close This Tab", systemImage: "xmark") }
         }
+        // V29.2: opzij vegen over de tabsknop = naar de vorige/volgende Space.
+        .simultaneousGesture(DragGesture(minimumDistance: 16).onEnded { v in
+            guard V26Prefs.spacesEnabled(), workspace.spaces.count > 1 else { return }
+            var s = SpaceSwipe(); s.threshold = 40; s.track(dx: v.translation.width, dy: v.translation.height)
+            let step = s.finish(velocityX: v.velocity.width)
+            guard step != 0 else { return }
+            withAnimation(Motion.spring(0.4)) { workspace.switchToNeighbourSpace(step) }
+            feedback += 1
+        })
         .accessibilityLabel("\(workspace.visibleTabs.count) tabs").accessibilityIdentifier("phone.tabs")
+        .accessibilityAction(named: "Next Space") { workspace.switchToNeighbourSpace(1) }
+        .accessibilityAction(named: "Previous Space") { workspace.switchToNeighbourSpace(-1) }
     }
 
     private func circle(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
