@@ -70,11 +70,18 @@ final class V29FeatureTests: XCTestCase {
         while Date() < end { if await done() { return true }; try? await Task.sleep(for: .milliseconds(80)) }
         return false
     }
+    /// Laadt HTML en wacht tot `check` waar is; laadt één keer opnieuw als het webproces op een koude CI-machine traag start.
+    private func load(_ web: WKWebView, _ html: String, until check: String) async -> Bool {
+        for _ in 0..<2 {
+            web.loadHTMLString(html, baseURL: u("https://example.com/"))
+            if await wait(25, until: { (try? await web.evaluateJavaScript(check)) as? Bool == true }) { return true }
+        }
+        return false
+    }
     func testWebsiteFileIsDownloadedWithItsName() async throws {
         let ws = workspace(); let session = ws.selected.session, name = "joetoep-\(UUID().uuidString.prefix(8)).bin"
         let html = "<a id=a download='\(name)' href='data:application/octet-stream;base64,SGFsbG8='>x</a>"
-        session.webView.loadHTMLString(html, baseURL: u("https://example.com/"))
-        let ready = await wait { (try? await session.webView.evaluateJavaScript("!!document.getElementById('a')")) as? Bool == true }
+        let ready = await load(session.webView, html, until: "!!document.getElementById('a')")
         XCTAssertTrue(ready)
         _ = try? await session.webView.evaluateJavaScript("document.getElementById('a').click();1")
         let done = await wait { FileDownloads.shared.items.first { $0.name == name }?.state == .done }
@@ -86,8 +93,8 @@ final class V29FeatureTests: XCTestCase {
     func testReaderTakesTheWholeArticleNotOneSection() async throws {
         let ws = workspace(); let web = ws.selected.session.webView
         let p = "<p>" + String(repeating: "Een zin met genoeg tekst om mee te tellen. ", count: 6) + "</p>"
-        web.loadHTMLString("<body><nav>\(p)</nav><main><h1>Otter</h1><div id=c><section>\(p)\(p)</section><h2>A</h2><section>\(p)\(p)\(p)\(p)</section><h2>B</h2><section>\(p)\(p)</section></div></main><footer>\(p)</footer></body>", baseURL: u("https://example.com/"))
-        _ = await wait { (try? await web.evaluateJavaScript("!!document.querySelector('footer')")) as? Bool == true }
+        let loaded = await load(web, "<body><nav>\(p)</nav><main><h1>Otter</h1><div id=c><section>\(p)\(p)</section><h2>A</h2><section>\(p)\(p)\(p)\(p)</section><h2>B</h2><section>\(p)\(p)</section></div></main><footer>\(p)</footer></body>", until: "!!document.querySelector('footer')")
+        XCTAssertTrue(loaded)
         let opened = try await web.evaluateJavaScript(WebSession.readerScript) as? Int
         let count = try await web.evaluateJavaScript("document.querySelectorAll('#joetoep-reader p').length") as? Int
         XCTAssertEqual(opened, 1); XCTAssertEqual(count, 8)
@@ -165,8 +172,8 @@ final class V29FeatureTests: XCTestCase {
     #endif
     func testConfirmInBackgroundAlwaysAnswers() async throws {
         let ws = workspace(); let web = ws.selected.session.webView
-        web.loadHTMLString("<p id=a>x</p>", baseURL: u("https://example.com/"))
-        _ = await wait { (try? await web.evaluateJavaScript("!!document.getElementById('a')")) as? Bool == true }
+        let loaded = await load(web, "<p id=a>x</p>", until: "!!document.getElementById('a')")
+        XCTAssertTrue(loaded)
         let answer = try await web.evaluateJavaScript("[confirm('zeker?'), prompt('naam?')===null].join()") as? String
         XCTAssertEqual(answer, "false,true", "een onzichtbare tab blokkeert nooit")
     }
