@@ -1,3 +1,10 @@
+# 29.3.1 (48)
+
+**Geen rode focusrand meer op de Mac**
+- Wat je merkte: om de terugknop (en soms andere knoppen) verscheen regelmatig een rood vierkantje.
+- Oorzaak: macOS tekende de toetsenbord-focusrand (in de accentkleur) om de knop die de focus had.
+- Oplossing: de focusrand is voor het hele Mac-venster uitgezet; knoppen en sneltoetsen werken gewoon, de interface blijft schoon.
+
 # 29.3.0 (47)
 
 **Vegen tussen Spaces zoals in Arc**

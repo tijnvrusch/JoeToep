@@ -108,7 +108,8 @@ struct JoeToepApp: App {
             #if os(macOS)
             // Op de Mac geven we het venster een minimale breedte/hoogte
             // zodat het niet te klein gemaakt kan worden.
-            RootView().frame(minWidth: 520, minHeight: 360)
+            // V29.3.1: geen (rode) focusrand meer om knoppen zoals Terug — de interface blijft schoon.
+            RootView().frame(minWidth: 520, minHeight: 360).focusEffectDisabled()
             #else
             RootView()
             #endif
