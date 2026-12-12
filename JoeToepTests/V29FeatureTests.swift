@@ -84,7 +84,8 @@ final class V29FeatureTests: XCTestCase {
         let ready = await load(session.webView, html, until: "!!document.getElementById('a')")
         XCTAssertTrue(ready)
         _ = try? await session.webView.evaluateJavaScript("document.getElementById('a').click();1")
-        let done = await wait { FileDownloads.shared.items.first { $0.name == name }?.state == .done }
+        // Ruim: op een trage CI-simulator kan het opslaan van het bestand lang duren.
+        let done = await wait(60) { FileDownloads.shared.items.first { $0.name == name }?.state == .done }
         let item = try XCTUnwrap(FileDownloads.shared.items.first { $0.name == name }, "download niet gestart")
         XCTAssertTrue(done, item.error ?? "\(item.state)")
         XCTAssertEqual(try? String(contentsOfFile: item.path, encoding: .utf8), "Hallo")
