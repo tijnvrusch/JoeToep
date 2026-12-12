@@ -30,6 +30,12 @@ final class V29PhoneTests: XCTestCase {
         XCTAssertTrue(field.waitForNonExistence(timeout: 5))
     }
     @MainActor private func count(_ app: XCUIApplication) -> String { app.buttons["phone.tabs"].label }
+    /// V29.3: wacht (max. 6 s) tot het aantal tabs klopt; op een trage CI-simulator loopt het label soms even achter.
+    @MainActor private func expectCount(_ app: XCUIApplication, _ label: String, line: UInt = #line) {
+        let ok = NSPredicate(format: "label == %@", label)
+        let done = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: ok, object: app.buttons["phone.tabs"])], timeout: 6) == .completed
+        XCTAssertTrue(done, "verwacht \(label), kreeg \(count(app))", line: line)
+    }
     @MainActor private func menu(_ app: XCUIApplication, _ item: String) {
         app.buttons["phone.menu"].tap()
         XCTAssertTrue(app.buttons["Find"].waitForExistence(timeout: 5)); sleep(1)
@@ -44,7 +50,7 @@ final class V29PhoneTests: XCTestCase {
         let app = launch()
         go(app, "example.com")
         newTab(app, "https://example.org"); newTab(app, "https://en.wikipedia.org/wiki/Otter")
-        XCTAssertEqual(count(app), "3 tabs"); sleep(4); shot("page")
+        expectCount(app, "3 tabs"); sleep(4); shot("page")
         XCTAssertTrue(address(app).label.contains("wikipedia"))
         address(app).swipeRight(); sleep(1); XCTAssertTrue(address(app).label.contains("example.org"), address(app).label)
         address(app).swipeLeft(); sleep(1); XCTAssertTrue(address(app).label.contains("wikipedia"), address(app).label)
@@ -57,8 +63,8 @@ final class V29PhoneTests: XCTestCase {
         // Sluiten met ✕ en terughalen.
         app.buttons["phone.tabs"].tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close Example'")).element(boundBy: 0).tap(); sleep(1)
-        app.buttons["tabGrid.done"].tap(); XCTAssertEqual(count(app), "2 tabs")
-        menu(app, "Reopen Closed Tab"); sleep(1); XCTAssertEqual(count(app), "3 tabs")
+        app.buttons["tabGrid.done"].tap(); expectCount(app, "2 tabs")
+        menu(app, "Reopen Closed Tab"); expectCount(app, "3 tabs")
     }
 
     @MainActor func testMenuPanelsAndSettings() throws {
@@ -87,7 +93,7 @@ final class V29PhoneTests: XCTestCase {
         let bar = address(app)
         for i in 0..<40 { if i % 3 == 0 { bar.swipeRight(velocity: .fast) } else { bar.swipeLeft(velocity: .fast) } }
         for _ in 0..<10 { app.buttons["phone.tabs"].tap(); app.buttons["tabGrid.done"].tap() }
-        XCTAssertEqual(count(app), "9 tabs")
+        expectCount(app, "9 tabs")
         XCTAssertEqual(app.state, .runningForeground); shot("after-stress")
     }
     /// 150 willekeurige handelingen door elkaar; de app moet blijven draaien en de balk moet steeds terugkomen.

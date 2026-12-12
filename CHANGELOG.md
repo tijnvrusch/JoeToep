@@ -20,6 +20,7 @@
 
 **Tests**
 - De downloadtest bleef in de iOS-simulator van GitHub soms minutenlang hangen in WebKit. Op de iPhone zelf gebeurde dat niet. Hij draait nu alleen op de Mac (dezelfde code).
+- iPhone-UI-tests op GitHub: na "Reopen Closed Tab" keek de test te vroeg naar het aantal tabs. Het label liep op de trage simulator even achter, het terughalen zelf werkte wel (te zien in de schermopname). De test wacht nu tot 6 seconden. Kan de simulator de app niet starten ("background assertion"), dan krijgt de test één herkansing.
 - Nieuwe tests voor de veeglogica: met je vingers mee, terugveren, flicks, terugzwaaien, verticaal scrollen, trackpadstapjes, en de lijst van de buur-Space zonder te wisselen.
 
 # 29.2.0 (46)

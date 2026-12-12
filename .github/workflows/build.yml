@@ -129,6 +129,7 @@ jobs:
           xcrun simctl boot "$UDID" || true; xcrun simctl bootstatus "$UDID" || true
           xcodebuild test -project JoeToep.xcodeproj -scheme JoeToepUITests -destination "platform=iOS Simulator,id=$UDID" \
             -only-testing:JoeToepUITests/V29PhoneTests -parallel-testing-enabled NO -resultBundlePath ui.xcresult \
+            -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
             | tee ui.log | grep -E "error:|Test Case|TEST (SUCCEEDED|FAILED)" || true
           xcrun xcresulttool export attachments --path ui.xcresult --output-path shots || true
