@@ -5,6 +5,9 @@ name: Build
 
 on:
   push:
+    # V29.3: een versie/…-branch is precies dezelfde commit als main, die al getest wordt.
+    # Twee keer hetzelfde draaien gaf alleen dubbele mails bij een haperende simulator.
+    branches-ignore: ['versie/**']
   pull_request:
   workflow_dispatch:
 

@@ -19,7 +19,7 @@ Persoonlijke YouTube-browser/-speler (SwiftUI + WKWebView) van Tijn, één multi
 - Echte builds en tests gebeuren op Tijns Mac via Xcode (zie `Docs/RUNBOOK.md`, `Docs/BUILD_REPORT.md`).
 
 ## Swift-compiler = GitHub Actions (macOS-runner)
-Een Linux-Swift-toolchain helpt niet (geen SwiftUI/AppKit/UIKit) en download.swift.org is hier geblokkeerd. De compiler is daarom `.github/workflows/build.yml`: bij **elke push** bouwt GitHub de app met de nieuwste Xcode voor macOS én iOS Simulator (zonder ondertekenen), plus alle `Scripts/test_*.cjs` en `validate_project.py`.
+Een Linux-Swift-toolchain helpt niet (geen SwiftUI/AppKit/UIKit) en download.swift.org is hier geblokkeerd. De compiler is daarom `.github/workflows/build.yml`: bij **elke push** (behalve naar `versie/…`-branches, die gelijk zijn aan main) bouwt GitHub de app met de nieuwste Xcode voor macOS én iOS Simulator (zonder ondertekenen), plus alle `Scripts/test_*.cjs` en `validate_project.py`.
 - Werkwijze: wijzig → commit → push (eigen branch, bijv. `werk/<onderwerp>`, of `main`) → wacht ~5–10 min → `Scripts/ci_status.sh [branch]` toont de status en bij een fout de `error:`-regels. Herhaal tot alle jobs groen zijn vóórdat je een versie oplevert.
 - Zonder `gh`: `curl -s https://api.github.com/repos/tijnvrusch/JoeToep/actions/runs?branch=<branch>&per_page=1` (status/conclusion); volledige logs staan als artifact `build-log-macOS`/`build-log-iOS` bij de run.
 - Groen in CI = compileert; gedrag testen blijft op Tijns apparaten.

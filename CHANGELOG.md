@@ -21,6 +21,7 @@
 **Tests**
 - De downloadtest bleef in de iOS-simulator van GitHub soms minutenlang hangen in WebKit. Op de iPhone zelf gebeurde dat niet. Hij draait nu alleen op de Mac (dezelfde code).
 - iPhone-UI-tests op GitHub: na "Reopen Closed Tab" keek de test te vroeg naar het aantal tabs. Het label liep op de trage simulator even achter, het terughalen zelf werkte wel (te zien in de schermopname). De test wacht nu tot 6 seconden. Kan de simulator de app niet starten ("background assertion"), dan krijgt de test één herkansing.
+- GitHub stuurde steeds mails over mislukte builds. Dat kwam telkens door haperende tests in de iOS-simulator van GitHub, niet door de app. Elke push draaide bovendien dubbel (main én de versie-branch, met dezelfde code), dus elke hapering gaf twee mails. Versie-branches worden niet meer apart gebouwd. Een nagebootste veeg over de adresbalk die soms werd opgeslokt, krijgt in de test nog één poging.
 - Nieuwe tests voor de veeglogica: met je vingers mee, terugveren, flicks, terugzwaaien, verticaal scrollen, trackpadstapjes, en de lijst van de buur-Space zonder te wisselen.
 
 # 29.2.0 (46)

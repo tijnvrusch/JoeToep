@@ -30,6 +30,17 @@ final class V29PhoneTests: XCTestCase {
         XCTAssertTrue(field.waitForNonExistence(timeout: 5))
     }
     @MainActor private func count(_ app: XCUIApplication) -> String { app.buttons["phone.tabs"].label }
+    /// V29.3: veeg over de adresbalk en wacht tot de goede tab in beeld is. Een nagebootste veeg op een
+    /// trage CI-simulator wordt soms opgeslokt door het lang-indrukken-menu van de balk (de vinger "staat"
+    /// te lang stil voor hij beweegt); dan nog één keer vegen. Een echte fout faalt ook de tweede keer.
+    @MainActor private func swipeAddress(_ app: XCUIApplication, right: Bool, to site: String, line: UInt = #line) {
+        let shows = NSPredicate(format: "label CONTAINS %@", site)
+        for attempt in 0..<2 {
+            if right { address(app).swipeRight() } else { address(app).swipeLeft() }
+            if XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: shows, object: address(app))], timeout: 3) == .completed { return }
+        }
+        XCTFail("verwacht \(site), kreeg \(address(app).label)", line: line)
+    }
     /// V29.3: wacht (max. 6 s) tot het aantal tabs klopt; op een trage CI-simulator loopt het label soms even achter.
     @MainActor private func expectCount(_ app: XCUIApplication, _ label: String, line: UInt = #line) {
         let ok = NSPredicate(format: "label == %@", label)
@@ -52,8 +63,8 @@ final class V29PhoneTests: XCTestCase {
         newTab(app, "https://example.org"); newTab(app, "https://en.wikipedia.org/wiki/Otter")
         expectCount(app, "3 tabs"); sleep(4); shot("page")
         XCTAssertTrue(address(app).label.contains("wikipedia"))
-        address(app).swipeRight(); sleep(1); XCTAssertTrue(address(app).label.contains("example.org"), address(app).label)
-        address(app).swipeLeft(); sleep(1); XCTAssertTrue(address(app).label.contains("wikipedia"), address(app).label)
+        swipeAddress(app, right: true, to: "example.org")
+        swipeAddress(app, right: false, to: "wikipedia")
         address(app).swipeUp()
         XCTAssertTrue(app.buttons["tabGrid.done"].waitForExistence(timeout: 4)); sleep(1); shot("grid")
         XCTAssertFalse(app.textFields["commandBar.field"].exists, "een veeg is geen tik")
