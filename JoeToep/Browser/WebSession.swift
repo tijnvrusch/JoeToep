@@ -790,6 +790,8 @@ final class WebSession: NSObject, ObservableObject {
         }
     }
 
+    /// V29.3.3: video waarvoor de audiosessie al vooraf geactiveerd is.
+    private var prewarmedVideoID = 0
     private func recordLifecycle(_ event: String) {
         #if DEBUG
         NSLog("V10PiP %@", event)
@@ -2803,6 +2805,13 @@ final class WebSession: NSObject, ObservableObject {
         // V24: weet de oriëntatie-coördinator dat de zichtbare tab een video heeft, dan kan het
         // fullscreen-venster vanaf het eerste frame liggend verschijnen.
         if isVisibleTab { OrientationCoordinator.videoContextActive = event.videoID != 0 || event.fullscreen }
+        // V29.3.3: zodra de zichtbare tab een video heeft (nog vóór het geluid start) de audiosessie al
+        // activeren. Dan haalt iOS je AirPods (automatisch wisselen) al naar de iPhone terwijl de video
+        // laadt, in plaats van de eerste seconden via de luidspreker te spelen.
+        if isVisibleTab && applicationActive && event.videoID != 0 && event.videoID != prewarmedVideoID {
+            prewarmedVideoID = event.videoID
+            playbackSession.prewarm()
+        }
         #endif
         if !wasFullscreen && event.fullscreen {
             suppressExitPiP = false

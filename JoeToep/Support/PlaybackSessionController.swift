@@ -50,6 +50,12 @@ final class PlaybackSessionController {
         configureCategory()
         if playing { try? session.setActive(true) }
     }
+    /// V29.3.3: audiosessie vooraf activeren (video-pagina geladen, geluid nog niet gestart), zodat
+    /// AirPods al naar de iPhone wisselen vóór het eerste geluid.
+    func prewarm() {
+        configureCategory()
+        try? AVAudioSession.sharedInstance().setActive(true)
+    }
     /// V29.3.2: laatste route (voor diagnose).
     private(set) var lastRoute = ""
 
@@ -116,5 +122,6 @@ final class PlaybackSessionController {
     func notePlayback(_ isPlaying: Bool) {}
     func prepareForPictureInPicture() {}
     func checkRoute(reason: String) {}
+    func prewarm() {}
 }
 #endif

@@ -1,3 +1,10 @@
+# 29.3.3 (50)
+
+**Eerste seconden niet meer via de iPhone-luidspreker (AirPods)**
+- Wat je merkte: met je AirPods verbonden kwam het geluid de eerste paar seconden van een video uit de iPhone-luidspreker, daarna pas uit de AirPods.
+- Oorzaak: iOS haalt de AirPods (automatisch wisselen tussen apparaten) pas naar de iPhone als de app zijn audio activeert, en dat gebeurde pas bij het eerste geluid. Het wisselen duurt een paar seconden, en tot die tijd speelde het geluid via de luidspreker.
+- Oplossing: zodra een video-pagina geladen is, activeert JoeToep de audio al vooraf, nog vóór het afspelen. Zo zijn de AirPods al gewisseld als het geluid begint.
+
 # 29.3.2 (49)
 
 **Geluid blijft op je AirPods (iPhone)**
