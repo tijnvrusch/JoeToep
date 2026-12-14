@@ -10,7 +10,8 @@ enum Motion {
     static var speed: Double { max(0.25, UserDefaults.standard.object(forKey: "animationSpeedV16") as? Double ?? 1.6) }
     /// Korte, strakke overgang (basis in seconden bij snelheid 1×). nil = zonder animatie.
     static func quick(_ base: Double = 0.2) -> Animation? {
-        off ? nil : .snappy(duration: max(0.06, base * 0.7 / speed))
+        // V30: vloeiende veer zoals Safari (iets langer en zonder harde stop) i.p.v. een korte "snappy" knip.
+        off ? nil : .smooth(duration: max(0.14, base * 1.35 / speed), extraBounce: 0.02)
     }
     /// V29: veerkrachtige overgang (adresbalk, tabs) — volgt dezelfde snelheid en "animaties uit".
     static func spring(_ base: Double = 0.42) -> Animation? {

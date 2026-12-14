@@ -23,7 +23,6 @@ final class PlaybackSessionController {
                 self?.configureCategory()
                 // V29.3.2: na een reset van de mediadiensten opnieuw activeren als er iets speelde,
                 // anders bleef het geluid op de luidspreker hangen tot een herstart van de app.
-                if self?.playing == true { try? AVAudioSession.sharedInstance().setActive(true) }
             }
         })
         // V29.3.2: AirPods (of andere koptelefoon) verbonden terwijl JoeToep al geluid had: route controleren.
@@ -47,15 +46,13 @@ final class PlaybackSessionController {
         let outputs = session.currentRoute.outputs.map(\.portType)
         lastRoute = outputs.map(\.rawValue).joined(separator: ",") + " (" + reason + ")"
         guard outputs.contains(.builtInSpeaker) || outputs.isEmpty else { return }
+        // V30: alleen de categorie controleren, NOOIT zelf activeren: een activering vanuit de app
+        // onderbrak WebKit's eigen audiosessie, waardoor video's na een paar seconden pauzeerden.
         configureCategory()
-        if playing { try? session.setActive(true) }
     }
     /// V29.3.3: audiosessie vooraf activeren (video-pagina geladen, geluid nog niet gestart), zodat
     /// AirPods al naar de iPhone wisselen vóór het eerste geluid.
-    func prewarm() {
-        configureCategory()
-        try? AVAudioSession.sharedInstance().setActive(true)
-    }
+    func prewarm() {}   // V30: uitgeschakeld (pauzeerde video's), zie checkRoute
     /// V29.3.2: laatste route (voor diagnose).
     private(set) var lastRoute = ""
 

@@ -25,6 +25,7 @@ struct PhoneBar: View {
     @State private var progress = 0.0
     @State private var feedback = 0
     @State private var tabsNudge: CGFloat = 0   // V29.3
+    @State private var showingMedia = false     // V30
     @Environment(\.joeToepTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -32,11 +33,6 @@ struct PhoneBar: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            if hasMedia && mediaStrip {
-                PlayerControlBar(session: session, settings: settings, availableWidth: 360, actions: actions, showSettings: actions.openSettings, part: .media, fixedButtonSize: 38)
-                    .frame(maxWidth: .infinity)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
             HStack(spacing: 10) {
                 circle("chevron.backward", "Back") { session.goBack() }
                     .disabled(!session.canGoBack && !settings.backClosesTab)
@@ -51,10 +47,23 @@ struct PhoneBar: View {
                 if session.canGoForward { circle("chevron.forward", "Forward") { session.goForward() }.transition(.scale.combined(with: .opacity)) }
                 if workspace.showCommandBar { Color.clear.frame(maxWidth: .infinity).frame(height: 44) } else { address }
                 if hasMedia {
-                    circle(mediaStrip ? "chevron.down" : "waveform", mediaStrip ? "Hide media controls" : "Show media controls") {
-                        withAnimation(Motion.quick()) { mediaStrip.toggle() }
+                    // V30: tik = meteen het mediapaneel met de afspeelbediening (geen extra balk meer),
+                    // vasthouden = instellingen.
+                    HoldButton(action: { feedback &+= 1; showingMedia = true }, hold: { actions.openSettings() }) {
+                        Image(systemName: session.isPlaying ? "waveform" : "play.circle").font(.system(size: 16, weight: .medium))
+                            .symbolEffect(.variableColor.iterative, isActive: session.isPlaying && !reduceMotion)
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(theme.foreground.opacity(0.08))).contentShape(Circle())
                     }
+                    .foregroundStyle(theme.foreground)
+                    .accessibilityLabel("Media controls · hold for settings")
                     .accessibilityIdentifier("phone.media")
+                    .popover(isPresented: $showingMedia, arrowEdge: .bottom) {
+                        PhoneMediaPanel(session: session, settings: settings, actions: actions)
+                            .environment(\.joeToepTheme, theme).tint(theme.accent)
+                            .presentationCompactAdaptation(.popover)
+                    }
                     .transition(.scale.combined(with: .opacity))
                 }
                 tabsButton
@@ -304,6 +313,26 @@ struct PhoneMenu: View {
         .frame(maxWidth: .infinity, minHeight: 68)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(theme.foreground.opacity(0.07)))
         .contentShape(Rectangle())
+    }
+}
+#endif
+
+#if os(iOS)
+/// V30: het mediapaneel achter de mediaknop: afspeelbediening van deze tab bovenaan, daaronder alles wat
+/// in andere tabs (of Spotify) speelt.
+struct PhoneMediaPanel: View {
+    @ObservedObject var session: WebSession
+    @ObservedObject var settings: AppSettings
+    let actions: WorkspaceActions
+    var body: some View {
+        VStack(spacing: 0) {
+            PlayerControlBar(session: session, settings: settings, availableWidth: 340, actions: actions,
+                             showSettings: actions.openSettings, part: .media, fixedButtonSize: 40)
+                .padding(.horizontal, 8).padding(.vertical, 10)
+            Divider()
+            MediaHubPanel()
+        }
+        .frame(width: 340)
     }
 }
 #endif

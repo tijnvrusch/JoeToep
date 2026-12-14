@@ -10,6 +10,17 @@ enum OrientationCoordinator {
         didSet { if oldValue != portraitLocked { refreshSupportedOrientations() } }
     }
     static func requestLandscape() { request(.landscape) }
+    /// V30: vangnet — geen fullscreen meer, maar de interface staat nog liggend terwijl de telefoon
+    /// rechtop is (of portretklem aan staat)? Dan terug naar portrait. Zo blijft de app nooit in
+    /// landscape hangen na het verlaten van fullscreen (ook niet na PiP/app-wissel of rotatievergrendeling).
+    static func ensurePortraitIfNeeded() {
+        guard UIDevice.current.userInterfaceIdiom == .phone, !fullscreenLandscape, !appWindowRotates,
+              let scene = activeScene(), scene.interfaceOrientation.isLandscape,
+              portraitLocked || !UIDevice.current.orientation.isLandscape,
+              !scene.windows.contains(where: { !$0.isHidden && isVideoFullscreenWindow($0) }) else { return }
+        log?("still landscape without fullscreen → portrait")
+        requestRepeatedly(.portrait, until: { $0.isPortrait })
+    }
     static func requestPortrait() { request(.portrait) }
 
     // MARK: V23.1 — automatisch draaien bij fullscreen (iPhone), óók met rotatievergrendeling aan

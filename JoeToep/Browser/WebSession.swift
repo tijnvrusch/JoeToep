@@ -902,6 +902,12 @@ final class WebSession: NSObject, ObservableObject {
         #if os(iOS)
         // V29.3.2: een op de achtergrond stil losgelaten landscape-klem nu laten gelden.
         if isVisibleTab { OrientationCoordinator.refreshSupportedOrientations() }
+        if isVisibleTab && !isFullscreen {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let self, self.applicationActive, !self.isFullscreen else { return }
+                OrientationCoordinator.ensurePortraitIfNeeded()   // V30
+            }
+        }
         playbackSession.checkRoute(reason: "app active")
         #endif
         if settings.automaticFullscreen && !pip.isActive && !pip.isRequesting {
@@ -2805,13 +2811,6 @@ final class WebSession: NSObject, ObservableObject {
         // V24: weet de oriëntatie-coördinator dat de zichtbare tab een video heeft, dan kan het
         // fullscreen-venster vanaf het eerste frame liggend verschijnen.
         if isVisibleTab { OrientationCoordinator.videoContextActive = event.videoID != 0 || event.fullscreen }
-        // V29.3.3: zodra de zichtbare tab een video heeft (nog vóór het geluid start) de audiosessie al
-        // activeren. Dan haalt iOS je AirPods (automatisch wisselen) al naar de iPhone terwijl de video
-        // laadt, in plaats van de eerste seconden via de luidspreker te spelen.
-        if isVisibleTab && applicationActive && event.videoID != 0 && event.videoID != prewarmedVideoID {
-            prewarmedVideoID = event.videoID
-            playbackSession.prewarm()
-        }
         #endif
         if !wasFullscreen && event.fullscreen {
             suppressExitPiP = false
@@ -2879,6 +2878,13 @@ final class WebSession: NSObject, ObservableObject {
             #if os(iOS)
             // V26: uit fullscreen terwijl de telefoon liggend is (omlaag vegen) → niet meteen weer fullscreen.
             if UIDevice.current.orientation.isLandscape { landscapeFullscreenArmed = false }
+            // V30: vangnet tegen "app blijft liggend na fullscreen".
+            if applicationActive && isVisibleTab {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                    guard let self, self.applicationActive, !self.isFullscreen, !self.pip.isRequesting else { return }
+                    OrientationCoordinator.ensurePortraitIfNeeded()
+                }
+            }
             // V23.1: op de achtergrond nooit "vast" in landscape blijven.
             if !applicationActive && OrientationCoordinator.fullscreenLandscape {
                 // V29.3.2: stil (geen draai terwijl PiP vanuit fullscreen opstart → PiP verspringt niet).

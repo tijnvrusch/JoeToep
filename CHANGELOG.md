@@ -1,3 +1,23 @@
+# 30.0.0 (51)
+
+**Video's pauzeren niet meer vanzelf (iPhone)**
+- Wat je merkte: een video pauzeerde na een paar seconden spelen, of direct na het openen van fullscreen.
+- Oorzaak: sinds 29.3.2/29.3.3 activeerde JoeToep de audiosessie zelf (vooraf bij een video-pagina, en bij een routewissel). Dat onderbrak WebKit's eigen audiosessie, en WebKit pauzeerde dan de video.
+- Oplossing: JoeToep activeert de audio nooit meer zelf. Alleen de categorie wordt nog gecontroleerd, en WebKit regelt het starten van het geluid.
+
+**App blijft niet meer liggend na fullscreen (iPhone)**
+- Wat je merkte: na het verlaten van een liggende fullscreen-video bleef de app in landscape.
+- Oorzaak: in sommige routes (via PiP of de app wisselen, of met rotatievergrendeling) werd de landscape-klem wel losgelaten, maar volgde er geen draai terug.
+- Oplossing: een vangnet. Staat de interface na fullscreen nog liggend terwijl de telefoon rechtop is (of de portretklem aan staat), dan draait JoeToep terug naar portrait. Dat gebeurt ook bij terugkeer in de app.
+
+**Mediaknop opent direct het mediapaneel (iPhone)**
+- Tik op de mediaknop: meteen een paneel met de afspeelbediening van deze tab, met daaronder alles wat elders speelt. Er verschijnt geen extra balk meer.
+- Houd de knop ingedrukt om direct naar Instellingen te gaan.
+- Het icoon beweegt mee terwijl er iets speelt.
+
+**Vloeiendere animaties (iPhone en Mac)**
+- Alle korte UI-overgangen gebruiken nu een zachte veer zoals in Safari in plaats van een korte, harde knip.
+
 # 29.3.3 (50)
 
 **Eerste seconden niet meer via de iPhone-luidspreker (AirPods)**
