@@ -1,3 +1,19 @@
+# 30.2.0 (53)
+
+**Eigen profiel per Space (Mac, iPhone, iPad, zoals Arc)**
+- Bij Space bewerken staat nu "Own profile (separate logins)". Zet je dat aan, dan krijgt die Space eigen cookies en logins, zodat je daar met een ander account ingelogd kunt zijn (bijv. werk en privé).
+- Het geldt voor tabs die je daarna in die Space opent. Bestaande tabs houden hun profiel tot je ze opnieuw opent.
+
+**Downloadknop met voortgang (Mac en iPhone)**
+- Zoals in Safari verschijnt er een downloadknop in de balk zodra er iets gedownload wordt (of in het afgelopen uur klaar kwam), met een voortgangsring rond de pijl.
+- Tik erop voor een overzicht van de laatste downloads met voortgang, grootte en annuleren of opnieuw proberen. Een klaar bestand open je met een tik; op de Mac toon je het ook in de Finder. "All Downloads" opent het volledige overzicht.
+- De pijl wipt even bij een nieuwe download.
+
+**Download vanaf een YouTube-tab werkt**
+- Wat je merkte: opende je een downloadlink (bijv. een zip) in een tab die nog op YouTube stond, dan bleef de pagina laden en gebeurde er niets.
+- Oorzaak: de beveiliging "nooit downloaden vanaf YouTube" keek naar de pagina die je verliet in plaats van naar het bestand zelf.
+- Oplossing: alleen een download vanuit een onderdeel óp een YouTube-pagina wordt nog geweigerd; een nieuwe pagina met een bestand wordt gewoon gedownload.
+
 # 30.1.0 (52)
 
 **Tabs wisselen zoals in Safari (iPhone)**

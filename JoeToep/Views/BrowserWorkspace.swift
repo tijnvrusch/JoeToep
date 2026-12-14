@@ -44,7 +44,7 @@ final class BrowserTab: ObservableObject, Identifiable {
     private var observations: Set<AnyCancellable> = []
     init(saved: SavedBrowserTab = SavedBrowserTab(), privateMode: Bool = false) {
         id = saved.id; isPrivate = privateMode
-        session = WebSession(privateMode: privateMode)
+        session = WebSession(privateMode: privateMode, profile: SpaceProfiles.has(saved.spaceID) ? saved.spaceID : nil)   // V30.2
         lastActive = saved.lastActive ?? Date(); pinned = saved.pinned ?? false; groupID = saved.groupID
         spaceID = saved.spaceID
         let initial = saved.title ?? TabTitleSummarizer.fallbackTitle(for: saved.url)

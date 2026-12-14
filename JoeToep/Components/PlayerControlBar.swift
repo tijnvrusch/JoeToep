@@ -32,6 +32,7 @@ struct PlayerControlBar: View {
     @State fileprivate var showingDownload = false
     @State fileprivate var showingDownloadsList = false
     @AppStorage("showMediaHubV20") private var showMediaHub = true
+    @ObservedObject private var fileDownloads = FileDownloads.shared   // V30.2
     /// V19.1: snelheidspaneel.
     @State private var showingSpeedPanel = false
     /// V19.2: tabs doorzoeken.
@@ -113,6 +114,11 @@ struct PlayerControlBar: View {
             if showsMediaButtons && settings.showSpeedControl { speedControl }
             // V20: mediacentrum (alle spelende/gepauzeerde tabs + Spotify).
             if showMediaHub { MediaHubButton(size: buttonSize, iconSize: iconSize, edge: popoverEdge) }
+            // V30.2: downloadknop met voortgangsring (alleen als er iets loopt of net klaar is).
+            if DownloadsButton.visible(fileDownloads) {
+                DownloadsButton(size: buttonSize, iconSize: iconSize, edge: popoverEdge) { BrowserWorkspace.active?.showDownloads = true }
+                    .transition(.scale.combined(with: .opacity))
+            }
             // V18: offline opslaan.
             if showsMediaButtons && settings.showDownloadButton {
                 control("arrow.down.circle", "Download for offline · hold for downloads", action: { showingDownload = true }, secondary: { showingDownloadsList = true })
@@ -167,6 +173,10 @@ struct PlayerControlBar: View {
                         .accessibilityIdentifier("toolbar.mediaStrip")
                 }
                 if showMediaHub { MediaHubButton(size: buttonSize, iconSize: iconSize, edge: popoverEdge) }
+                if DownloadsButton.visible(fileDownloads) {   // V30.2
+                    DownloadsButton(size: buttonSize, iconSize: iconSize, edge: popoverEdge) { BrowserWorkspace.active?.showDownloads = true }
+                        .transition(.scale.combined(with: .opacity))
+                }
                 Spacer(minLength: 0)
                 if settings.showMoreMenu { moreMenu }
                 if settings.showSettingsButton {

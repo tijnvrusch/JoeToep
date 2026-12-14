@@ -453,6 +453,7 @@ struct SpaceEditorSheet: View {
     let spaceID: UUID
     @State private var name = ""
     @State private var emoji = ""
+    @State private var profileTick = 0   // V30.2
     @Environment(\.dismiss) private var dismiss
 
     private var space: BrowserSpace? { workspace.spaces.first { $0.id == spaceID } }
@@ -497,6 +498,14 @@ struct SpaceEditorSheet: View {
                             Button("Use", action: applyEmoji).disabled(emoji.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
                     }
+                    Section {
+                        Toggle("Own profile (separate logins)", isOn: Binding(
+                            get: { SpaceProfiles.has(spaceID) },
+                            set: { SpaceProfiles.set(spaceID, $0); profileTick &+= 1 }))
+                    } footer: {
+                        Text("Like Arc: this Space gets its own cookies and logins, so you can be signed in to another account here. Applies to tabs opened in this Space from now on.")
+                    }
+                    .id(profileTick)
                     if workspace.spaces.count > 1 {
                         Section {
                             Button("Delete Space (tabs move to the previous Space)", role: .destructive) {

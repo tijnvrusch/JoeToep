@@ -26,6 +26,7 @@ struct PhoneBar: View {
     @State private var feedback = 0
     @State private var tabsNudge: CGFloat = 0   // V29.3
     @State private var showingMedia = false     // V30
+    @ObservedObject private var fileDownloads = FileDownloads.shared   // V30.2
     @Environment(\.joeToepTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -66,6 +67,11 @@ struct PhoneBar: View {
                     }
                     .transition(.scale.combined(with: .opacity))
                 }
+                if DownloadsButton.visible(fileDownloads) {   // V30.2: alleen tijdens/na een download
+                    DownloadsButton(size: 44, iconSize: 16, edge: .bottom) { workspace.showDownloads = true }
+                        .background(Circle().fill(theme.foreground.opacity(0.08)))
+                        .transition(.scale.combined(with: .opacity))
+                }
                 tabsButton
             }
         }
@@ -73,6 +79,7 @@ struct PhoneBar: View {
         .background(theme.background.ignoresSafeArea(edges: .bottom))
         .animation(Motion.quick(), value: session.canGoForward)
         .animation(Motion.quick(), value: hasMedia)
+        .animation(Motion.spring(), value: DownloadsButton.visible(fileDownloads))
         .sensoryFeedback(.selection, trigger: feedback)
         .onReceive(session.webView.publisher(for: \.estimatedProgress)) { progress = $0 }
         .sheet(isPresented: $showingMenu, onDismiss: { let run = pendingAction; pendingAction = nil; run?() }) {

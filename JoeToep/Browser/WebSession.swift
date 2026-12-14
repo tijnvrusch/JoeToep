@@ -210,7 +210,7 @@ final class WebSession: NSObject, ObservableObject {
         #endif
     }
 
-    init(privateMode: Bool = false) {
+    init(privateMode: Bool = false, profile: UUID? = nil) {
         isPrivate = privateMode
         // Ordering matters: audio category precedes WebKit construction and initial playback.
         playbackSession = PlaybackSessionController()
@@ -218,7 +218,8 @@ final class WebSession: NSObject, ObservableObject {
         contentController = controller
         let configuration = WKWebViewConfiguration()
         configuration.userContentController = controller
-        configuration.websiteDataStore = privateMode ? .nonPersistent() : .default()
+        // V30.2: Space met eigen profiel → eigen, blijvende opslag (cookies, logins) per Space.
+        configuration.websiteDataStore = privateMode ? .nonPersistent() : (profile.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .default())
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         #if os(iOS)
         configuration.allowsInlineMediaPlayback = true
@@ -3021,7 +3022,7 @@ extension WebSession: WKNavigationDelegate {
             return
         }
         // V29: <a download> en vergelijkbare links: opslaan in plaats van openen.
-        if action.shouldPerformDownload, !isOnYouTube, FileDownloads.allowed(url) { decisionHandler(.download, preferences); return }
+        if action.shouldPerformDownload, !isOnYouTube || action.targetFrame?.isMainFrame == true, FileDownloads.allowed(url) { decisionHandler(.download, preferences); return }
         if action.targetFrame?.isMainFrame == false { decisionHandler(.allow, preferences); return }
         #if os(iOS)
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -3066,7 +3067,10 @@ extension WebSession: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         let disposition = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
         let wantsFile = !response.canShowMIMEType || disposition.hasPrefix("attachment")
-        decisionHandler(wantsFile ? (!isOnYouTube && FileDownloads.allowed(response.response.url) ? .download : .cancel) : .allow)
+        // V30.2: alleen een sub-frame óp YouTube blokkeren; een nieuwe hoofdpagina (bijv. een getypte link
+        // terwijl de tab nog op YouTube stond) is gewoon een download.
+        let blockedByPage = isOnYouTube && !response.isForMainFrame
+        decisionHandler(wantsFile ? (!blockedByPage && FileDownloads.allowed(response.response.url) ? .download : .cancel) : .allow)
     }
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { becameDownload(download) }
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { becameDownload(download) }

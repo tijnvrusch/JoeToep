@@ -142,3 +142,17 @@ enum SpaceStore {
     }
     static func saveActive(_ id: UUID, _ defaults: UserDefaults = .standard) { defaults.set(id.uuidString, forKey: activeKey) }
 }
+
+/// V30.2: welke Spaces een eigen profiel hebben (los te lezen bij het maken van een tab).
+enum SpaceProfiles {
+    static let key = "spaceProfilesV302"
+    static func ids(_ d: UserDefaults = .standard) -> Set<String> { Set(d.stringArray(forKey: key) ?? []) }
+    static func has(_ space: UUID?, _ d: UserDefaults = .standard) -> Bool {
+        guard let space else { return false }
+        return ids(d).contains(space.uuidString)
+    }
+    static func set(_ space: UUID, _ on: Bool, _ d: UserDefaults = .standard) {
+        var all = ids(d); if on { all.insert(space.uuidString) } else { all.remove(space.uuidString) }
+        d.set(Array(all).sorted(), forKey: key)
+    }
+}
