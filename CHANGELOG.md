@@ -1,3 +1,16 @@
+# 30.1.0 (52)
+
+**Tabs wisselen zoals in Safari (iPhone)**
+- Veeg over de adresbalk opzij: de hele pagina schuift met je vinger mee en de buurtab komt ernaast binnen.
+- Laat je los voorbij de helft of met vaart, dan wissel je. De veer neemt je vaart over, zodat er geen schok is. Anders veert de pagina terug.
+- Met maar één tab geeft de pagina weerstand, zoals aan het eind van de rij in Safari.
+- Omhoog vegen opent nog steeds het taboverzicht.
+
+**Knijpen om samen te vatten (iPhone, zoals Arc Search)**
+- Knijp met twee vingers dicht op een pagina die niet is ingezoomd. De pagina-assistent opent dan met de samenvatting, met een tikje als bevestiging.
+- Werkt op het apparaat zelf: met Apple Intelligence als die er is, anders offline.
+- Automatisch archiveren van oude tabs (ook een Arc Search-functie) bestond al: zie de instelling voor de tab-levensduur.
+
 # 30.0.0 (51)
 
 **Video's pauzeren niet meer vanzelf (iPhone)**

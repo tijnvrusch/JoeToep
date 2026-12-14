@@ -105,8 +105,7 @@ struct PhoneBar: View {
             }
             .foregroundStyle(theme.foreground)
             .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-            .offset(x: drag.width * 0.45)
-            .opacity(1 - min(0.6, Double(abs(drag.width)) / 220))
+            .offset(x: drag.width * 0.2)   // V30.1: de pagina zelf schuift nu mee; de tekst volgt licht
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Address, \(siteName)").accessibilityAddTraits(.isButton).accessibilityIdentifier("phone.address")
             .accessibilityAction { workspace.requestEditAddress() }
@@ -136,16 +135,31 @@ struct PhoneBar: View {
             }
         }
         .simultaneousGesture(DragGesture(minimumDistance: 12)
-            .onChanged { drag = $0.translation; lastDrag = Date() }
+            .onChanged { value in
+                drag = value.translation; lastDrag = Date()
+                // V30.1: de pagina volgt je vinger (Safari).
+                if drag == value.translation, abs(value.translation.width) > 0 || value.translation.height < 0 {
+                    if PhoneTabSwipe.shared.dx == 0 && PhoneTabSwipe.shared.dy == 0 { TabPreviewStore.shared.capture(workspace.selected) }
+                    PhoneTabSwipe.shared.track(dx: value.translation.width, dy: value.translation.height, canSwitch: workspace.visibleTabs.count > 1)
+                }
+            }
             .onEnded { value in
                 lastDrag = Date()
                 let choice = BarSwipe.decide(dx: value.translation.width, dy: value.translation.height, predictedX: value.predictedEndTranslation.width, predictedY: value.predictedEndTranslation.height)
                 withAnimation(reduceMotion ? nil : Motion.quick()) { drag = .zero }
+                let swipe = PhoneTabSwipe.shared
                 switch choice {
-                case .none: return
-                case .nextTab: guard workspace.visibleTabs.count > 1 else { return }; workspace.selectNext()
-                case .previousTab: guard workspace.visibleTabs.count > 1 else { return }; workspace.selectPrevious()
-                case .overview: workspace.toggleTabOverview()
+                case .none: swipe.cancel(velocity: value.velocity.width); return
+                case .nextTab:
+                    guard workspace.visibleTabs.count > 1 else { swipe.cancel(); return }
+                    if reduceMotion { swipe.cancel(); workspace.selectNext() }
+                    else { swipe.commit(step: 1, velocity: value.velocity.width) { workspace.selectNext() } }
+                case .previousTab:
+                    guard workspace.visibleTabs.count > 1 else { swipe.cancel(); return }
+                    if reduceMotion { swipe.cancel(); workspace.selectPrevious() }
+                    else { swipe.commit(step: -1, velocity: value.velocity.width) { workspace.selectPrevious() } }
+                case .overview:
+                    swipe.cancel(); workspace.toggleTabOverview()
                 }
                 feedback += 1
             })

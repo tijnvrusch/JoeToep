@@ -43,6 +43,11 @@ final class WebSession: NSObject, ObservableObject {
     var onOpenInNewTab: ((URL, Bool) -> Void)?
     /// V26: link openen in Peek (zwevend voorbeeld). Gezet door de werkruimte.
     var onPeek: ((URL) -> Void)?
+    /// V30.1: knijpen om samen te vatten.
+    var onPinchSummarize: (() -> Void)?
+    #if os(iOS)
+    private var pinchFired = false
+    #endif
     /// V26: Zap-modus (Boosts) staat aan op deze pagina.
     @Published private(set) var isZapping = false
     /// V26: aantal Zaps in deze Zap-sessie (voor de "Undo"-knop).
@@ -258,6 +263,14 @@ final class WebSession: NSObject, ObservableObject {
         }
         #endif
         #if os(iOS)
+        // V30.1: knijpen om samen te vatten (Arc Search) — twee vingers dichtknijpen op een pagina die niet
+        // ingezoomd is opent de pagina-assistent met de samenvatting.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinchToSummarize(_:)))
+            pinch.delegate = self
+            pinch.cancelsTouchesInView = false
+            webView.addGestureRecognizer(pinch)
+        }
         webView.scrollView.keyboardDismissMode = .interactive
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.alwaysBounceHorizontal = false
@@ -3341,6 +3354,20 @@ extension WebSession: UIGestureRecognizerDelegate {
     /// Laat onze veeg tegelijk met WebKit's eigen gebaren werken (anders blokkeren ze elkaar).
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    /// V30.1: knijpen om samen te vatten (één keer per gebaar).
+    @objc func pinchToSummarize(_ pinch: UIPinchGestureRecognizer) {
+        switch pinch.state {
+        case .began: pinchFired = false
+        case .changed:
+            let scroll = webView.scrollView
+            guard !pinchFired, pinch.scale < 0.62, scroll.zoomScale <= scroll.minimumZoomScale + 0.02,
+                  !isFullscreen, !showsNewTabPage, currentURL != nil else { return }
+            pinchFired = true
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            onPinchSummarize?()
+        default: break
+        }
+    }
     /// Alleen reageren als er echt geen vorige pagina is (anders doet WebKit het terug-vegen).
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         gestureRecognizer is UIScreenEdgePanGestureRecognizer ? !canGoBack : true

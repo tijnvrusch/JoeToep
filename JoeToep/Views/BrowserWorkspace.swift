@@ -792,6 +792,10 @@ final class BrowserWorkspace: ObservableObject {
         }
         // V26: ⇧-klik / "Open in Peek" → zwevend voorbeeld boven deze tab.
         tab.session.onPeek = { [weak self, weak tab] url in self?.openPeek(url, from: tab) }
+        tab.session.onPinchSummarize = { [weak self] in   // V30.1 (Arc Search)
+            guard let self, V26Prefs.assistantEnabled() else { return }
+            withAnimation(Motion.spring()) { self.showAssistant = true }
+        }
         // V17: "terug" terwijl er geen vorige pagina is → deze tab sluiten (als dat aan staat).
         tab.session.onCannotGoBack = { [weak self, weak tab] in
             guard let self, let tab else { return }
@@ -1993,6 +1997,7 @@ struct PlayerShellView: View {
             #if os(iOS)
             // V29: op de iPhone loopt de pagina met ronde hoeken uit boven de balk.
             .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: phoneCorner, bottomTrailingRadius: phoneCorner, style: .continuous))
+            .modifier(PhoneSwipeEffectIf(enabled: phoneBar, workspace: workspace))   // V30.1: Safari-vegen
             #endif
             .padding(.vertical, pageFloats ? pageGutter : 0).padding(.trailing, pageFloats ? pageGutter : 0)
             .animation(theme.anim(.tabs), value: workspace.selectedID)
