@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if os(macOS)
+import AppKit
+#endif
 
 /// V29 — De tests draaien in de app zelf en delen op de Mac dus de instellingen van Tijns echte JoeToep.
 /// Deze bewaker legt alles vast vóór de eerste test en zet het na de laatste terug. Stopte een testrun halverwege
@@ -17,7 +20,22 @@ final class TestDefaultsGuard: NSObject, XCTestObservation {
         try? FileManager.default.createDirectory(at: backup.deletingLastPathComponent(), withIntermediateDirectories: true)
         (UserDefaults.standard.persistentDomain(forName: domain).map { $0 as NSDictionary } ?? [:]).write(to: backup, atomically: true)
         XCTestObservationCenter.shared.addTestObserver(self)
+        #if os(macOS)
+        // Na het starten, want AppKit zet bij het starten zijn eigen afhandeling neer.
+        DispatchQueue.main.async {
+            NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(Self.ignoreQuit(_:reply:)),
+                forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEQuitApplication))
+        }
+        #endif
     }
+    #if os(macOS)
+    /// V31.1: Dock-hulpjes (DockDoor Pro: "afsluiten na het laatste venster") sturen de testapp een stopopdracht zodra
+    /// tests vensters sluiten. Dat brak de hele run af. Alleen in de testapp negeren we die opdracht; de echte app niet.
+    @objc private func ignoreQuit(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        let pid = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value ?? 0
+        print("JoeToep-tests: stopopdracht van proces \(pid) genegeerd")
+    }
+    #endif
     func testBundleDidFinish(_ testBundle: Bundle) {
         guard let saved = NSDictionary(contentsOf: backup) as? [String: Any] else { return }
         UserDefaults.standard.setPersistentDomain(saved, forName: domain)

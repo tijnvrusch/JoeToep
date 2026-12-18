@@ -70,11 +70,20 @@ final class V29FeatureTests: XCTestCase {
         while Date() < end { if await done() { return true }; try? await Task.sleep(for: .milliseconds(80)) }
         return false
     }
+    /// V31.1: WebKit geeft soms nooit antwoord als het webproces net wegvalt; `await evaluateJavaScript` wacht dan eeuwig.
+    private func answer(_ web: WKWebView, _ script: String) async -> Bool {
+        var result: Bool?
+        web.evaluateJavaScript(script) { value, _ in if result == nil { result = value as? Bool == true } }
+        let end = Date().addingTimeInterval(3)
+        while result == nil, Date() < end { try? await Task.sleep(for: .milliseconds(20)) }
+        if result == nil { result = false; print("JoeToep-tests: geen antwoord van WebKit binnen 3 s") }
+        return result == true
+    }
     /// Laadt HTML en wacht tot `check` waar is; laadt één keer opnieuw als het webproces op een koude CI-machine traag start.
     private func load(_ web: WKWebView, _ html: String, until check: String) async -> Bool {
         for _ in 0..<2 {
             web.loadHTMLString(html, baseURL: u("https://example.com/"))
-            if await wait(25, until: { (try? await web.evaluateJavaScript(check)) as? Bool == true }) { return true }
+            if await wait(25, until: { await self.answer(web, check) }) { return true }
         }
         return false
     }
@@ -181,7 +190,7 @@ final class V29FeatureTests: XCTestCase {
         XCTAssertEqual(answer, "false,true", "een onzichtbare tab blokkeert nooit")
     }
     /// 1000 willekeurige V29-acties door elkaar; de werkruimte blijft altijd consistent en gesloten tabs blijven terug te halen.
-    func testV29WorkspaceStress() {
+    func testV29WorkspaceStress() async {
         let ws = workspace()
         for seed in [29, 290, 2900] {
         var g = SeededGenerator(seed: UInt64(seed))
@@ -210,6 +219,13 @@ final class V29FeatureTests: XCTestCase {
         }
         let again = workspace()
         XCTAssertEqual(again.closedTabs.count, ws.closedTabs.count, "gesloten tabs overleven een herstart")
+        #if os(macOS)
+        // Na al dat geweld moet een nieuwe tab nog gewoon een pagina laden.
+        let start = Date(), fresh = workspace()
+        let usable = await load(fresh.selected.session.webView, "<p id=ok>ok</p>", until: "!!document.getElementById('ok')")
+        print("JoeToep-tests: pagina na belastingstest in \(Date().timeIntervalSince(start)) s")
+        XCTAssertTrue(usable, "na de belastingstest laadt er geen pagina meer")
+        #endif
     }
 
     #if os(macOS)

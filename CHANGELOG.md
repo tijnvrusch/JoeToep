@@ -11,6 +11,7 @@
 
 **GitHub-mails**
 - Soms heeft GitHub een kwartier geen Mac vrij en breekt het de bouw af. Dat is geen fout in de app; zo'n bouw wordt nu vanzelf opnieuw geprobeerd.
+- **Tests op de Mac (geen wijziging in de app):** de testrun stopte halverwege. Oorzaak: DockDoor Pro staat op "afsluiten na het laatste venster" en stuurde de testapp een stopopdracht terwijl tests vensters sloten. De testapp negeert die nu. Ook kon een test eeuwig wachten als WebKit na de zware belastingstest geen antwoord gaf; dat wachten is nu begrensd, en de belastingstest controleert daarna dat er nog een pagina laadt.
 
 # 31.0.0 (54)
 
