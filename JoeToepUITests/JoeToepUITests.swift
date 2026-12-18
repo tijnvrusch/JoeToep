@@ -215,12 +215,10 @@ final class JoeToepUITests: XCTestCase {
     }
 
     func testNativeFullscreenAndFallbackPreferences() {
-        launch(["--skip-onboarding"])
+        launch(["--skip-onboarding", "-advancedModeV22", "<true/>"])
         let settings = app.buttons["toolbar.settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.activateControl()
         // V16: PiP internals and the Apple-player switch live in Advanced settings.
-        let mode = app.descendants(matching: .any)["settings.advancedMode"].firstMatch   // V31.2: pas zichtbaar met "alles tonen" aan
-        if mode.waitForExistence(timeout: 5), mode.value as? String == "0" { mode.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).activateControl() }
         let advanced = app.descendants(matching: .any)["settings.page.Internals & diagnostics"].firstMatch
         #if os(iOS)
         for _ in 0..<4 where !advanced.exists { app.swipeUp() }
