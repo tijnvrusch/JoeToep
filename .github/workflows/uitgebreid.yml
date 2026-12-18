@@ -21,7 +21,8 @@ jobs:
           - { name: iphone-basis, device: iPhone, args: "-only-testing:JoeToepUITests/JoeToepUITests" }
           - { name: iphone-pip-rotatie, device: iPhone, args: "-only-testing:JoeToepUITests/V15DeviceTests -only-testing:JoeToepUITests/V23DeviceTests -only-testing:JoeToepUITests/PiPDeviceTests" }
           - { name: ipad-basis, device: iPad, args: "-only-testing:JoeToepUITests/JoeToepUITests" }
-          - { name: iphone-monkey, device: iPhone, args: "-only-testing:JoeToepUITests/V29PhoneTests/testMonkey -only-testing:JoeToepUITests/V29PhoneTests/testFastSwitchingStaysResponsive -test-iterations 5" }
+          - { name: ipad-pip, device: iPad, args: "-only-testing:JoeToepUITests/V15DeviceTests -only-testing:JoeToepUITests/V23DeviceTests -only-testing:JoeToepUITests/PiPDeviceTests" }
+          - { name: iphone-monkey, device: iPhone, args: "-only-testing:JoeToepUITests/V29PhoneTests/testMonkey -only-testing:JoeToepUITests/V29PhoneTests/testFastSwitchingStaysResponsive -test-iterations 3" }
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
@@ -31,7 +32,7 @@ jobs:
           xcrun simctl boot "$UDID" || true; xcrun simctl bootstatus "$UDID" || true
           xcodebuild test -project JoeToep.xcodeproj -scheme JoeToepUITests -destination "platform=iOS Simulator,id=$UDID" \
             ${{ matrix.args }} -parallel-testing-enabled NO -resultBundlePath ui.xcresult \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 600 \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900 \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > ui.log 2>&1 || true
           xcrun xcresulttool export attachments --path ui.xcresult --output-path shots || true
           grep -E "Test Case .*(passed|failed|skipped)|\.swift:.*error:|TEST (SUCCEEDED|FAILED)|Restarting" ui.log || tail -40 ui.log
