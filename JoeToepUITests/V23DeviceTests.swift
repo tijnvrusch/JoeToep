@@ -7,6 +7,7 @@ final class V23DeviceTests: XCTestCase {
         continueAfterFailure = true
         app = XCUIApplication()
         app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO", "--skip-onboarding"]
+        try skipWithoutPiP()
     }
     private func attach(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot)
@@ -20,6 +21,7 @@ final class V23DeviceTests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.v23Activate()
         let page = app.descendants(matching: .any)["settings.page.Sync & devices"].firstMatch
+        for _ in 0..<4 where !page.exists { app.swipeUp() }
         XCTAssertTrue(page.waitForExistence(timeout: 5))
         page.v23Activate()
         let toggle = app.descendants(matching: .any)["settings.autoDeviceSwitch"].firstMatch

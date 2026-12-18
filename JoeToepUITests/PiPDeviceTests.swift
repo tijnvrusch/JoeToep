@@ -1,5 +1,6 @@
 import XCTest
 final class PiPDeviceTests: XCTestCase {
+    override func setUpWithError() throws { try skipWithoutPiP() }
     @MainActor func testAutomaticInlinePiPSurvivesBackgroundAndReturnsPlaying() throws {
         #if os(iOS)
         // Known WebKit limit (V10 analysis): with MediaSource, iOS only prepares automatic PiP for

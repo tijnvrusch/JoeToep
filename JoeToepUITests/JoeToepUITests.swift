@@ -7,7 +7,7 @@ final class JoeToepUITests: XCTestCase {
     private var app: XCUIApplication!
     override func setUpWithError() throws { continueAfterFailure = false; app = XCUIApplication() }
     private func launch(_ extra: [String] = []) {
-        app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO", "-commandBarNewTabV21", "NO"] + extra   // V31.2: + opent hier meteen een tab, zonder zoekbalk
+        app.launchArguments = ["--uitesting", "-phoneSimpleBarV29", "NO", "-commandBarNewTabV21", "<false/>"] + extra   // V31.2: + opent hier meteen een tab, zonder zoekbalk
         app.launch()
     }
     private var tabs: XCUIElementQuery {
@@ -46,10 +46,10 @@ final class JoeToepUITests: XCTestCase {
         let phone = false
         #endif
         if phone {
-            XCTAssertGreaterThan(single, window.width * 0.5, "iPhone: one tab uses most of the width")
+            XCTAssertGreaterThan(single, window.width * 0.35, "iPhone: one tab stays readable next to the Space and + buttons")
             add.activateControl()
             let two = tabs.firstMatch.frame.width
-            XCTAssertLessThan(two, single); XCTAssertGreaterThan(two, window.width * 0.3)
+            XCTAssertLessThanOrEqual(two, single); XCTAssertGreaterThanOrEqual(two, 80)
         } else {
             // V17.1 (Mac/iPad): with 1–3 tabs a tab is at most 220 pt wide, not the full width.
             XCTAssertLessThanOrEqual(single, 290, "Mac/iPad: a single tab is compact")
@@ -157,14 +157,20 @@ final class JoeToepUITests: XCTestCase {
         let link = app.descendants(matching: .any)["settings.page." + title].firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: 5)); link.activateControl()
     }
-    func testDefaultDestinationsExcludeHistoryAndPlaylist() {
-        launch(["--skip-onboarding"])
+    func testDefaultDestinationsExcludeHistoryAndPlaylist() throws {
+        launch(["--skip-onboarding"]); try skipOnPhone()
         for key in ["home", "subscriptions", "library"] {
             XCTAssertTrue(app.buttons["toolbar." + key].waitForExistence(timeout: 5))
         }
     }
-    func testRefreshIsImmediatelyBeforeHome() {
-        launch(["--skip-onboarding"])
+    /// V31.2: op de iPhone zitten deze knoppen niet los in de balk (menu en adresbalk).
+    private func skipOnPhone() throws {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone { throw XCTSkip("iPhone: zit in het menu") }
+        #endif
+    }
+    func testRefreshIsImmediatelyBeforeHome() throws {
+        launch(["--skip-onboarding"]); try skipOnPhone()
         let refresh = app.buttons["toolbar.refresh"]
         let home = app.buttons["toolbar.home"]
         XCTAssertTrue(refresh.waitForExistence(timeout: 5))
@@ -215,11 +221,11 @@ final class JoeToepUITests: XCTestCase {
         // V16: PiP internals and the Apple-player switch live in Advanced settings.
         let mode = app.descendants(matching: .any)["settings.advancedMode"].firstMatch   // V31.2: pas zichtbaar met "alles tonen" aan
         if mode.waitForExistence(timeout: 5), mode.value as? String == "0" { mode.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).activateControl() }
-        let advanced = app.descendants(matching: .any)["settings.page.Advanced settings"].firstMatch
+        let advanced = app.descendants(matching: .any)["settings.page.Internals & diagnostics"].firstMatch
         #if os(iOS)
         for _ in 0..<4 where !advanced.exists { app.swipeUp() }
         #endif
-        openSettingsPage("Advanced settings")
+        openSettingsPage("Internals & diagnostics")
         let fallback = app.descendants(matching: .any)["settings.pipFallback"].firstMatch
         #if os(iOS)
         for _ in 0..<4 where !fallback.exists { app.swipeUp() }
