@@ -3,12 +3,26 @@ import WebKit
 /// V17 — wist cookies, cache en alle andere websitegegevens van JoeToep.
 /// `WKWebsiteDataStore.default()` is de gedeelde opslag van alle normale tabs.
 /// `allWebsiteDataTypes()` = cookies, cache, localStorage, IndexedDB, service workers, …
+extension SpaceProfiles {
+    /// V31: Space verwijderd → zijn profiel vergeten en de opslag wissen (zodra geen tab hem meer gebruikt).
+    @MainActor static func forget(_ space: UUID) {
+        guard has(space) else { return }
+        set(space, false)
+        WKWebsiteDataStore(forIdentifier: space).removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
+    }
+}
 @MainActor
 enum PrivacyCleaner {
     /// Wist alles sinds 1 januari 1970 (dus: alles) en roept daarna `done` aan.
     static func clearAll(done: @escaping () -> Void = {}) {
-        WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
-                                                modifiedSince: .distantPast, completionHandler: done)
+        // V31: ook de eigen profielen van Spaces (V30.2) — die werden overgeslagen, dus je bleef daar ingelogd.
+        let stores = [WKWebsiteDataStore.default()] + SpaceProfiles.ids().compactMap(UUID.init).map { WKWebsiteDataStore(forIdentifier: $0) }
+        let group = DispatchGroup()
+        for store in stores {
+            group.enter()
+            store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) { group.leave() }
+        }
+        group.notify(queue: .main) { done() }
     }
     /// "Wissen bij afsluiten": tijdens het afsluiten kunnen we niet op WebKit wachten (de app zou
     /// dan bevriezen). Daarom zetten we bij afsluiten een vlag, en wissen we bij de VOLGENDE start,

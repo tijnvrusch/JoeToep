@@ -345,6 +345,8 @@ struct SidebarTabRow: View {
     /// V22: naar deze tab wisselen (voor het geluid-icoontje).
     var select: (() -> Void)? = nil
     @State private var hovering = false
+    @State private var showPreview = false             // V31
+    @State private var previewTask: Task<Void, Never>?
     @Environment(\.joeToepTheme) private var theme
 
     var body: some View {
@@ -385,9 +387,21 @@ struct SidebarTabRow: View {
         }
         .contentShape(Rectangle())
         #if os(macOS)
-        .onHover { hovering = $0 }
-        #endif
+        .onHover { inside in
+            hovering = inside
+            // V31 (Arc): muis even stil op een tab → klein voorbeeld van de pagina ernaast.
+            previewTask?.cancel()
+            guard inside, !selected, V31Prefs.hoverPreview else { showPreview = false; return }
+            previewTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(550))
+                if !Task.isCancelled && hovering { showPreview = true }
+            }
+        }
+        .onDisappear { previewTask?.cancel(); showPreview = false }
+        .popover(isPresented: $showPreview, arrowEdge: .trailing) { TabHoverPreview(tab: tab) }
+        #else
         .help(tab.fullTitle)
+        #endif
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
@@ -398,6 +412,30 @@ struct SidebarTabRow: View {
         return NavigationPolicy.isPlaybackPage(tab.currentURL) ? "play.rectangle" : "globe"
     }
 }
+
+enum V31Prefs {
+    static let hoverKey = "tabHoverPreviewV31"
+    static var hoverPreview: Bool { UserDefaults.standard.object(forKey: hoverKey) as? Bool ?? true }
+}
+#if os(macOS)
+/// V31: voorbeeld van een tab in de zijbalk (het plaatje dat het taboverzicht ook gebruikt).
+struct TabHoverPreview: View {
+    @ObservedObject var tab: BrowserTab
+    @ObservedObject private var previews = TabPreviewStore.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let image = previews.images[tab.id] {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fill).frame(width: 260, height: 160, alignment: .top)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            Text(tab.fullTitle).font(.callout.weight(.medium)).lineLimit(2)
+            if let host = tab.currentURL?.host { Text(host.replacingOccurrences(of: "www.", with: "")).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(10).frame(width: 280, alignment: .leading)
+        .allowsHitTesting(false)
+    }
+}
+#endif
 
 /// Vastgezette tab als tegel (bovenaan de zijbalk).
 struct PinnedTile: View {

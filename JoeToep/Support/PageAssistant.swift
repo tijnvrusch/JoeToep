@@ -101,6 +101,10 @@ final class PageAssistantModel: ObservableObject {
             .filter { !$0.isEmpty }
     }
 
+    /// V31: antwoord over meerdere bronnen ("Browse for Me"); nil zonder Apple Intelligence.
+    static func appleAnswer(_ question: String, over page: PageContent) async -> String? {
+        await appleResponse(mode: .question, page: page, question: question, count: 5)?.joined(separator: " ")
+    }
     private static func appleResponse(mode: PageDigest.Mode, page: PageContent, question: String?, count: Int) async -> [String]? {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, macOS 26.0, *) {

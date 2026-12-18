@@ -493,6 +493,7 @@ final class WebSession: NSObject, ObservableObject {
         }
         // V17: volg-parameters (utm_, fbclid, si …) uit het adres halen vóór het laden.
         if settings.stripTrackingParameters { url = TrackingParameters.clean(url) }
+        playbackSession.prewarm(isPlaybackPage: NavigationPolicy.isPlaybackPage(url), visible: isVisibleTab, appActive: applicationActive)   // V31
         lastRequestedURL = url; failedNavigationURL = nil; networkRetryCount = 0
         networkRetryTask?.cancel()
         navigate { [weak self] in self?.webView.load(URLRequest(url: url, timeoutInterval: 30)) }
@@ -804,8 +805,7 @@ final class WebSession: NSObject, ObservableObject {
         }
     }
 
-    /// V29.3.3: video waarvoor de audiosessie al vooraf geactiveerd is.
-    private var prewarmedVideoID = 0
+    private var fullscreenRetryVideo = 0   // V31
     private func recordLifecycle(_ event: String) {
         #if DEBUG
         NSLog("V10PiP %@", event)
@@ -898,6 +898,10 @@ final class WebSession: NSObject, ObservableObject {
         // Never duplicate an active/in-flight request and never start a paused video.
         #if os(iOS)
         scheduleNativeShadowSuspension()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in   // V31
+            guard let self else { return }
+            self.playbackSession.releaseIfIdle(inPiP: self.isInPictureInPicture, appActive: self.applicationActive)
+        }
         if nativeOwnsAutomaticPiP() || nativePiPActive { return }
         #endif
         guard settings.automaticPiP, !attemptedAutomaticInEpisode, !pip.isActive, !pip.isRequesting,
@@ -922,7 +926,7 @@ final class WebSession: NSObject, ObservableObject {
                 OrientationCoordinator.ensurePortraitIfNeeded()   // V30
             }
         }
-        playbackSession.checkRoute(reason: "app active")
+        prewarmAudio()   // V31
         #endif
         if settings.automaticFullscreen && !pip.isActive && !pip.isRequesting {
             fulfillAutomaticFullscreen()
@@ -1835,8 +1839,15 @@ final class WebSession: NSObject, ObservableObject {
             }
         }
         #else
-        OrientationCoordinator.expectFullscreen()   // V24
-        webView.evaluateJavaScript("window.JoeToepPreferences?.fulfillFullscreenRequest()", completionHandler: nil)
+        // V31: in dezelfde tel als het begin van de video opent iOS geen fullscreen-venster (de pagina denkt dan
+        // van wel). Even laten spelen; de pagina controleert daarna zelf of fullscreen nog gewenst is.
+        let serial = navigationSerial
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            guard let self, self.navigationSerial == serial, self.applicationActive, self.isVisibleTab,
+                  !self.pip.isActive, !self.pip.isRequesting, !self.isFullscreen else { return }
+            OrientationCoordinator.expectFullscreen()   // V24
+            self.webView.evaluateJavaScript("window.JoeToepPreferences?.fulfillFullscreenRequest()", completionHandler: nil)
+        }
         #endif
     }
 
@@ -2843,14 +2854,25 @@ final class WebSession: NSObject, ObservableObject {
                     recordLifecycle("fullscreen: auto-rotate to landscape")
                     OrientationCoordinator.beginFullscreenLandscape(appWindow: event.stage)
                 }
-            } else if settings.rotateOnFullscreen && !pip.isActive && !pip.isRequesting {
-                orientationTask?.cancel()
-                let rotateDelay = settings.animationsOff ? 0 : (settings.instantTransitions ? 60 : 200)
-                orientationTask = Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .milliseconds(rotateDelay))
-                    guard !Task.isCancelled, let self, self.isFullscreen, self.applicationActive,
-                          !self.pip.isActive, !self.pip.isRequesting else { return }
-                    OrientationCoordinator.requestLandscape()
+            }
+            // V31: meldt de pagina fullscreen maar kwam er geen venster? Dan terug naar inline en de klem eraf.
+            if UIDevice.current.userInterfaceIdiom == .phone && !event.stage && !isTestMode {
+                let token = event.videoID
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+                    guard let self, self.isFullscreen, !self.isVideoStage, self.videoID == token, self.applicationActive,
+                          !self.pip.isActive, !self.pip.isRequesting, !OrientationCoordinator.hasVideoFullscreenWindow else { return }
+                    self.recordLifecycle("fullscreen without a window → repair")
+                    OrientationCoordinator.endFullscreenLandscape(returnToPortrait: true)
+                    self.webView.evaluateJavaScript("window.JoeToepMedia?.repairFullscreen?.()", completionHandler: nil)
+                    // Eén nieuwe poging voor deze video.
+                    guard self.fullscreenRetryVideo != token else { return }
+                    self.fullscreenRetryVideo = token
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+                        guard let self, !self.isFullscreen, self.isPlaying, self.videoID == token, self.applicationActive,
+                              self.isVisibleTab, !self.pip.isActive, !self.pip.isRequesting else { return }
+                        OrientationCoordinator.expectFullscreen()
+                        self.webView.evaluateJavaScript("window.JoeToepMedia?.fullscreen?.()", completionHandler: nil)
+                    }
                 }
             }
             #endif
@@ -2945,8 +2967,7 @@ final class WebSession: NSObject, ObservableObject {
             return
         }
         webView.stopLoading()
-        WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
-            modifiedSince: .distantPast) { [weak self] in
+        PrivacyCleaner.clearAll { [weak self] in   // V31: alle profielen
                 guard let self else { return }
                 self.showNotice(.success, "Website data cleared", "Cookies, cache and local website storage were removed.")
                 self.goHome()
@@ -2962,11 +2983,15 @@ final class WebSession: NSObject, ObservableObject {
         notice = nil
     }
 
+    /// V31: AirPods al laten wisselen terwijl de video laadt (zie AudioPolicy).
+    private func prewarmAudio() {
+        playbackSession.prewarm(isPlaybackPage: NavigationPolicy.isPlaybackPage(webView.url ?? currentURL), visible: isVisibleTab, appActive: applicationActive)
+    }
     private func refreshNavigationState() {
         canGoBack = webView.canGoBack; canGoForward = webView.canGoForward
         let changed = currentURL != webView.url
         currentURL = webView.url
-        if changed { updateSponsorBlock(); scheduleHistoryRecord() }
+        if changed { updateSponsorBlock(); scheduleHistoryRecord(); prewarmAudio() }
     }
     private func openExternally(_ url: URL) {
         guard ["https", "http", "mailto", "tel", "sms", "facetime"].contains(url.scheme?.lowercased() ?? "") else { return }

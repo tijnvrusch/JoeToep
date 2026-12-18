@@ -53,7 +53,7 @@ struct CommandBarOverlay: View {
     private var platform: MediaPlatform { token ?? MediaPlatform.resolved(defaultPlatformRaw, engine: settings.searchEngine) }
 
     enum Suggestion: Identifiable {
-        case open(URL), search(MediaPlatform, String), tab(BrowserTab), item(LibraryItem, String), command(PaletteCommand), site(SearchShortcut, String)
+        case open(URL), search(MediaPlatform, String), tab(BrowserTab), item(LibraryItem, String), command(PaletteCommand), site(SearchShortcut, String), browse(String)
         var id: String {
             switch self {
             case .open(let u): "open:" + u.absoluteString
@@ -62,6 +62,7 @@ struct CommandBarOverlay: View {
             case .item(let i, let kind): kind + ":" + i.url.absoluteString
             case .command(let c): "cmd:" + c.title
             case .site(let s, let q): "site:\(s.keyword):\(q)"
+            case .browse(let q): "browse:" + q
             }
         }
     }
@@ -94,6 +95,8 @@ struct CommandBarOverlay: View {
         if token == nil, let hit = SearchShortcuts.match(q, in: SearchShortcuts.load()) { list.append(.site(hit.shortcut, hit.query)) }
         // V29: een volledig webadres ga je niet zoeken.
         if !(token == nil && q.contains("://") && MediaPlatform.directURL(q) != nil) { list.append(.search(platform, q)) }
+        // V31: Arc Search — JoeToep leest de beste pagina's en maakt één overzicht.
+        if token == nil, q.count >= 3, MediaPlatform.directURL(q) == nil, V26Prefs.assistantEnabled(), !workspace.selected.isPrivate { list.append(.browse(q)) }
         list += commandMatches.map(Suggestion.command)
         let lower = q.lowercased()
         if CommandBarPrefs.showTabs {
@@ -375,6 +378,9 @@ struct CommandBarOverlay: View {
                 Text(item.url.host ?? "").font(.caption).foregroundStyle(theme.secondary).lineLimit(1)
             case .site(let s, let q):
                 icon("magnifyingglass"); Text("Search \(s.name) for “\(q)”").lineLimit(1); Spacer()
+            case .browse(let q):
+                icon("sparkle.magnifyingglass"); Text("Browse for Me: “\(q)”").lineLimit(1); Spacer()
+                Text("Overview").font(.caption).foregroundStyle(theme.secondary)
             case .command(let c):
                 icon(c.symbol); Text(c.title).lineLimit(1); Spacer()
                 Text("Action").font(.caption).foregroundStyle(theme.secondary)
@@ -414,6 +420,7 @@ struct CommandBarOverlay: View {
         case .tab(let tab): workspace.select(tab); close()
         case .item(let item, _): open(item.url)
         case .site(let s, let q): if let url = s.url(for: q) { open(url) } else { close() }
+        case .browse(let q): close(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { workspace.browseQuery = q }
         case .command(let c): close(); DispatchQueue.main.async { c.run(workspace) }
         }
     }

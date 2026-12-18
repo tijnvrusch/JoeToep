@@ -17,12 +17,56 @@
   const config = Object.assign({ enabled: false, skip: false, fastForward: false, prune: false, pruneFeed: false, dismissWarnings: false, cosmetic: false },
     window.JOETOEP_ADSHIELD || {});
   // Telt hoe vaak we elke actie hebben uitgevoerd, zodat de app dit kan tonen aan de gebruiker.
-  const stats = { skipped: 0, fastForwarded: 0, pruned: 0, feedPruned: 0, warnings: 0 };
-  // Als adblokkeren helemaal uitstaat, zetten we alleen de (lege) publieke API klaar en stoppen we.
-  if (!config.enabled) {
-    window.JoeToepAdShield = Object.freeze({ config: () => ({ ...config }), stats: () => ({ ...stats }) });
-    return;
+  const stats = { skipped: 0, fastForwarded: 0, pruned: 0, feedPruned: 0, warnings: 0, promos: 0 };
+  // V31: YouTube's eigen reclame voor de YouTube-app ("Get the best experience – Watch in YouTube app").
+  // Die opent vanzelf en roept zelf pauseVideo() aan. In fullscreen of PiP zie je het venster niet: je ziet alleen een
+  // video die zomaar pauzeert. We halen het uit de gegevens vóór YouTube het kan tonen. Toestemmingsvensters
+  // (consent) en alles wat je zelf opent blijven staan. Dit werkt los van de adblocker-instelling.
+  // Alleen op iPhone/iPad: de Mac-site toont dit venster niet.
+  const calm = Boolean(window.JOETOEP_MOBILE);
+  const api = () => Object.freeze({ config: () => ({ ...config }), stats: () => ({ ...stats }) });
+  if (!config.enabled && !calm) { window.JoeToepAdShield = api(); return; }
+  const PROMO_KEYS = ['upsellDialogRenderer', 'bottomSheetOverlayRenderer', 'mealbarPromoRenderer', 'commandWrapperPromoRenderer'];
+  const hasPromo = text => calm && typeof text === 'string' && PROMO_KEYS.some(key => text.includes('"' + key + '"'));
+  function stripPromo(obj) {
+    const roots = Array.isArray(obj) ? obj : [obj];
+    for (const root of roots) for (const target of [root, root?.response, root?.playerResponse, root?.response?.playerResponse]) {
+      if (!target || typeof target !== 'object') continue;
+      for (const [holder, name] of [[target, 'overlay'], [target.auxiliaryUi, 'messageRenderers']]) {
+        const box = holder?.[name];
+        if (!box || typeof box !== 'object') continue;
+        for (const key of PROMO_KEYS) if (Object.prototype.hasOwnProperty.call(box, key)) { delete box[key]; stats.promos++; }
+        if (!Object.keys(box).length) delete holder[name];
+      }
+    }
+    return obj;
   }
+  // Vangnet als YouTube de gegevens anders aanlevert: pauzeert de SITE de hoofdvideo zonder dat jij iets aanraakte
+  // en staat er direct daarna een venster open, dan sluiten we dat en speelt de video verder.
+  let gestureAt = 0;
+  for (const name of ['pointerdown', 'touchstart', 'keydown', 'click'])
+    window.addEventListener(name, e => { if (e.isTrusted) gestureAt = Date.now(); }, true);
+  const promoLayer = () => {
+    const layer = document.querySelector('ytm-bottom-sheet-overlay-renderer, #global-fullscreen-overlay .dialog-container, #global-fullscreen-overlay ytm-upsell-dialog-renderer');
+    if (!layer || layer.querySelector('form, iframe, [class*="onsent"]')) return null;
+    // Alleen een venster dat je naar de app stuurt; vragen van YouTube zelf laten we staan.
+    return /youtube[\s-]*app|app[\s-]*youtube/i.test(layer.textContent || '') || layer.matches('ytm-bottom-sheet-overlay-renderer') ? layer : null;
+  };
+  if (calm) window.addEventListener('pause', e => {
+    const v = e.target, at = Date.now();
+    if (!(v instanceof HTMLVideoElement) || v.ended || at - gestureAt < 1500) return;
+    let tries = 0;
+    const check = () => {
+      if (gestureAt > at || !v.paused || v.ended || !v.isConnected) return;
+      const layer = promoLayer();
+      if (!layer) { if (++tries < 10) setTimeout(check, 120); return; }
+      const close = layer.querySelector('[aria-label*="lose" i], [aria-label*="luit" i], button[class*="lose"]');
+      if (close) close.click(); else (layer.closest('#global-fullscreen-overlay') || layer).remove();
+      stats.promos++;
+      setTimeout(() => { if (v.paused && !v.ended && gestureAt <= at) v.play()?.catch?.(() => {}); }, 60);
+    };
+    setTimeout(check, 0);
+  }, true);
   // Dit zijn de sleutels in YouTube's eigen data-objecten die advertentie-plaatsen beschrijven.
   const PLAYER_KEYS = ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams'];
   // Snelle check (op de rauwe tekst, vóór het JSON.parse'en) of een stuk data überhaupt
@@ -74,11 +118,14 @@
   // Combineert beide opschoon-stappen: altijd de speler-advertenties weg, en als
   // pruneFeed aanstaat ook de feed-advertenties.
   function clean(obj) {
+    if (calm) stripPromo(obj);
+    if (!config.enabled || !config.prune) return obj;
     prunePlayer(obj);
     if (config.pruneFeed) pruneFeed(obj);
     return obj;
   }
-  if (config.prune) {
+  const interesting = text => hasPromo(text) || (config.enabled && config.prune && hasAdKeys(text));
+  if (calm || config.prune) {
     // We "hooken" (vervangen) de ingebouwde JSON.parse-functie door onze eigen versie die
     // eerst normaal parset en daarna, als het om speler-data lijkt te gaan, de advertenties
     // eruit haalt. YouTube gebruikt zelf JSON.parse om zijn data te lezen, dus zo grijpen
@@ -86,7 +133,7 @@
     const nativeParse = JSON.parse;
     const parse = function(text, reviver) {
       const result = nativeParse.call(this, text, reviver);
-      try { if (hasAdKeys(text)) clean(result); } catch (_) {}
+      try { if (interesting(text)) clean(result); } catch (_) {}
       return result;
     };
     // We doen ons best om onze vervangfunctie te vermommen als de originele (naam en
@@ -105,7 +152,7 @@
       try {
         Object.defineProperty(window, name, { configurable: true, enumerable: true,
           get() { return stored; },
-          set(value) { try { stored = name === 'ytInitialData' ? (config.pruneFeed ? (pruneFeed(value), value) : value) : clean(value); } catch (_) { stored = value; } } });
+          set(value) { try { stored = name === 'ytInitialData' ? (calm && stripPromo(value), config.enabled && config.prune && config.pruneFeed ? (pruneFeed(value), value) : value) : clean(value); } catch (_) { stored = value; } } });
       } catch (_) {}
     }
     // Ook de ingebouwde fetch-functie (waarmee de pagina later, zonder herladen, nieuwe
@@ -125,7 +172,7 @@
           // response.clone() maakt een kopie van de respons, zodat we de tekst kunnen lezen
           // zonder de originele respons "op te maken" (een Response kan maar één keer gelezen worden).
           const text = await response.clone().text();
-          if (!hasAdKeys(text)) return response;
+          if (!interesting(text)) return response;
           // De opgeschoonde data weer terug in een nieuwe Response stoppen, met dezelfde
           // status en headers, zodat YouTube niets merkt behalve dat de advertenties weg zijn.
           const body = JSON.stringify(clean(nativeParse(text)));
@@ -137,6 +184,8 @@
     }
   }
   // Cosmetic: overlay banners and companion slots inside the player.
+  // V31: adblocker uit → hierna volgt alleen nog advertentiewerk.
+  if (!config.enabled) { window.JoeToepAdShield = api(); return; }
   function installStyle() {
     if (!config.cosmetic || document.getElementById('joetoep-adshield-style')) return;
     const style = document.createElement('style');

@@ -30,3 +30,11 @@
 - 120 Hz: `CADisableMinimumFrameDurationOnPhone` in `JoeToep/Info.plist`.
 - `PressStyle` (Design/Motion.swift) voor knoppen. De selectie in de zijbalk gebruikt `matchedGeometryEffect` met één naamruimte per pagina.
 - De downloadtest draait alleen nog op de Mac: WebKit bleef in de iOS-simulator van CI soms hangen.
+
+## V31.0 (18 december 2026)
+- **Pauzes op iPhone**: oorzaak was YouTube's app-reclame (`response.overlay.upsellDialogRenderer` / `bottomSheetOverlayRenderer`), die zelf `pauseVideo()` aanroept. `adShield.js` haalt die uit de data (`stripPromo`, alleen mobiel, los van de adblocker) en heeft een vangnet op het `pause`-event.
+- **AirPods**: `AudioPolicy` + `PlaybackSessionController.prewarm` activeren de sessie vóór het eerste geluid, nooit tijdens afspelen. Uit te zetten met default `audioPrewarmV31`. Niet met echte AirPods getest door Claude.
+- **Meten op de iPhone**: `Library/Caches/audio-log.txt` in de app-container: `xcrun devicectl device copy from --device <id> --domain-type appDataContainer --domain-identifier nl.tijn.JoeToep --source Library/Caches/audio-log.txt --destination …`.
+- **Fullscreen**: WebKit's fullscreen-venster heeft op iOS 27 `windowLevel` 9. Automatisch fullscreen wacht 0,45 s; `repairFullscreen` herstelt een fullscreen zonder venster.
+- **Browse for Me**: `Models/BrowseForMe.swift` (puur), `Support/BrowseForMeModel.swift`, `Views/BrowseForMeView.swift`; ingang in de zoekbalk.
+- Op Tijns iPhone stond `animationStyleV15 = off`; V31 zet dat één keer op `smooth`.

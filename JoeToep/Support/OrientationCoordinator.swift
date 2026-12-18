@@ -26,7 +26,10 @@ enum OrientationCoordinator {
     // MARK: V23.1 — automatisch draaien bij fullscreen (iPhone), óók met rotatievergrendeling aan
     /// Instelling "Auto-rotate fullscreen" (standaard aan, per apparaat).
     static var autoRotateEnabled: Bool {
-        UserDefaults.standard.object(forKey: autoRotateKey) as? Bool ?? true
+        // V31: er waren twee instellingen voor hetzelfde. Met deze uit en "Rotate fullscreen to landscape" aan liep
+        // het draaien via een oud pad met losse verzoeken: schokkerig, en soms bleef de app liggend staan.
+        (UserDefaults.standard.object(forKey: autoRotateKey) as? Bool ?? true) ||
+            (UserDefaults.standard.object(forKey: "rotateOnFullscreen") as? Bool ?? true)
     }
     static let autoRotateKey = "autoRotateFullscreenV231"
     /// Zolang dit aan staat (fullscreen, automatisch gedraaid) mag de interface alleen landscape zijn.
@@ -73,6 +76,11 @@ enum OrientationCoordinator {
     static var videoContextActive = false
     /// Een fullscreen-verzoek is net gedaan (knop, automatisch, terug uit PiP).
     private static var fullscreenExpectedUntil: Date?
+    /// V31: staat er nu echt een fullscreen-videovenster?
+    static var hasVideoFullscreenWindow: Bool {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .contains { !$0.isHidden && isVideoFullscreenWindow($0) }
+    }
     static func expectFullscreen() {
         guard UIDevice.current.userInterfaceIdiom == .phone, autoRotateEnabled else { return }
         fullscreenExpectedUntil = Date().addingTimeInterval(2)
@@ -82,7 +90,9 @@ enum OrientationCoordinator {
     /// Is dit (vermoedelijk) het fullscreen-venster van WebKit/AVKit? Toetsenbord-, tekst-, menu- en
     /// meldingsvensters tellen nooit mee.
     static func isVideoFullscreenWindow(_ window: UIWindow?) -> Bool {
-        guard let window, window.windowLevel == .normal, !isAppInterfaceWindow(window) else { return false }
+        // V31: sinds iOS 26/27 zet WebKit dit venster net ónder het tekstvenster (niveau 9 i.p.v. 0). Met alleen
+        // "niveau 0" werd het niet herkend: de draai naar landscape werd dan geweigerd of kwam te laat.
+        guard let window, window.windowLevel.rawValue >= 0, window.windowLevel.rawValue < 10, !isAppInterfaceWindow(window) else { return false }
         let name = String(describing: type(of: window)) + "|" + window.rootViewController.map { String(describing: type(of: $0)) }.orEmpty
         for bad in ["Keyboard", "TextEffects", "Remote", "Alert", "Menu", "Callout", "Status", "Sheet", "Edit"] where name.contains(bad) { return false }
         return true
@@ -156,6 +166,10 @@ enum OrientationCoordinator {
                 MainActor.assumeIsolated {
                     guard let scene = activeScene() else { return }
                     if done(scene.interfaceOrientation) { return }
+                    // V31: het video-venster ligt al goed (iOS draait alleen dát venster) → geen extra verzoek.
+                    if mask == .landscape, scene.windows.contains(where: { w in
+                        guard !w.isHidden, isVideoFullscreenWindow(w), let v = w.rootViewController?.presentedViewController?.view ?? w.rootViewController?.view else { return false }
+                        return v.bounds.width > v.bounds.height }) { return }
                     if mask == .landscape && !fullscreenLandscape { return }        // intussen gesloten
                     log?("rotation retry (\(mask == .landscape ? "landscape" : "portrait"), \(delay) s)")
                     request(mask)

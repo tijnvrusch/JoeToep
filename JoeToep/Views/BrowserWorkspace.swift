@@ -1458,6 +1458,7 @@ final class BrowserWorkspace: ObservableObject {
     @Published var showAssistant = false
     /// V28: downloadsvenster (⌥⌘L).
     @Published var showDownloads = false
+    @Published var browseQuery: String?   // V31: "Browse for Me"
     /// Boost-bewerker voor de huidige site.
     @Published var showBoostEditor = false
     private var lastSelectedBySpace: [UUID: UUID] = [:]
@@ -1582,6 +1583,7 @@ final class BrowserWorkspace: ObservableObject {
             spaces = result.spaces
             if !spaces.contains(where: { $0.id == activeSpaceID }) { activeSpaceID = result.fallback; SpaceStore.saveActive(result.fallback) }
             lastSelectedBySpace[id] = nil
+            SpaceProfiles.forget(id)   // V31: eigen logins/cookies van die Space ook opruimen
             persist()
         }
     }
@@ -2130,6 +2132,17 @@ struct PlayerShellView: View {
                 #if os(macOS)
                 .frame(minWidth: 480, idealWidth: 560, minHeight: 360, idealHeight: 480)
                 #endif
+        }
+        .sheet(isPresented: Binding(get: { workspace.browseQuery != nil }, set: { if !$0 { workspace.browseQuery = nil } })) {
+            if let query = workspace.browseQuery {
+                BrowseForMeView(workspace: workspace, query: query) { MediaPlatform.resolved("auto", engine: settings.searchEngine).url(for: query, webEngine: settings.searchEngine) }
+                    .environment(\.joeToepTheme, theme)
+                    .preferredColorScheme(theme.style.colorScheme)
+                    .tint(theme.accent)
+                    #if os(macOS)
+                    .frame(minWidth: 520, idealWidth: 640, minHeight: 460, idealHeight: 640)
+                    #endif
+            }
         }
         .sheet(isPresented: $workspace.showBoostEditor) {
             BoostEditorView(workspace: workspace, session: workspace.selected.session)

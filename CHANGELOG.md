@@ -1,3 +1,34 @@
+# 31.0.0 (54)
+
+**Video pauzeert niet meer zomaar (iPhone)**
+- Wat je merkte: een video pauzeerde na een paar seconden of vlak na het openen van fullscreen, en speelde soms daarna verder.
+- Oorzaak: YouTube opent vanzelf een reclamevenster voor zijn eigen app ("Get the best experience – Watch in YouTube app") en pauzeert daarbij zelf de video. In fullscreen en PiP zie je dat venster niet. De verklaring in 30.0 (JoeToep's eigen audio-activering) klopte niet.
+- Oplossing: JoeToep haalt dat venster uit de paginagegevens voordat YouTube het kan tonen, ook met de adblocker uit. Komt het er toch, dan sluit JoeToep het en speelt de video door. Een pauze van jezelf en toestemmingsvensters blijven ongemoeid.
+
+**Geluid direct op je AirPods (iPhone)**
+- Wat je merkte: de eerste seconden kwam het geluid uit de iPhone-luidspreker, daarna pas uit de AirPods.
+- Oorzaak: iOS laat AirPods pas wisselen als er geluid begint. In 29.3.3 zette JoeToep de audio al vooraf klaar; dat is er in 30.0 ten onrechte weer uitgehaald.
+- Oplossing: het vooraf klaarzetten is terug, zodra je een video opent. Nooit als er al iets speelt, hier of in een andere app, dus muziek uit een andere app wordt er niet door gestopt. De app laat de audio los als je weggaat en er niets speelt.
+- JoeToep houdt nu een klein audiologboek op het toestel bij (route, onderbrekingen, pauzes; geen adressen of titels), zodat een volgend probleem te meten is.
+
+**Fullscreen en draaien (iPhone)**
+- Automatisch fullscreen na een tik op ▶ opende vaak niet: het verzoek kwam in dezelfde tel als het begin van de video, en soms dubbel. De pagina dacht dan dat hij fullscreen was en de app bleef om landscape vragen. Nu wacht JoeToep een halve tel, vraagt het één keer, en herstelt het zichzelf als er geen venster komt.
+- Het fullscreen-venster van nieuwe iOS-versies werd niet herkend, waardoor de draai naar landscape werd geweigerd.
+- Er waren twee instellingen voor hetzelfde draaien, met twee verschillende paden. Dat is nu één pad.
+
+**Animaties stonden uit (iPhone)**
+- Op de iPhone stond "Animaties" nog op Uit. Daardoor was geen enkele verbetering aan animaties te zien. Ze gaan bij deze versie één keer weer aan; zet je ze daarna zelf uit, dan blijft dat zo.
+
+**Browse for Me (iPhone, iPad en Mac, zoals Arc Search)**
+- Typ een vraag in de zoekbalk en kies "Browse for Me". JoeToep zoekt, leest tot vijf pagina's en maakt één overzicht met genummerde bronnen. Tik op een punt om de bron te openen.
+- Het samenvatten gebeurt op je toestel (Apple Intelligence als die er is, anders de ingebouwde methode). Je vraag gaat naar DuckDuckGo; de pagina's worden zonder cookies opgehaald. Niet beschikbaar in privétabs.
+
+**Tabvoorbeeld in de zijbalk (Mac, zoals Arc)**
+- Houd de muis even stil op een tab: ernaast verschijnt een klein voorbeeld van de pagina.
+
+**Profielen per Space**
+- "Websitegegevens wissen" sloeg Spaces met een eigen profiel over, waardoor je daar ingelogd bleef. Die worden nu ook gewist, en een verwijderde Space neemt zijn profiel mee.
+
 # 30.2.0 (53)
 
 **Eigen profiel per Space (Mac, iPhone, iPad, zoals Arc)**

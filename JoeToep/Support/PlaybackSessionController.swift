@@ -21,43 +21,57 @@ final class PlaybackSessionController {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.configureCategory()
-                // V29.3.2: na een reset van de mediadiensten opnieuw activeren als er iets speelde,
-                // anders bleef het geluid op de luidspreker hangen tot een herstart van de app.
             }
         })
-        // V29.3.2: AirPods (of andere koptelefoon) verbonden terwijl JoeToep al geluid had: route controleren.
+        // V31: routewissels alleen nog vastleggen. Ingrijpen (categorie opnieuw zetten) hielp niet en kon haperen.
         observers.append(NotificationCenter.default.addObserver(
             forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
-        ) { [weak self] notification in
+        ) { notification in
             let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
-            Task { @MainActor [weak self] in
-                guard let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return }
-                if reason == .newDeviceAvailable || reason == .routeConfigurationChange || reason == .categoryChange {
-                    self?.checkRoute(reason: "route change \(raw)")
-                }
-            }
+            MainActor.assumeIsolated { AudioLog.route(reason: raw) }
         })
     }
-    /// V29.3.2: speelt JoeToep via de iPhone-luidspreker terwijl een koptelefoon/AirPods verbonden zijn?
-    /// Dan de sessie opnieuw instellen en activeren zodat iOS de route opnieuw kiest. Alleen als het
-    /// geluid nú op de luidspreker zit, want her-activeren kan een heel korte hapering geven.
-    func checkRoute(reason: String) {
+    // MARK: V31 — AirPods vóór het eerste geluid
+    /// Alle tabs delen één audiosessie: welke tabs spelen nu?
+    private static var playingTabs: Set<ObjectIdentifier> = []
+    private static var warmed = false
+    private static var lastWarm = Date.distantPast
+    static var anyTabPlaying: Bool { !playingTabs.isEmpty }
+    /// Video-pagina opent (geluid nog niet gestart): sessie alvast activeren, zodat AirPods nu al wisselen.
+    func prewarm(isPlaybackPage: Bool, visible: Bool, appActive: Bool) {
+        guard UserDefaults.standard.object(forKey: "audioPrewarmV31") as? Bool ?? true else { return }
         let session = AVAudioSession.sharedInstance()
-        let outputs = session.currentRoute.outputs.map(\.portType)
-        lastRoute = outputs.map(\.rawValue).joined(separator: ",") + " (" + reason + ")"
-        guard outputs.contains(.builtInSpeaker) || outputs.isEmpty else { return }
-        // V30: alleen de categorie controleren, NOOIT zelf activeren: een activering vanuit de app
-        // onderbrak WebKit's eigen audiosessie, waardoor video's na een paar seconden pauzeerden.
+        guard AudioPolicy.shouldPrewarm(isPlaybackPage: isPlaybackPage, visible: visible, appActive: appActive,
+                                        anyTabPlaying: Self.anyTabPlaying, otherAudio: session.isOtherAudioPlaying,
+                                        sinceLast: Date().timeIntervalSince(Self.lastWarm)) else { return }
+        Self.lastWarm = Date()
         configureCategory()
+        // Activeren kan even duren (Bluetooth): niet op de hoofdthread, anders hapert de interface.
+        DispatchQueue.global(qos: .userInitiated).async {
+            var result = "ok"
+            do { try AVAudioSession.sharedInstance().setActive(true) } catch { result = error.localizedDescription }
+            Task { @MainActor in Self.warmed = result == "ok"; AudioLog.add("prewarm " + result + " route=" + Self.route) }
+        }
     }
-    /// V29.3.3: audiosessie vooraf activeren (video-pagina geladen, geluid nog niet gestart), zodat
-    /// AirPods al naar de iPhone wisselen vóór het eerste geluid.
-    func prewarm() {}   // V30: uitgeschakeld (pauzeerde video's), zie checkRoute
-    /// V29.3.2: laatste route (voor diagnose).
-    private(set) var lastRoute = ""
+    /// App naar de achtergrond en er speelt niets: sessie loslaten, zodat andere apps hun gang kunnen gaan.
+    func releaseIfIdle(inPiP: Bool, appActive: Bool) {
+        guard AudioPolicy.shouldRelease(warmed: Self.warmed, anyTabPlaying: Self.anyTabPlaying, inPiP: inPiP, appActive: appActive) else { return }
+        Self.warmed = false
+        DispatchQueue.global(qos: .utility).async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        AudioLog.add("released")
+    }
+    static var route: String { AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+") }
 
-    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
-    func notePlayback(_ isPlaying: Bool) { playing = isPlaying }
+    deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        let id = ObjectIdentifier(self)
+        Task { @MainActor in Self.playingTabs.remove(id) }
+    }
+    func notePlayback(_ isPlaying: Bool) {
+        if isPlaying != playing { AudioLog.add((isPlaying ? "play" : "pause") + " route=" + Self.route) }
+        playing = isPlaying
+        if isPlaying { Self.playingTabs.insert(ObjectIdentifier(self)) } else { Self.playingTabs.remove(ObjectIdentifier(self)) }
+    }
     func prepareForPictureInPicture() {
         // WebKit owns activation. Re-activating an already playing session causes a gap.
     }
@@ -94,6 +108,7 @@ final class PlaybackSessionController {
     private func interrupted(_ notification: Notification) {
         guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        AudioLog.add("interruption \(raw) playing=\(playing)")
         switch type {
         case .began:
             resumeAfterInterruption = playing
@@ -111,6 +126,37 @@ final class PlaybackSessionController {
         }
     }
 }
+/// V31: audiologboek in de map Caches van de app (`audio-log.txt`), te lezen als er iets misgaat met geluid.
+@MainActor
+enum AudioLog {
+    private static var log = RingLog()
+    private static var lastRoute = ""
+    private static var pending = false
+    static func add(_ line: String) {
+        log.add(line)
+        #if DEBUG
+        NSLog("V31Audio %@", line)
+        #endif
+        guard !pending else { return }
+        pending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            MainActor.assumeIsolated {
+                pending = false
+                let text = log.lines.joined(separator: "\n")
+                DispatchQueue.global(qos: .utility).async {
+                    guard let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+                    try? text.write(to: dir.appendingPathComponent("audio-log.txt"), atomically: true, encoding: .utf8)
+                }
+            }
+        }
+    }
+    /// Elke tab luistert mee: één regel per echte wissel.
+    static func route(reason: UInt) {
+        let line = "route reason=\(reason) now=\(PlaybackSessionController.route)"
+        guard line != lastRoute else { return }
+        lastRoute = line; add(line)
+    }
+}
 #else
 import Foundation
 @MainActor
@@ -118,7 +164,7 @@ final class PlaybackSessionController {
     var onInterruption: ((Bool, Bool) -> Void)?
     func notePlayback(_ isPlaying: Bool) {}
     func prepareForPictureInPicture() {}
-    func checkRoute(reason: String) {}
-    func prewarm() {}
+    func prewarm(isPlaybackPage: Bool, visible: Bool, appActive: Bool) {}
+    func releaseIfIdle(inPiP: Bool, appActive: Bool) {}
 }
 #endif

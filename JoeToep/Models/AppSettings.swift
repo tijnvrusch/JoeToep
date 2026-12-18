@@ -355,6 +355,14 @@ final class AppSettings: ObservableObject {
         iconVariant = IconVariant(rawValue: defaults.string(forKey: "iconVariantV15") ?? "") ?? .outline
         iconWeight = IconWeightChoice(rawValue: defaults.string(forKey: "iconWeightV15") ?? "") ?? .regular
         iconRendering = IconRendering(rawValue: defaults.string(forKey: "iconRenderingV15") ?? "") ?? .monochrome
+        // V31: op de iPhone stonden animaties nog uit van een eerdere versie, terwijl alles juist vloeiend moet zijn.
+        // Eén keer weer aanzetten; zet je ze daarna zelf uit, dan blijft dat zo.
+        #if os(iOS)
+        if defaults.object(forKey: "animationsBackOnV31") == nil {
+            defaults.set(true, forKey: "animationsBackOnV31")
+            if defaults.string(forKey: "animationStyleV15") == "off" { defaults.set("smooth", forKey: "animationStyleV15") }
+        }
+        #endif
         animationStyle = AnimationStyle(rawValue: defaults.string(forKey: "animationStyleV15") ?? "") ?? .smooth
         tabShape = TabShape(rawValue: defaults.string(forKey: "tabShapeV15") ?? "") ?? .rounded
         tabCloseButtons = TabCloseButtons(rawValue: defaults.string(forKey: "tabCloseButtonsV15") ?? "") ?? .hover

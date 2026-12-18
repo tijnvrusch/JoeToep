@@ -29,6 +29,27 @@ test('adShield disabled leaves JSON.parse and fetch untouched', () => {
   const parse = p.w.JSON.parse; p.w.eval(shield);
   assert.equal(p.w.JSON.parse, parse); assert.ok(p.w.JoeToepAdShield); p.close();
 });
+test('V31 iPhone: YouTube app promo is removed from page data, also with the ad blocker off; consent stays', () => {
+  const p = page({ config: { enabled: false } }); p.w.JOETOEP_MOBILE = true; p.w.eval(shield);
+  const out = p.w.JSON.parse(JSON.stringify({ adPlacements: [1], overlay: { upsellDialogRenderer: { a: 1 }, consentBumpV2Renderer: { b: 1 } }, padding: 'x'.repeat(80) }));
+  assert.equal(out.overlay.upsellDialogRenderer, undefined); assert.ok(out.overlay.consentBumpV2Renderer);
+  assert.deepEqual(Array.from(out.adPlacements), [1], 'ad data untouched when the blocker is off');
+  const only = p.w.JSON.parse('{"response":{"overlay":{"bottomSheetOverlayRenderer":{"displayImmediately":true}}}}');
+  assert.equal(only.response.overlay, undefined); assert.equal(p.w.JoeToepAdShield.stats().promos, 2); p.close();
+});
+test('V31 iPhone: a promo that still opens and pauses the video is closed and playback continues; your own pause stays', async () => {
+  const p = page({ config: { enabled: false } }); p.w.JOETOEP_MOBILE = true; p.w.eval(shield);
+  let paused = true, plays = 0, closes = 0;
+  Object.defineProperty(p.v, 'paused', { configurable: true, get: () => paused }); Object.defineProperty(p.v, 'ended', { configurable: true, get: () => false });
+  p.v.play = () => { plays++; paused = false; return Promise.resolve(); };
+  const layer = p.d.createElement('div'); layer.id = 'global-fullscreen-overlay';
+  layer.innerHTML = '<div class="dialog-container"><button aria-label="Close"></button><p>Watch in YouTube app</p></div>';
+  layer.querySelector('button').addEventListener('click', () => { closes++; layer.remove(); });
+  p.v.dispatchEvent(new p.w.Event('pause', { bubbles: true })); p.d.body.append(layer);
+  await new Promise(r => setTimeout(r, 400)); assert.equal(closes, 1); assert.equal(plays, 1);
+  paused = true; p.v.dispatchEvent(new p.w.Event('pause', { bubbles: true }));   // gewone pauze, geen venster
+  await new Promise(r => setTimeout(r, 1500)); assert.equal(plays, 1, 'a normal pause is never undone'); p.close();
+});
 test('aggressive: JSON.parse removes ad placements from player responses', () => {
   const p = page({ config: all }); p.w.eval(shield);
   const out = p.w.JSON.parse(JSON.stringify({ adPlacements: [1], playerAds: [2], adSlots: [3], streamingData: { ok: 1 }, videoDetails: { title: 't' } }));

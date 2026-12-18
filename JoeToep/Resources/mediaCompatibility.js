@@ -454,6 +454,18 @@
   // De centrale functie om fullscreen te starten, ongeacht platform of huidige modus:
   // ze kijkt naar de configuratie en kiest de juiste weg (Mac-vensterfullscreen, YouTube's
   // eigen knop, Apple's native video-fullscreen, of gewone elementfullscreen).
+  let fullscreenAskedFor = null, fullscreenAskedAt = 0;
+  // V31: de app ziet na 1,6 s geen fullscreen-venster terwijl de pagina dat wel meldt → weer gewoon inline.
+  const repairFullscreen = () => {
+    const v = pick();
+    if (!platform || !v || isPiP(v) || document.fullscreenElement || document.webkitFullscreenElement) return false;
+    if (v.webkitPresentationMode !== "fullscreen" && !v.webkitDisplayingFullscreen) return false;
+    const play = !v.paused && !v.ended;
+    try { if (native.presentation) native.presentation.call(v, "inline"); else v.webkitExitFullscreen?.(); } catch (_) { return false; }
+    fullscreenAskedFor = null; lastStatus = "fullscreen-repaired";
+    if (play) setTimeout(() => { if (v.paused && !v.ended && !userPause) ownPlay(v)?.catch(() => {}); }, 120);
+    signal(); return true;
+  };
   const fullscreen = () => {
     const v = pick();
     if (!v || v.readyState < 1) return false;
@@ -474,7 +486,12 @@
     if (!config.nativeFullscreen) return window.JoeToepStage?.enter() || false;
     window.JoeToepStage?.exit();
     try {
-      if (typeof native.fullscreen === "function") { native.fullscreen.call(v); return true; }
+      if (typeof native.fullscreen === "function") {
+        // V31: nooit twee keer vlak na elkaar (zie sitePreferences): dan liep Apple's overgang vast.
+        if (v.webkitDisplayingFullscreen || (fullscreenAskedFor === v && Date.now() - fullscreenAskedAt < 900)) return true;
+        fullscreenAskedFor = v; fullscreenAskedAt = Date.now();
+        native.fullscreen.call(v); return true;
+      }
     } catch (_) { lastStatus="apple-fullscreen-declined";signal(); }
     return false;
   };
@@ -974,7 +991,7 @@
     allowExit() { allowPauseUntil = Date.now() + 1200; handoffUntil = 0; systemHandoff = false; returnWantsPlay = false; },
     // Deze drie functies (hierboven al gedefinieerd) worden gewoon met hun bestaande naam
     // toegevoegd aan het publieke object, als kortere schrijfwijze van bijv. "enterPiP: enterPiP".
-    enterPiP, fullscreen, showFallback,
+    enterPiP, fullscreen, repairFullscreen, showFallback,
     // Wordt aangeroepen wanneer de gebruiker WEGNAVIGEERT (bijv. een andere video kiest):
     // stop het beschermen en sluit fullscreen/PiP netjes af.
     leaveForNavigation() {

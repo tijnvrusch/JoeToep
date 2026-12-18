@@ -134,7 +134,7 @@
         lastFullscreenKey === key() || v.webkitPresentationMode === 'picture-in-picture' || document.pictureInPictureElement) return;
     // Only one attempt per video; exiting fullscreen never immediately reopens it.
     requestWasFirstStart = firstStart;
-    lastFullscreenKey = key(); startedKey = key(); resumeRequested = false;
+    lastFullscreenKey = key(); startedKey = key(); resumeRequested = false; requestedAt = Date.now();
     if (window.JOETOEP_NATIVE_HOST) {
       // In de native app kunnen we niet zomaar zelf fullscreen aanzetten (dat vereist vaak
       // een echte gebruikersactie); we sturen een event en wachten tot de app het bevestigt
@@ -206,6 +206,7 @@
   // Plant apply() in om één keer uit te voeren zodra de browser even niets anders te doen
   // heeft (queueMicrotask). Zo voorkomen we dat meerdere events vlak na elkaar (bijv.
   // 'playing' én 'loadedmetadata') apply() meerdere keren na elkaar laten draaien.
+  let requestedAt = 0;   // V31: laatste automatische fullscreen-verzoek
   function schedule() {
     if (queued) return;
     queued = true;
@@ -218,6 +219,10 @@
   window.addEventListener('playing', () => {
     if (window.__joetoepExitedByPause) { window.__joetoepExitedByPause = false; lastFullscreenKey = ''; resumeRequested = true; schedule(); return; }
     // V22: "fullscreen bij afspelen": inline gepauzeerd → weer play → fullscreen.
+    // V31: de eerste luisteraar (schedule) kan vlak hiervoor al fullscreen hebben aangevraagd: tussen twee luisteraars
+    // lopen microtaken. Een tweede verzoek in dezelfde tel liet Apple's fullscreen halverwege vastlopen: de pagina
+    // dacht "fullscreen", de video bleef inline en de app bleef om landscape vragen.
+    if (Date.now() - requestedAt < 1500) { wasPausedInline = false; return; }
     if (config.fullscreenOnPlay && wasPausedInline && startedKey === key() && Date.now() > (window.__jtSkipFSUntil || 0)) { lastFullscreenKey = ''; resumeRequested = true; schedule(); }
     wasPausedInline = false;
     if (startedKey !== key() && !config.automaticFullscreen) startedKey = key();
