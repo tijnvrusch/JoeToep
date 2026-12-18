@@ -38,3 +38,12 @@
 - **Fullscreen**: WebKit's fullscreen-venster heeft op iOS 27 `windowLevel` 9. Automatisch fullscreen wacht 0,45 s; `repairFullscreen` herstelt een fullscreen zonder venster.
 - **Browse for Me**: `Models/BrowseForMe.swift` (puur), `Support/BrowseForMeModel.swift`, `Views/BrowseForMeView.swift`; ingang in de zoekbalk.
 - Op Tijns iPhone stond `animationStyleV15 = off`; V31 zet dat één keer op `smooth`.
+
+## V31.2 (18 december 2026)
+- **✕ in Apples speler (iOS 27)**: volgorde is modus → `inline`, dan `pause`, dan pas `webkitpresentationmodechanged`/`webkitendfullscreen` (±5 ms). `nativeFullscreenOpen` (mediaCompatibility.js) en `nativeOpen` (playbackControls.js) houden daarom bij of de speler nog open is; een pauze daartussen is nooit die van de gebruiker.
+- **Afgelopen video**: `ResumeRule` (Models/AudioPolicy.swift) bewaart 0 in plaats van de eindpositie; `WebSession.resumeURL` haalt een oude `t=` uit het adres.
+- **Mediapaneel ▶**: `MediaHub.run("play")` roept eerst `releaseQuiet()` aan, anders ziet de stil-bewaking het als autoplay.
+- **DockDoor Pro** op Tijns Mac sluit apps na hun laatste venster ("quitAppWhenLastWindowClosed"), ook JoeToep. De testapp negeert die opdracht (`TestDefaultsGuard`). Vervang `NSPrincipalClass` nooit voor een proef: dan staat de bewaking van Tijns instellingen uit.
+- **Lokaal testen op iPhone**: `xcodebuild test` krijgt met deze beta-Xcode geen verbinding met de simulators. Bedien de app met de simulatortool, of push naar een `test/…`-branch met `.github/workflows/uitgebreid.yml` (iPhone, iPad, PiP/rotatie, willekeurig tikken; uitslag staat in het artifact, de run wordt niet rood).
+- **CI**: `retry.yml` start alleen de nieuwste commit opnieuw. De belastingstest is in de iOS-simulator lichter (300 stappen); de Mac draait 3 × 1000.
+- **Nog niet bevestigd**: overgang speaker → AirPods op de echte iPhone (audio-log.txt), en fullscreen met de hand op de Mac.
