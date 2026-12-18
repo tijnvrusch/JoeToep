@@ -1,19 +1,19 @@
 import XCTest
 @testable import JoeToep
 
-/// V31 — pure regels: audio vooraf klaarzetten en "Browse for Me".
+/// V31 — pure regels: stil wachten op de AirPods en "Browse for Me".
 final class V31LogicTests: XCTestCase {
-    func testPrewarmOnlyWhenNothingPlays() {
-        func warm(page: Bool = true, visible: Bool = true, active: Bool = true, playing: Bool = false, other: Bool = false, since: Double = 99) -> Bool {
-            AudioPolicy.shouldPrewarm(isPlaybackPage: page, visible: visible, appActive: active, anyTabPlaying: playing, otherAudio: other, sinceLast: since)
-        }
-        XCTAssertTrue(warm())
-        XCTAssertFalse(warm(page: false)); XCTAssertFalse(warm(visible: false)); XCTAssertFalse(warm(active: false))
-        XCTAssertFalse(warm(playing: true), "nooit tijdens het spelen"); XCTAssertFalse(warm(other: true), "muziek van een andere app niet stoppen")
-        XCTAssertFalse(warm(since: 1))
-        XCTAssertTrue(AudioPolicy.shouldRelease(warmed: true, anyTabPlaying: false, inPiP: false, appActive: false))
-        XCTAssertFalse(AudioPolicy.shouldRelease(warmed: true, anyTabPlaying: false, inPiP: true, appActive: false))
-        XCTAssertFalse(AudioPolicy.shouldRelease(warmed: true, anyTabPlaying: true, inPiP: false, appActive: false))
+    func testHoldOnlyWhileHeadphonesAreExpected() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var m = HeadphoneMemory()
+        XCTAssertFalse(m.shouldHold(outputs: ["Speaker"], at: now), "nooit een koptelefoon gezien → nooit stil")
+        m.note(outputs: ["BluetoothA2DPOutput"], at: now)
+        XCTAssertTrue(m.shouldHold(outputs: ["Speaker"], at: now.addingTimeInterval(60)))
+        XCTAssertFalse(m.shouldHold(outputs: ["BluetoothA2DPOutput"], at: now), "AirPods zijn er al")
+        XCTAssertFalse(m.shouldHold(outputs: ["AirPlay"], at: now)); XCTAssertFalse(m.shouldHold(outputs: [], at: now))
+        XCTAssertFalse(m.shouldHold(outputs: ["Speaker"], at: now.addingTimeInterval(3601)))
+        m.note(outputs: ["Speaker"], at: now.addingTimeInterval(10)); XCTAssertEqual(m.lastSeen, now)
+        m.missed(); XCTAssertFalse(m.shouldHold(outputs: ["Speaker"], at: now), "na één gemiste keer niet opnieuw wachten")
     }
     func testRingLogKeepsTheLastLines() {
         var log = RingLog(limit: 3)

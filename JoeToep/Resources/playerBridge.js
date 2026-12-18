@@ -123,6 +123,7 @@
       videoID: active ? ids.get(active) : 0,
       playing: Boolean(active && !active.paused && !active.ended && !preview),
       buffering: Boolean(active && !active.paused && active.readyState < 3 && !preview),
+      muted: Boolean(active && (active.muted || active.volume === 0)),   // V31.1
       fullscreen: isFullscreen(active),
       stage: Boolean(active && document.documentElement?.hasAttribute?.("data-joetoep-stage")),
       pip: isPiP(active),

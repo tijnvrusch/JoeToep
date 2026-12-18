@@ -7,6 +7,7 @@ struct WebBridgeEvent {
     let videoID: Int
     let playing: Bool
     let buffering: Bool
+    let muted: Bool   // V31.1
     let fullscreen: Bool
     let stage: Bool
     let pip: Bool
@@ -23,6 +24,7 @@ struct WebBridgeEvent {
         videoID = (d["videoID"] as? Int) ?? 0
         playing = (d["playing"] as? Bool) ?? false
         buffering = (d["buffering"] as? Bool) ?? false
+        muted = (d["muted"] as? Bool) ?? false
         fullscreen = (d["fullscreen"] as? Bool) ?? false
         stage = (d["stage"] as? Bool) ?? false
         pip = (d["pip"] as? Bool) ?? false

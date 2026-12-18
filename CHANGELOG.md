@@ -1,3 +1,17 @@
+# 31.1.0 (55)
+
+**Geen geluid meer uit de luidspreker als je AirPods op hebt (iPhone)**
+- Wat je merkte: de eerste seconde(n) van een video kwamen uit de iPhone-luidspreker, daarna pas uit de AirPods.
+- Gemeten met het audiologboek op de iPhone: iOS wisselt pas ongeveer 1 seconde ná het eerste geluid. Het vooraf klaarzetten uit 31.0 bracht de AirPods niet op tijd.
+- Oplossing: waren je AirPods het laatste uur nog in gebruik en staat het geluid op de luidspreker, dan blijft de video heel even stil tot de AirPods het overnemen (hooguit 2,2 seconden). Komen ze niet, dan gaat het geluid gewoon aan en wacht JoeToep de volgende keer niet.
+
+**Korte pauze vlak na het starten (iPhone)**
+- Oorzaak, ook uit het logboek: door het vooraf klaarzetten onderbrak WebKit de audiosessie van JoeToep bij elke start. JoeToep zag dat aan voor een telefoontje en pauzeerde de video.
+- Oplossing: JoeToep activeert de audio nergens meer zelf, ook niet na een telefoontje (WebKit regelt dat), en een onderbreking vlak na de start telt niet meer als telefoontje.
+
+**GitHub-mails**
+- Soms heeft GitHub een kwartier geen Mac vrij en breekt het de bouw af. Dat is geen fout in de app; zo'n bouw wordt nu vanzelf opnieuw geprobeerd.
+
 # 31.0.0 (54)
 
 **Video pauzeert niet meer zomaar (iPhone)**

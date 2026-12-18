@@ -1,0 +1,24 @@
+# V31.1: GitHub heeft soms 15 minuten lang geen Mac vrij ("The job was not acquired by Runner") en breekt de job dan af.
+# Dat is geen fout in de app. Alleen in dat geval opnieuw proberen, hooguit twee keer.
+name: Opnieuw bij geen vrije Mac
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+permissions:
+  actions: write
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
+        run: |
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN/jobs")
+          failed=$(echo "$jobs" | jq '[.jobs[]|select(.conclusion=="failure")]|length')
+          norunner=$(echo "$jobs" | jq '[.jobs[]|select(.conclusion=="cancelled" and ((.runner_name // "")==""))]|length')
+          echo "mislukt: $failed, zonder Mac: $norunner"
+          if [ "$failed" = 0 ] && [ "$norunner" -gt 0 ]; then gh run rerun "$RUN" --failed --repo "$REPO"; fi

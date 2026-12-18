@@ -1,17 +1,23 @@
 // V31 — Regels voor de audiosessie op iPhone/iPad, los van AVFoundation zodat ze te testen zijn.
 import Foundation
 
-enum AudioPolicy {
-    /// Vooraf activeren = iOS laat je AirPods al naar de iPhone wisselen vóór het eerste geluid. Zonder dat begint dat
-    /// wisselen pas bij het eerste geluid, en komt dat de eerste seconden uit de luidspreker.
-    /// Nooit als er al iets speelt (hier of in een andere app): dan is de route er al en zouden we iets onderbreken.
-    static func shouldPrewarm(isPlaybackPage: Bool, visible: Bool, appActive: Bool, anyTabPlaying: Bool,
-                              otherAudio: Bool, sinceLast: TimeInterval) -> Bool {
-        isPlaybackPage && visible && appActive && !anyTabPlaying && !otherAudio && sinceLast > 2
-    }
-    /// De sessie weer loslaten als er niets speelt en de app naar de achtergrond is.
-    static func shouldRelease(warmed: Bool, anyTabPlaying: Bool, inPiP: Bool, appActive: Bool) -> Bool {
-        warmed && !anyTabPlaying && !inPiP && !appActive
+/// Onthoudt of je AirPods (of een andere draadloze koptelefoon) net nog in gebruik waren.
+/// Gemeten op een iPhone met AirPods Pro: iOS wisselt pas ±1 s ná het eerste geluid van de luidspreker naar de AirPods.
+/// Die seconde houdt JoeToep de video stil. Komt de koptelefoon niet, dan vergeten we hem tot hij weer gezien is:
+/// je mist dus hooguit één keer het begin.
+struct HeadphoneMemory: Equatable {
+    static let wireless: Set<String> = ["BluetoothA2DPOutput", "BluetoothLE", "BluetoothHFP"]
+    static let maxHold: TimeInterval = 2.2
+    static let remember: TimeInterval = 3600
+    private(set) var lastSeen: Date?
+    init(lastSeen: Date? = nil) { self.lastSeen = lastSeen }
+
+    mutating func note(outputs: [String], at now: Date = Date()) { if !Self.wireless.isDisjoint(with: outputs) { lastSeen = now } }
+    mutating func missed() { lastSeen = nil }
+    /// Nu stil houden: route is alleen de luidspreker, terwijl de koptelefoon er het laatste uur nog was.
+    func shouldHold(outputs: [String], at now: Date = Date()) -> Bool {
+        guard outputs == ["Speaker"], let lastSeen else { return false }
+        return now.timeIntervalSince(lastSeen) < Self.remember
     }
 }
 

@@ -25,6 +25,8 @@ FOUNDATION_EXPORT BOOL JTNativePiPIsActive(WKWebView *webView);
 FOUNDATION_EXPORT void JTSetBackgroundMediaProtection(WKWebView *webView, BOOL enabled);
 /// V10: MediaSource on/off. Off makes YouTube use Apple HLS/URL media: real video AirPlay and a
 /// stream URL that a native AVKit PiP pipeline can prepare before the app is left.
+/// V31.1: geluid van de hele pagina dempen zonder dat de site of de video het merkt (NO = niet ondersteund).
+FOUNDATION_EXPORT BOOL JTSetPageAudioMuted(WKWebView *webView, BOOL muted);
 FOUNDATION_EXPORT BOOL JTSetMediaSourceEnabled(WKWebViewConfiguration *configuration, BOOL enabled);
 /// Human-readable list of the runtime SPI switches that were actually available.
 // Geeft een leesbare tekst terug met welke verborgen WebKit-instellingen (SPI) daadwerkelijk

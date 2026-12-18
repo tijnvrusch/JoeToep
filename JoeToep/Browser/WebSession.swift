@@ -248,6 +248,9 @@ final class WebSession: NSObject, ObservableObject {
         playbackSession.onInterruption = { [weak self] interrupted, canResume in
             self?.webView.evaluateJavaScript("window.JoeToepMedia?.setInterrupted(\(interrupted), \(canResume))", completionHandler: nil)
         }
+        #if os(iOS)
+        playbackSession.setHold = { [weak self] hold in if let self { _ = JTSetPageAudioMuted(self.webView, hold) } }   // V31.1
+        #endif
         webView.navigationDelegate = self
         webView.uiDelegate = self
         // V19.2: horizontaal vegen is nu voor scrubben in de video. Terug-vegen (pagina terug /
@@ -493,7 +496,6 @@ final class WebSession: NSObject, ObservableObject {
         }
         // V17: volg-parameters (utm_, fbclid, si …) uit het adres halen vóór het laden.
         if settings.stripTrackingParameters { url = TrackingParameters.clean(url) }
-        playbackSession.prewarm(isPlaybackPage: NavigationPolicy.isPlaybackPage(url), visible: isVisibleTab, appActive: applicationActive)   // V31
         lastRequestedURL = url; failedNavigationURL = nil; networkRetryCount = 0
         networkRetryTask?.cancel()
         navigate { [weak self] in self?.webView.load(URLRequest(url: url, timeoutInterval: 30)) }
@@ -898,10 +900,6 @@ final class WebSession: NSObject, ObservableObject {
         // Never duplicate an active/in-flight request and never start a paused video.
         #if os(iOS)
         scheduleNativeShadowSuspension()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in   // V31
-            guard let self else { return }
-            self.playbackSession.releaseIfIdle(inPiP: self.isInPictureInPicture, appActive: self.applicationActive)
-        }
         if nativeOwnsAutomaticPiP() || nativePiPActive { return }
         #endif
         guard settings.automaticPiP, !attemptedAutomaticInEpisode, !pip.isActive, !pip.isRequesting,
@@ -926,7 +924,7 @@ final class WebSession: NSObject, ObservableObject {
                 OrientationCoordinator.ensurePortraitIfNeeded()   // V30
             }
         }
-        prewarmAudio()   // V31
+        playbackSession.reviewHold()   // V31.1
         #endif
         if settings.automaticFullscreen && !pip.isActive && !pip.isRequesting {
             fulfillAutomaticFullscreen()
@@ -2771,7 +2769,7 @@ final class WebSession: NSObject, ObservableObject {
             }
         }
         updatePositionTracking()
-        playbackSession.notePlayback(event.playing)
+        playbackSession.notePlayback(event.playing, audible: !event.muted)
         isFullscreen = event.fullscreen
         #if os(macOS)
         // V24.0.1: fullscreen bereikt of verlaten → automatische controle-ronde klaar (nooit meer zelf F).
@@ -2983,15 +2981,11 @@ final class WebSession: NSObject, ObservableObject {
         notice = nil
     }
 
-    /// V31: AirPods al laten wisselen terwijl de video laadt (zie AudioPolicy).
-    private func prewarmAudio() {
-        playbackSession.prewarm(isPlaybackPage: NavigationPolicy.isPlaybackPage(webView.url ?? currentURL), visible: isVisibleTab, appActive: applicationActive)
-    }
     private func refreshNavigationState() {
         canGoBack = webView.canGoBack; canGoForward = webView.canGoForward
         let changed = currentURL != webView.url
         currentURL = webView.url
-        if changed { updateSponsorBlock(); scheduleHistoryRecord(); prewarmAudio() }
+        if changed { updateSponsorBlock(); scheduleHistoryRecord(); playbackSession.reviewHold(isPlaybackPage: NavigationPolicy.isPlaybackPage(currentURL)) }
     }
     private func openExternally(_ url: URL) {
         guard ["https", "http", "mailto", "tel", "sms", "facetime"].contains(url.scheme?.lowercased() ?? "") else { return }

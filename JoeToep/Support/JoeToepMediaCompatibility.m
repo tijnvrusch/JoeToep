@@ -128,6 +128,19 @@ static BOOL JTSetFeature(WKPreferences *preferences, NSString *key, BOOL enabled
 // Zet MediaSource (de webtechniek die YouTube normaal gebruikt om streams samen te stellen)
 // aan of uit. Uitgeschakeld zorgt dat YouTube in plaats daarvan gewone Apple HLS-streams
 // (bruikbaar met AirPlay en de native Picture-in-Picture-pijplijn) gebruikt.
+BOOL JTSetPageAudioMuted(WKWebView *webView, BOOL muted) {
+    SEL selector = NSSelectorFromString(@"_setPageMuted:");
+    if (![webView respondsToSelector:selector]) return NO;
+    NSMethodSignature *signature = [webView methodSignatureForSelector:selector];
+    if (signature.numberOfArguments != 3) return NO;
+    NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature];
+    invocation.target = webView; invocation.selector = selector;
+    NSInteger state = muted ? 1 : 0;   // _WKMediaAudioMuted = 1 << 0
+    [invocation setArgument:&state atIndex:2];
+    [invocation invoke];
+    return YES;
+}
+
 BOOL JTSetMediaSourceEnabled(WKWebViewConfiguration *configuration, BOOL enabled) {
     WKPreferences *preferences = configuration.preferences;
     BOOL changed = NO;

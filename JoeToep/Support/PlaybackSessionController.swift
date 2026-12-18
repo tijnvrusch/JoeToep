@@ -6,7 +6,8 @@ import Foundation
 final class PlaybackSessionController {
     var onInterruption: ((Bool, Bool) -> Void)?
     private var playing = false
-    private var resumeAfterInterruption = false
+    private var startedAt: Date?
+    private var ignoring = false
     private var observers: [NSObjectProtocol] = []
     init() {
         // Configure BEFORE constructing WKWebView. Do not change category on its play event.
@@ -26,51 +27,59 @@ final class PlaybackSessionController {
         // V31: routewissels alleen nog vastleggen. Ingrijpen (categorie opnieuw zetten) hielp niet en kon haperen.
         observers.append(NotificationCenter.default.addObserver(
             forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
-        ) { notification in
+        ) { [weak self] notification in
             let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
-            MainActor.assumeIsolated { AudioLog.route(reason: raw) }
+            MainActor.assumeIsolated { AudioLog.route(reason: raw); self?.reviewHold() }
         })
     }
-    // MARK: V31 — AirPods vóór het eerste geluid
-    /// Alle tabs delen één audiosessie: welke tabs spelen nu?
-    private static var playingTabs: Set<ObjectIdentifier> = []
-    private static var warmed = false
-    private static var lastWarm = Date.distantPast
-    static var anyTabPlaying: Bool { !playingTabs.isEmpty }
-    /// Video-pagina opent (geluid nog niet gestart): sessie alvast activeren, zodat AirPods nu al wisselen.
-    func prewarm(isPlaybackPage: Bool, visible: Bool, appActive: Bool) {
-        guard UserDefaults.standard.object(forKey: "audioPrewarmV31") as? Bool ?? true else { return }
-        let session = AVAudioSession.sharedInstance()
-        guard AudioPolicy.shouldPrewarm(isPlaybackPage: isPlaybackPage, visible: visible, appActive: appActive,
-                                        anyTabPlaying: Self.anyTabPlaying, otherAudio: session.isOtherAudioPlaying,
-                                        sinceLast: Date().timeIntervalSince(Self.lastWarm)) else { return }
-        Self.lastWarm = Date()
-        configureCategory()
-        // Activeren kan even duren (Bluetooth): niet op de hoofdthread, anders hapert de interface.
-        DispatchQueue.global(qos: .userInitiated).async {
-            var result = "ok"
-            do { try AVAudioSession.sharedInstance().setActive(true) } catch { result = error.localizedDescription }
-            Task { @MainActor in Self.warmed = result == "ok"; AudioLog.add("prewarm " + result + " route=" + Self.route) }
+    // MARK: V31.1 — geen luidspreker terwijl je AirPods op hebt
+    /// V31 activeerde de audio vooraf. Metingen op de iPhone: dat bracht de AirPods niet op tijd, en WebKit onderbrak die
+    /// sessie bij elke start, wat JoeToep als telefoontje zag → korte pauze. JoeToep activeert nu nooit meer zelf.
+    private static var memory = HeadphoneMemory(lastSeen: UserDefaults.standard.object(forKey: "headphonesSeenV311") as? Date)
+    /// Dempt of ontdempt de pagina (WebSession regelt het echte geluid).
+    var setHold: ((Bool) -> Void)?
+    private var armed = false { didSet { if armed != oldValue { setHold?(armed) } } }
+    private var onPlaybackPage = false
+    private var holdTask: Task<Void, Never>?
+    static var outputs: [String] { AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue) }
+    static var route: String { outputs.joined(separator: "+") }
+
+    /// Opnieuw beoordelen: bij een andere pagina, pauze, routewissel of terugkeer in de app.
+    func reviewHold(isPlaybackPage: Bool? = nil) {
+        if let isPlaybackPage { onPlaybackPage = isPlaybackPage }
+        Self.memory.note(outputs: Self.outputs)
+        if Self.memory.lastSeen != UserDefaults.standard.object(forKey: "headphonesSeenV311") as? Date { UserDefaults.standard.set(Self.memory.lastSeen, forKey: "headphonesSeenV311") }
+        let wanted = onPlaybackPage && Self.memory.shouldHold(outputs: Self.outputs)
+        if playing {
+            // Tijdens het spelen nooit alsnog stil maken (AirPods uit = gewoon doorspelen); wel loslaten zodra het kan.
+            if armed && !wanted { release("headphones") }
+        } else { armed = wanted }
+    }
+    private func startHoldTimer() {
+        guard armed, holdTask == nil else { return }
+        AudioLog.add("hold start")
+        holdTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(HeadphoneMemory.maxHold))
+            guard let self, !Task.isCancelled, self.armed else { return }
+            Self.memory.missed(); UserDefaults.standard.removeObject(forKey: "headphonesSeenV311")
+            self.release("timeout")
         }
     }
-    /// App naar de achtergrond en er speelt niets: sessie loslaten, zodat andere apps hun gang kunnen gaan.
-    func releaseIfIdle(inPiP: Bool, appActive: Bool) {
-        guard AudioPolicy.shouldRelease(warmed: Self.warmed, anyTabPlaying: Self.anyTabPlaying, inPiP: inPiP, appActive: appActive) else { return }
-        Self.warmed = false
-        DispatchQueue.global(qos: .utility).async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
-        AudioLog.add("released")
+    private func release(_ why: String) {
+        holdTask?.cancel(); holdTask = nil
+        guard armed else { return }
+        armed = false
+        AudioLog.add("hold end: " + why + " route=" + Self.route)
     }
-    static var route: String { AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+") }
 
     deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
-        let id = ObjectIdentifier(self)
-        Task { @MainActor in Self.playingTabs.remove(id) }
+        holdTask?.cancel()
     }
-    func notePlayback(_ isPlaying: Bool) {
+    func notePlayback(_ isPlaying: Bool, audible: Bool = true) {
         if isPlaying != playing { AudioLog.add((isPlaying ? "play" : "pause") + " route=" + Self.route) }
         playing = isPlaying
-        if isPlaying { Self.playingTabs.insert(ObjectIdentifier(self)) } else { Self.playingTabs.remove(ObjectIdentifier(self)) }
+        if isPlaying { startedAt = startedAt ?? Date(); if audible { startHoldTimer() } } else { startedAt = nil; holdTask?.cancel(); holdTask = nil; reviewHold() }
     }
     func prepareForPictureInPicture() {
         // WebKit owns activation. Re-activating an already playing session causes a gap.
@@ -111,18 +120,15 @@ final class PlaybackSessionController {
         AudioLog.add("interruption \(raw) playing=\(playing)")
         switch type {
         case .began:
-            resumeAfterInterruption = playing
+            // V31.1: vlak na de start is dit WebKit's eigen sessie die de onze aflost, geen telefoontje.
+            if let startedAt, Date().timeIntervalSince(startedAt) < 1.5 { ignoring = true; return }
             onInterruption?(true, false)
         case .ended:
+            if ignoring { ignoring = false; return }
             let rawOptions = (notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
-            let canResume = AVAudioSession.InterruptionOptions(rawValue: rawOptions).contains(.shouldResume)
-            if resumeAfterInterruption && canResume {
-                // Restore audio eligibility, never force a paused video to start.
-                try? AVAudioSession.sharedInstance().setActive(true)
-            }
-            resumeAfterInterruption = false
-            onInterruption?(false, canResume)
-        @unknown default: resumeAfterInterruption = false
+            // V31.1: niet zelf activeren: WebKit beheert het geluid, en een tweede actieve sessie lokt onderbrekingen uit.
+            onInterruption?(false, AVAudioSession.InterruptionOptions(rawValue: rawOptions).contains(.shouldResume))
+        @unknown default: break
         }
     }
 }
@@ -162,9 +168,8 @@ import Foundation
 @MainActor
 final class PlaybackSessionController {
     var onInterruption: ((Bool, Bool) -> Void)?
-    func notePlayback(_ isPlaying: Bool) {}
+    func notePlayback(_ isPlaying: Bool, audible: Bool = true) {}
     func prepareForPictureInPicture() {}
-    func prewarm(isPlaybackPage: Bool, visible: Bool, appActive: Bool) {}
-    func releaseIfIdle(inPiP: Bool, appActive: Bool) {}
+    func reviewHold(isPlaybackPage: Bool? = nil) {}
 }
 #endif
