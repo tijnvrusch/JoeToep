@@ -1,3 +1,20 @@
+# 32.0.0 (57)
+
+**Slimmere zoekbalk, zoals in Arc (Mac, iPhone en iPad)**
+- Zoeken in tabs, geschiedenis en bladwijzers met losse woorden in elke volgorde. Accenten en één tikfout maken niet uit: "shine ovrewatch" vindt "Overwatch – Rise and Shine".
+- Wat je vaak of pas nog bezocht, staat bovenaan.
+- Adres aanvullen: begin een site die je vaker bezoekt te typen en de rest verschijnt in het grijs. Tab of → neemt het over. Enter blijft gewoon zoeken.
+- Zoeksuggesties tijdens het typen, van YouTube, Google of DuckDuckGo (afhankelijk van waar je zoekt). Zonder cookies en nooit in privétabs. Uit te zetten bij Tabs, sidebar & search bar.
+- Rekenen: "12,5 * 8" of "15% van 80" geeft meteen het antwoord; Enter kopieert het.
+
+**Laatste letter viel weg in de zoekbalk (iPhone en iPad)**
+- Wat je merkte: met een los toetsenbord of een toetsenbord-app zocht JoeToep op "otte" terwijl er "otter" stond, of opende hij een verkeerd adres.
+- Oorzaak: het standaardtekstveld gaf de laatste letter te laat door en zette soms een oude stand terug.
+- Oplossing: een eigen tekstveld dat elke letter direct doorgeeft.
+
+**Verkeerde titel in de geschiedenis**
+- Op een trage verbinding kreeg een nieuwe pagina de titel van de vorige. JoeToep wacht nu tot de pagina binnen is.
+
 # 31.2.0 (56)
 
 Testronde op iPhone en Mac: vijf fouten gevonden en opgelost.

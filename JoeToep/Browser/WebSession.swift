@@ -2385,6 +2385,12 @@ final class WebSession: NSObject, ObservableObject {
         historyTask?.cancel()
         historyTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
+            // V32: op een trage verbinding is het adres al nieuw terwijl de titel nog van de vorige pagina is
+            // ("Sea otter – Wikipedia" bij youtube.com). Wacht dan tot de pagina binnen is, hooguit 15 s.
+            for _ in 0..<30 {
+                guard !Task.isCancelled, let self, self.webView.isLoading else { break }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
             guard !Task.isCancelled, let self, let url = self.currentURL, url != self.lastRecordedURL else { return }
             self.lastRecordedURL = url
             BrowserLibrary.shared.recordVisit(title: TabTitleSummarizer.cleanPageTitle(self.webView.title, url: url), url: url)

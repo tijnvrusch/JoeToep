@@ -47,3 +47,8 @@
 - **Lokaal testen op iPhone**: `xcodebuild test` krijgt met deze beta-Xcode geen verbinding met de simulators. Bedien de app met de simulatortool, of push naar een `test/…`-branch met `.github/workflows/uitgebreid.yml` (iPhone, iPad, PiP/rotatie, willekeurig tikken; uitslag staat in het artifact, de run wordt niet rood).
 - **CI**: `retry.yml` start alleen de nieuwste commit opnieuw. De belastingstest is in de iOS-simulator lichter (300 stappen); de Mac draait 3 × 1000.
 - **Nog niet bevestigd**: overgang speaker → AirPods op de echte iPhone (audio-log.txt), en fullscreen met de hand op de Mac.
+
+## V32.0 (18 december 2026)
+- **Zoekbalk**: pure logica in `Models/CommandRanking.swift` (`CommandRanking`, `QuickMath`, `SearchSuggestParser`), index en suggesties in `Support/CommandIndex.swift`. De index wordt bij het openen één keer opgebouwd. Suggesties staan achteraan, zodat een gekozen regel niet verspringt.
+- **Enter blijft zoeken** (wens van Tijn sinds V26): de adresaanvulling werkt alleen met Tab of →.
+- **iOS-tekstveld**: `Components/CommandTextField.swift` (UITextField). Niet terug naar SwiftUI's `TextField`: die verloor op iOS 27 de laatste letter van een hardwaretoetsenbord.
