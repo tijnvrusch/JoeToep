@@ -422,14 +422,17 @@ enum V31Prefs {
 struct TabHoverPreview: View {
     @ObservedObject var tab: BrowserTab
     @ObservedObject private var previews = TabPreviewStore.shared
+    /// V31.2: je eigen tabnaam gaat voor de paginatitel, net als in de zijbalk zelf.
+    private var name: String { tab.customTitle ?? tab.fullTitle }
+    private var host: String? { tab.currentURL?.host?.replacingOccurrences(of: "www.", with: "") }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let image = previews.images[tab.id] {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill).frame(width: 260, height: 160, alignment: .top)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-            Text(tab.fullTitle).font(.callout.weight(.medium)).lineLimit(2)
-            if let host = tab.currentURL?.host { Text(host.replacingOccurrences(of: "www.", with: "")).font(.caption).foregroundStyle(.secondary) }
+            Text(name).font(.callout.weight(.medium)).lineLimit(2)
+            if let host, host != name { Text(host).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(10).frame(width: 280, alignment: .leading)
         .allowsHitTesting(false)

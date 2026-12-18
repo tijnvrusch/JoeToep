@@ -1,6 +1,6 @@
 # 31.2.0 (56)
 
-Testronde op iPhone en Mac: vier fouten gevonden en opgelost.
+Testronde op iPhone en Mac: vijf fouten gevonden en opgelost.
 
 **Video pauzeerde als je fullscreen sloot met ✕ (iPhone)**
 - Wat je merkte: je sloot een spelende video in fullscreen met het kruisje en de video stond daarna op pauze.
@@ -18,6 +18,9 @@ Testronde op iPhone en Mac: vier fouten gevonden en opgelost.
 
 **Mediapaneel (iPhone)**
 - "Now playing" en "Paused" liepen tegen de rand: de inhoud was breder dan het paneel.
+
+**Tabvoorbeeld in de zijbalk (Mac)**
+- Een tab die je zelf een naam gaf, toonde in het voorbeeld toch de paginatitel. Nu je eigen naam. Ook de zoekbalk vindt een hernoemde tab nu op die naam.
 
 # 31.1.0 (55)
 

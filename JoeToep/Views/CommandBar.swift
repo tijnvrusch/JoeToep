@@ -100,7 +100,7 @@ struct CommandBarOverlay: View {
         list += commandMatches.map(Suggestion.command)
         let lower = q.lowercased()
         if CommandBarPrefs.showTabs {
-            list += workspace.tabs.filter { $0.id != workspace.selectedID }.filter { $0.fullTitle.lowercased().contains(lower) || ($0.currentURL?.absoluteString.lowercased().contains(lower) ?? false) }
+            list += workspace.tabs.filter { $0.id != workspace.selectedID }.filter { $0.fullTitle.lowercased().contains(lower) || ($0.customTitle?.lowercased().contains(lower) ?? false) || ($0.currentURL?.absoluteString.lowercased().contains(lower) ?? false) }
                 .prefix(3).map(Suggestion.tab)
         }
         if CommandBarPrefs.showHistory {
@@ -371,7 +371,8 @@ struct CommandBarOverlay: View {
             case .search(let p, let q):
                 icon(p.symbol); Text("Search \(p.title) for “\(q)”").lineLimit(1); Spacer()
             case .tab(let tab):
-                icon("square.on.square"); Text(tab.fullTitle).lineLimit(1); Spacer()
+                icon("square.on.square"); Text(tab.customTitle ?? tab.fullTitle).lineLimit(1)   // V31.2: eigen tabnaam
+               ; Spacer()
                 Text("Switch to tab").font(.caption).foregroundStyle(theme.secondary)
             case .item(let item, let kind):
                 icon(kind == "bookmark" ? "bookmark" : "clock.arrow.circlepath"); Text(item.title).lineLimit(1); Spacer()
