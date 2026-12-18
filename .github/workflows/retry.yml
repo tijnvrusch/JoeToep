@@ -7,6 +7,7 @@ on:
     types: [completed]
 permissions:
   actions: write
+  contents: read
 jobs:
   retry:
     if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
@@ -16,7 +17,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.event.workflow_run.id }}
           REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
+          # V31.2: alleen de nieuwste commit van een branch. Een oudere bouw was afgebroken omdat er een nieuwere kwam;
+          # die opnieuw starten brak juist de nieuwste af.
+          newest=$(gh api "repos/$REPO/commits/$BRANCH" --jq .sha || true)
+          if [ "$newest" != "$SHA" ]; then echo "niet de nieuwste commit: overslaan"; exit 0; fi
           jobs=$(gh api "repos/$REPO/actions/runs/$RUN/jobs")
           failed=$(echo "$jobs" | jq '[.jobs[]|select(.conclusion=="failure")]|length')
           norunner=$(echo "$jobs" | jq '[.jobs[]|select(.conclusion=="cancelled" and ((.runner_name // "")==""))]|length')

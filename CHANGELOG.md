@@ -22,6 +22,9 @@ Testronde op iPhone en Mac: vijf fouten gevonden en opgelost.
 **Tabvoorbeeld in de zijbalk (Mac)**
 - Een tab die je zelf een naam gaf, toonde in het voorbeeld toch de paginatitel. Nu je eigen naam. Ook de zoekbalk vindt een hernoemde tab nu op die naam.
 
+**GitHub**
+- Het automatisch opnieuw proberen startte soms een verouderde bouw, die daarmee de nieuwste afbrak. Nu alleen nog de nieuwste.
+
 # 31.1.0 (55)
 
 **Geen geluid meer uit de luidspreker als je AirPods op hebt (iPhone)**
