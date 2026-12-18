@@ -361,6 +361,9 @@
     // readyState < 1 betekent: de video weet nog niet eens zijn eigen lengte, dus nog even wachten.
     if (v.readyState < 1) return;
     const target = resume;
+    // V31.2: was de video al afgelopen, dan weer bij het begin. Anders stond hij na heropenen of vernieuwen op
+    // de laatste seconde en leek een tik op de speler niets te doen.
+    if (Number.isFinite(v.duration) && v.duration > 5 && target.time >= v.duration - 1.5) target.time = 0;
     // Nooit precies tot het allerlaatste moment spoelen (duration - 1), dat kan raar gedrag geven.
     const end = Number.isFinite(v.duration) && v.duration > 0 ? v.duration - 1 : target.time;
     // Alleen echt spoelen als het verschil met het gewenste tijdstip groter is dan 2 seconden

@@ -395,7 +395,7 @@ final class WebSession: NSObject, ObservableObject {
                     self.pendingResume = (time, false)
                     self.holdQuiet(8)   // V22.2: YouTube-autoplay blokkeren
                     self.holdQuietUntilGesture(for: url)
-                    self.load(time >= 3 ? Self.url(url, at: time) : url)
+                    self.load(Self.resumeURL(url, at: self.restoredTime))
                 } else if NavigationPolicy.isPlaybackPage(url) {
                     // V21: direct na het opstarten niet vanzelf verder spelen (instelbaar), wél bij
                     // overnemen van een ander apparaat of als je later zelf deze tab opent.
@@ -411,7 +411,7 @@ final class WebSession: NSObject, ObservableObject {
                     TabSyncService.shared.note("launch: restore \(Int(time)) s, play=\(play)")
                     // Niet spelen → YouTube-autoplay een paar seconden blokkeren (een echte klik mag wel).
                     if !play { self.holdQuiet(8); self.holdQuietUntilGesture(for: url) }
-                    self.load(time >= 3 ? Self.url(url, at: time) : url)
+                    self.load(Self.resumeURL(url, at: self.restoredTime))
                 } else { self.load(url) }
             } else { self.load(self.settings.startPage.url) }
         }
@@ -631,9 +631,15 @@ final class WebSession: NSObject, ObservableObject {
     static func url(_ url: URL, at time: Double) -> URL {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         var items = (parts.queryItems ?? []).filter { $0.name != "t" && $0.name != "start" }
-        items.append(URLQueryItem(name: "t", value: "\(Int(time.rounded(.down)))s"))
-        parts.queryItems = items
+        if time >= 1 { items.append(URLQueryItem(name: "t", value: "\(Int(time.rounded(.down)))s")) }
+        parts.queryItems = items.isEmpty ? nil : items
         return parts.url ?? url
+    }
+    /// V31.2: adres om een bewaarde video te openen. Is de positie bekend maar (bijna) nul, dan ook een oude `t=` weghalen;
+    /// anders begon een afgelopen video toch weer halverwege. Onbekende positie → het adres blijft zoals het is.
+    static func resumeURL(_ url: URL, at time: Double?) -> URL {
+        guard let time else { return url }
+        return Self.url(url, at: time >= 3 ? time : 0)
     }
 
     /// V11: remember where the video is so a refresh or relaunch continues there.
@@ -643,7 +649,8 @@ final class WebSession: NSObject, ObservableObject {
             guard let self, let info = value as? [String: Any], let time = info["time"] as? Double,
                   time.isFinite, time >= 0, (info["media"] as? Bool) == true else { return }
             let duration = (info["duration"] as? Double).flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
-            let point = ResumePoint(url: url, time: time, playing: (info["playing"] as? Bool) ?? false, duration: duration)
+            let start = ResumeRule.start(time: time, duration: duration, ended: (info["ended"] as? Bool) ?? false)   // V31.2
+            let point = ResumePoint(url: url, time: start, playing: (info["playing"] as? Bool) ?? false, duration: duration)
             if self.resumePoint != point { self.resumePoint = point }
         }
     }

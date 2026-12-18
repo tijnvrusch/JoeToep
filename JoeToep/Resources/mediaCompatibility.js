@@ -77,7 +77,16 @@
   // zelf (~0,3 s na het sluiten) en hervat hem pas later — met PiP-bij-sluiten erachteraan viel het
   // geluid zo een halve seconde weg. Een pauze in dat venster herstellen we meteen (één keer).
   let fullscreenLeftAt = 0, fullscreenExitRecovered = false;
-  window.addEventListener("webkitendfullscreen", () => { fullscreenLeftAt = Date.now(); fullscreenExitRecovered = false; }, true);
+  window.addEventListener("webkitendfullscreen", () => {
+    if (Date.now() - fullscreenLeftAt > 600) fullscreenExitRecovered = false;
+    fullscreenLeftAt = Date.now(); nativeFullscreenOpen = false;
+  }, true);
+  // V31.2: ✕ in Apple's speler = "pauzeer" + "sluit" in dezelfde tel. iOS 27 zet de video al op inline vóór
+  // die pauze binnenkomt, maar meldt het sluiten pas erna. Daarom zelf bijhouden of de speler nog open is.
+  let nativeFullscreenOpen = false;
+  window.addEventListener("webkitbeginfullscreen", () => { nativeFullscreenOpen = true; }, true);
+  const closingNativeFullscreen = v => platform && nativeFullscreenOpen && !v.webkitDisplayingFullscreen &&
+    v.webkitPresentationMode === "inline";
   // Al deze "let"-variabelen zijn de gedeelde toestand van het script: ze onthouden wat er
   // op dit moment aan de hand is (welke video, of de gebruiker pauzeerde, tot wanneer we
   // nog mogen "herstellen", enz.). "let" (niet "const") omdat hun waarde steeds verandert.
@@ -663,6 +672,7 @@
     if (e.target !== pick()) return;              // only the main video matters
     lastPauseAt = Date.now();                     // remember when it happened
     if (interrupted) return; // An interruption (phone call, Siri, …) is not a user pause.
+    if (closingNativeFullscreen(e.target)) { fullscreenLeftAt = Date.now(); fullscreenExitRecovered = false; }   // V31.2
     // V29.3.2: WebKit's eigen pauze vlak na het sluiten van fullscreen (geen gebruiker, geen script):
     // direct doorspelen, zodat het geluid niet wegvalt (ook niet als PiP net start).
     if (platform && Date.now() - fullscreenLeftAt < 1500 && !fullscreenExitRecovered && desiredPlaying && !userPause &&

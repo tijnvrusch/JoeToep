@@ -53,6 +53,8 @@ function page({ mobile = true, prefs = {} } = {}) {
     enterNative() { st.mode = 'fullscreen'; fire(v, 'webkitbeginfullscreen'); fire(v, 'webkitpresentationmodechanged'); },
     // Omlaag vegen in Apple's speler: WebKit pauzeert zelf en sluit de presentatie.
     swipeDown() { rawPause(v); st.mode = 'inline'; fire(v, 'webkitpresentationmodechanged'); fire(v, 'webkitendfullscreen'); },
+    // V31.2, iOS 27: ✕ zet de stand eerst op inline, dan komt de pauze, dan pas de meldingen.
+    closeButton() { st.mode = 'inline'; rawPause(v); fire(v, 'webkitpresentationmodechanged'); fire(v, 'webkitendfullscreen'); },
     enterPageFullscreen() { fsEl = d.getElementById('movie_player'); fire(d, 'fullscreenchange'); },
     get playing() { return !st.paused; }
   };
@@ -67,6 +69,23 @@ test('iPhone: swipe down from playing fullscreen → keeps playing inline, no au
   assert.equal(t.st.mode, 'inline');
   assert.equal(t.calls.autoFullscreen, 0, 'no automatic fullscreen request after leaving');
   assert.ok((t.w.__jtSkipFSUntil || 0) > Date.now() + 2000);
+});
+test('V31.2 iPhone: ✕ in Apple\'s player keeps the video playing, 30 times in a row', async () => {
+  const t = page({ prefs: { fullscreenOnPlay: true } });
+  t.scriptPlay(); await sleep(5);
+  for (let i = 0; i < 30; i++) {
+    t.enterNative(); await sleep(i ? 20 : 950);
+    t.closeButton(); await sleep(90);
+    assert.equal(t.playing, true, 'still playing after close ' + i);
+  }
+});
+test('V31.2 iPhone: your own pause in fullscreen, then ✕ → stays paused', async () => {
+  const t = page({ prefs: { fullscreenOnPlay: true } });
+  t.scriptPlay(); await sleep(5);
+  t.enterNative(); await sleep(950);
+  t.nativePause(); await sleep(400);
+  t.closeButton(); await sleep(150);
+  assert.equal(t.playing, false);
 });
 test('iPhone: pause in fullscreen, then swipe down quickly → stays paused and inline', async () => {
   const t = page({ prefs: { fullscreenOnPlay: true } });

@@ -15,6 +15,21 @@ final class V31LogicTests: XCTestCase {
         m.note(outputs: ["Speaker"], at: now.addingTimeInterval(10)); XCTAssertEqual(m.lastSeen, now)
         m.missed(); XCTAssertFalse(m.shouldHold(outputs: ["Speaker"], at: now), "na één gemiste keer niet opnieuw wachten")
     }
+    func testFinishedVideoStartsAgainFromTheBeginning() {
+        XCTAssertEqual(ResumeRule.start(time: 120, duration: 300), 120)
+        XCTAssertEqual(ResumeRule.start(time: 299.5, duration: 300), 0)
+        XCTAssertEqual(ResumeRule.start(time: 100, duration: 300, ended: true), 0)
+        XCTAssertEqual(ResumeRule.start(time: 4000, duration: nil), 4000, "livestream")
+        XCTAssertEqual(ResumeRule.start(time: 3, duration: 3), 3)
+    }
+    #if canImport(WebKit)
+    @MainActor func testResumeAddressDropsAnOldTimeWhenTheVideoStartsOver() {
+        let old = URL(string: "https://m.youtube.com/watch?v=abc&t=11s")!
+        XCTAssertEqual(WebSession.resumeURL(old, at: 0).absoluteString, "https://m.youtube.com/watch?v=abc")
+        XCTAssertEqual(WebSession.resumeURL(old, at: 42).absoluteString, "https://m.youtube.com/watch?v=abc&t=42s")
+        XCTAssertEqual(WebSession.resumeURL(old, at: nil), old, "gedeelde link met tijd blijft zoals hij is")
+    }
+    #endif
     func testRingLogKeepsTheLastLines() {
         var log = RingLog(limit: 3)
         for i in 1...5 { log.add("regel \(i)") }

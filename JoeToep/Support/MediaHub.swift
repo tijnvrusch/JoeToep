@@ -215,6 +215,9 @@ final class MediaHub: ObservableObject {
 
     private func tab(_ id: UUID) -> BrowserTab? { allTabs.first { $0.tab.id == id }?.tab }
     private func run(_ tab: BrowserTab, _ op: String) {
+        // V31.2: ▶ hier is jouw keuze. Zonder dit zag een herstelde tab (stil tot een gebaar) het als autoplay en
+        // pauzeerde hij dezelfde tel weer.
+        if op == "play" { tab.session.releaseQuiet() }
         tab.session.webView.evaluateJavaScript("(\(Self.helpers))('\(op)')", completionHandler: nil)
     }
     private func update(_ id: UUID, _ change: (inout MediaSourceState) -> Void) {

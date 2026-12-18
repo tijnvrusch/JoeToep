@@ -1,3 +1,24 @@
+# 31.2.0 (56)
+
+Testronde op iPhone en Mac: vier fouten gevonden en opgelost.
+
+**Video pauzeerde als je fullscreen sloot met ✕ (iPhone)**
+- Wat je merkte: je sloot een spelende video in fullscreen met het kruisje en de video stond daarna op pauze.
+- Oorzaak: Apples speler stuurt bij ✕ eerst "pauzeer" en meteen daarna "sluit". Nieuwe iOS-versies melden al "niet meer fullscreen" vóór die pauze, waardoor JoeToep dacht dat jij zelf pauzeerde.
+- Oplossing: JoeToep houdt zelf bij of Apples speler nog open is. De video speelt door; pauzeerde je hem echt zelf, dan blijft hij op pauze.
+
+**▶ in het mediapaneel deed niets na het openen van de app**
+- Oorzaak: een herstelde video wordt stil gehouden tot jij iets doet, maar ▶ in het mediapaneel telde niet mee als jouw keuze.
+- Oplossing: die telt nu wel.
+
+**Afgelopen video opende op de laatste seconde**
+- Wat je merkte: na heropenen of vernieuwen leek een tik op een afgelopen video niets te doen.
+- Oorzaak: de eindpositie werd bewaard, en ook een oude tijd in het adres bleef staan.
+- Oplossing: een afgelopen video begint weer bij het begin.
+
+**Mediapaneel (iPhone)**
+- "Now playing" en "Paused" liepen tegen de rand: de inhoud was breder dan het paneel.
+
 # 31.1.0 (55)
 
 **Geen geluid meer uit de luidspreker als je AirPods op hebt (iPhone)**

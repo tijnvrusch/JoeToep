@@ -31,3 +31,13 @@ struct RingLog {
         if lines.count > limit { lines.removeFirst(lines.count - limit) }
     }
 }
+
+/// V31.2: waar een video verdergaat na heropenen of vernieuwen. Was hij afgelopen, dan weer bij het begin;
+/// anders stond hij op de laatste seconde en leek een tik op ▶ niets te doen.
+enum ResumeRule {
+    static func start(time: Double, duration: Double?, ended: Bool = false) -> Double {
+        if ended { return 0 }
+        guard let duration, duration.isFinite, duration > 5 else { return time }   // livestream of heel kort: niets aanpassen
+        return time >= duration - 1.5 ? 0 : time
+    }
+}

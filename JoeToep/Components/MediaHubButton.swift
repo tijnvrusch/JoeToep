@@ -79,7 +79,7 @@ struct MediaHubPanel: View {
             }
             .frame(maxHeight: 440)
         }
-        .frame(width: 360)
+        .frame(minWidth: 300, idealWidth: 360, maxWidth: 360)   // V31.2: in het iPhone-paneel (340 breed) liep de kop over de rand
         .onAppear { hub.beginObserving() }
         .onDisappear { hub.endObserving() }
     }

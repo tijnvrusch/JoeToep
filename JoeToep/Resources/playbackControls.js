@@ -546,6 +546,9 @@
   // Alleen als de video vlak vóór het verlaten nog speelde; zelf gepauzeerd = gepauzeerd blijven,
   // en niet als JoeToep zelf fullscreen sloot omdat je pauzeerde.
   let lastPlayingAt = 0, lastUserPauseAt = 0, resumeUntil = 0, lastPlayAt = 0, fsPauseAt = 0;
+  // V31.2: iOS 27 meldt "inline" al vóór de pauze van ✕; tot webkitendfullscreen hoort een pauze nog bij fullscreen.
+  let nativeOpen = false;
+  window.addEventListener('webkitbeginfullscreen', () => { nativeOpen = true; }, true);
   const markPlaying = v => { if (v instanceof HTMLVideoElement && !v.paused) lastPlayingAt = Date.now(); };
   window.addEventListener('playing', e => markPlaying(e.target), true);
   window.addEventListener('play', e => { if (e.target === pick()) lastPlayAt = Date.now(); }, true);
@@ -556,7 +559,7 @@
     if (Date.now() < resumeUntil && !window.__joetoepExitedByPause && !v.ended) {
       resumeUntil = 0;
       setTimeout(() => { if (v.paused && !v.ended) v.play()?.catch(() => {}); }, 60);
-    } else if (!fsElement() && !v.webkitDisplayingFullscreen) {
+    } else if (!fsElement() && !v.webkitDisplayingFullscreen && !nativeOpen) {
       lastUserPauseAt = Date.now();
     } else {
       fsPauseAt = Date.now();   // V26: pauze ín fullscreen (❚❚ in de speler)
@@ -580,7 +583,7 @@
     resumeUntil = Date.now() + 900;
     if (v.paused) setTimeout(() => { if (v.paused && !v.ended) v.play()?.catch(() => {}); }, 60);
   };
-  window.addEventListener('webkitendfullscreen', fullscreenLeft, true);
+  window.addEventListener('webkitendfullscreen', () => { nativeOpen = false; fullscreenLeft(); }, true);
   window.addEventListener('webkitpresentationmodechanged', e => {
     if (e.target === pick() && e.target.webkitPresentationMode === 'inline') fullscreenLeft();
   }, true);

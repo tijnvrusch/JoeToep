@@ -145,6 +145,14 @@ test('restore "paused at 2:00": your own first ▶ is never paused by the resume
   assert.equal(t.playing, true);
   assert.equal(Math.round(t.v.currentTime), 120, 'still seeks to the saved spot');
 });
+test('V31.2 restore at the very end starts the video from the beginning', () => {
+  const t = page({ withPrefs: true });
+  Object.defineProperty(t.v, 'duration', { configurable: true, value: 300 });
+  t.setReady(0); t.v.currentTime = 299;
+  t.w.JoeToepPreferences.expectResume(299.6, false);
+  t.setReady(4); t.fire(t.v, 'loadedmetadata');
+  assert.equal(t.v.currentTime, 0);
+});
 test('restore "paused": YouTube autoplay IS paused by the resume step', () => {
   const t = page({ withPrefs: true });
   t.setReady(0);
