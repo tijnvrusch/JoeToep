@@ -1,0 +1,43 @@
+# V31.1: uitgebreide bedieningstests (iPhone, iPad, PiP, rotatie, willekeurig tikken). Alleen op test/…-branches of met de hand.
+# Een mislukte test maakt de run niet rood (dat gaf mails); de uitkomst staat in de annotaties en het logboek.
+name: Uitgebreid testen
+on:
+  push:
+    branches: ['test/**']
+  workflow_dispatch:
+concurrency:
+  group: uitgebreid-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ui:
+    name: ${{ matrix.name }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: iphone-basis, device: iPhone, args: "-only-testing:JoeToepUITests/JoeToepUITests" }
+          - { name: iphone-pip-rotatie, device: iPhone, args: "-only-testing:JoeToepUITests/V15DeviceTests -only-testing:JoeToepUITests/V23DeviceTests -only-testing:JoeToepUITests/PiPDeviceTests" }
+          - { name: ipad-basis, device: iPad, args: "-only-testing:JoeToepUITests/JoeToepUITests" }
+          - { name: iphone-monkey, device: iPhone, args: "-only-testing:JoeToepUITests/V29PhoneTests/testMonkey -only-testing:JoeToepUITests/V29PhoneTests/testFastSwitchingStaysResponsive -test-iterations 5" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
+      - name: Tests
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('${{ matrix.device }}')))")
+          xcrun simctl boot "$UDID" || true; xcrun simctl bootstatus "$UDID" || true
+          xcodebuild test -project JoeToep.xcodeproj -scheme JoeToepUITests -destination "platform=iOS Simulator,id=$UDID" \
+            ${{ matrix.args }} -parallel-testing-enabled NO -resultBundlePath ui.xcresult \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 600 \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > ui.log 2>&1 || true
+          xcrun xcresulttool export attachments --path ui.xcresult --output-path shots || true
+          grep -E "Test Case .*(passed|failed|skipped)|\.swift:.*error:|TEST (SUCCEEDED|FAILED)|Restarting" ui.log || tail -40 ui.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            ui.log
+            shots
