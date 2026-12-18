@@ -192,10 +192,17 @@ final class V29FeatureTests: XCTestCase {
     /// 1000 willekeurige V29-acties door elkaar; de werkruimte blijft altijd consistent en gesloten tabs blijven terug te halen.
     func testV29WorkspaceStress() async {
         let ws = workspace()
-        for seed in [29, 290, 2900] {
+        // V31.2: in de iOS-simulator blokkeerde WebKit minutenlang op het afsluiten van al die webprocessen en hing de
+        // volgende test. De logica is op elk platform dezelfde; de Mac draait de volle 3000 stappen.
+        #if os(macOS)
+        let seeds = [29, 290, 2900], steps = 1000
+        #else
+        let seeds = [29], steps = 300
+        #endif
+        for seed in seeds {
         var g = SeededGenerator(seed: UInt64(seed))
         let urls = (0..<12).map { u("https://site\($0 % 4).example/\($0 % 6)") }
-        for _ in 0..<1000 {
+        for _ in 0..<steps {
             switch Int.random(in: 0..<12, using: &g) {
             case 0, 1: ws.addTab(url: urls.randomElement(using: &g), activate: Bool.random(using: &g))
             case 2: if ws.tabs.count > 1, let t = ws.tabs.randomElement(using: &g) { ws.close(t) }
