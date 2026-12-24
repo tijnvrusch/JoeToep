@@ -1,3 +1,94 @@
+# 34.0.0 (59)
+
+**Autocorrectie slikte een letter in (iPhone)**
+- Wat je merkte: in de zoekbalk verdween soms een letter, vooral als het toetsenbord een woord verbeterde en de spatie verving door een leesteken.
+- Oorzaak: het eigen tekstveld van JoeToep (sinds V32) kreeg soms nog een oude versie van de tekst terug van het scherm, en zette die over je nieuwe letters heen. Autocorrectie doet twee of drie wijzigingen vlak na elkaar, dus daar ging het het vaakst mis.
+- Oplossing: het veld herkent zo'n oude versie en laat staan wat je typt, ook als dezelfde tekst kort na elkaar twee keer voorkomt (spatie weg, spatie terug). Nagespeeld met 6000 willekeurige typesessies en een testtoetsenbord dat op drie snelheden verbetert.
+
+**Minispeler op de iPhone**
+- Speelt er iets in een andere tab, dan staat er een spelertje boven de balk: miniatuur, tijd, voortgang om doorheen te slepen, 10 seconden terug en vooruit, en ✕ bij pauze. Tik erop en je gaat naar die tab.
+- Hij verdwijnt als de video in beeld-in-beeld speelt, en na vijf minuten pauze. Uitzetten kan in de instellingen.
+- Lukt beeld-in-beeld niet bij een tabwissel, dan speelt de video nu door in de minispeler. Eerst pauzeerde hij.
+
+**Tabs op de iPhone**
+- Zoeken in het tab-overzicht is net zo slim als op de Mac (losse woorden, een tikfout) en vindt ook tabs die je net gesloten hebt.
+- Het overzicht toont ook na een herstart voorbeelden van je tabs, met een voortgangslijn bij video's. Privétabs worden nooit bewaard, en "alles wissen" wist ook deze plaatjes.
+- Een tab laten slapen of wekken kan in het tabmenu. Taakbeheer, dubbele tabs sluiten, opruimen en alles pauzeren staan in het ⋯-menu.
+
+**Zoekbalk op de iPhone**
+- Knop om een adres aan te vullen (op de Mac is dat Tab), een pijltje om een suggestie in het veld te zetten en verder te typen, en een plakknop die een gekopieerd adres meteen opent.
+
+**App-icoon ingedrukt houden (iPhone en iPad)**
+- Direct naar zoeken, een nieuwe privétab, de laatst gesloten tab, of bladwijzers en geschiedenis.
+
+**Minder geheugen op de iPhone**
+- iOS start voor elke tab een eigen proces, ook als die tab nog niets geladen heeft. JoeToep ruimt die op. In de simulator met vijf tabs: 100 MB in plaats van 192 MB.
+
+**Mac**
+- De speler in de zijbalk heeft een miniatuur en een voortgangsbalk waar je doorheen kunt slepen.
+- Vastgezette tabs laten zien of ze slapen of gedempt zijn.
+- Het Ctrl-Tab-overzicht heeft ook na een herstart voorbeelden.
+
+**Verder**
+- Een video kon na het sluiten van liggend volledig scherm te groot in de pagina blijven staan. JoeToep zet hem nu terug op maat.
+- Een kapotte pagina die een onmogelijk lange speelduur meldt, kan de app niet meer laten vastlopen.
+- Een zoekopdracht op YouTube heet als tab nu "hoe lang" in plaats van "hoe+lang".
+- Na een herstart houdt een tab zijn naam en voorbeeld terwijl de pagina laadt; eerst heette hij even "Video".
+
+# 33.0.0 (58)
+
+**Slapende tabs (Mac, iPhone en iPad)**
+- Een tab die je 30 minuten niet gebruikt, gaat slapen: hij blijft gewoon staan (met een maantje), maar gebruikt geen geheugen of processor meer. Klik erop en hij is terug op dezelfde plek, met je geschiedenis en scrollpositie.
+- Slapen nooit: de tab die je ziet, tabs met geluid of beeld-in-beeld, en pagina's met een half ingevuld formulier. Raakt het geheugen vol, dan slapen tabs eerder.
+- Tijd aanpassen of uitzetten: Instellingen › Tabs. Een site uitzonderen kan in Site Settings.
+
+**Taakbeheer (Mac: ⇧⎋, of menu Tabs)**
+- Laat per tab zien hoeveel geheugen en processor hij gebruikt. Je kunt een tab daar laten slapen, sluiten of openen.
+
+**Speler in de zijbalk**
+- Toont nu de tijd en voortgang, blijft staan als je pauzeert, en geeft bij aanwijzen 10 seconden terug en vooruit.
+- Wat je merkte: hij bleef soms op Spotify staan terwijl er een tab speelde. Oorzaak: hij hoorde alleen van tabwissels, niet van starten en stoppen. Opgelost.
+
+**Wisselen van apparaat na een alarm**
+- Wat je merkte: na een alarm op de iPhone sprong het afspelen soms van de Mac naar de iPhone.
+- Oorzaak in JoeToep: een alarm, Siri of Bedieningspaneel telde als "app geopend", en doorgaan na een alarm telde als een nieuwe keuze van jou.
+- Oplossing: overnemen gebeurt alleen nog als je de app echt opent. Dit geldt als synchroniseren tussen apparaten aanstaat. AirPods die van apparaat wisselen doordat een ándere app geluid start, kan JoeToep niet tegenhouden.
+
+**Een tab dempen maakte ook andere YouTube-tabs stil**
+- Oorzaak: JoeToep dempte de video zelf, en YouTube onthoudt dat voor alle tabs, ook na een herstart.
+- Oplossing: JoeToep dempt nu alleen de pagina, zoals Safari. Staat een YouTube-video nog op stil van een eerdere keer, zet het geluid dan één keer aan in de speler.
+
+**Links uit andere apps openden telkens een nieuw venster (Mac)**
+- Ze komen nu als tab in je bestaande venster.
+
+**Sneller en zuiniger**
+- De app zelf gebruikt op de Mac nog 72 MB in plaats van 163 MB: het tekenen van het Dock-icoon hield veel geheugen vast.
+- Geen witte flits meer bij het starten of wakker worden van een tab.
+
+**Zoeken**
+- Bibliotheek: zoeken is net zo slim als de zoekbalk (losse woorden, accenten, een tikfout) en werkt nu ook bij gesloten tabs.
+- Opdrachten na ">" vind je ook met losse woorden of een tikfout.
+
+**VoiceOver**
+- Tabs in de zijbalk en tabbalk kun je nu ook met VoiceOver en andere hulpbediening openen; eerst deed indrukken niets.
+
+# 32.0.0 (57)
+
+**Slimmere zoekbalk, zoals in Arc (Mac, iPhone en iPad)**
+- Zoeken in tabs, geschiedenis en bladwijzers met losse woorden in elke volgorde. Accenten en één tikfout maken niet uit: "shine ovrewatch" vindt "Overwatch – Rise and Shine".
+- Wat je vaak of pas nog bezocht, staat bovenaan.
+- Adres aanvullen: begin een site die je vaker bezoekt te typen en de rest verschijnt in het grijs. Tab of → neemt het over. Enter blijft gewoon zoeken.
+- Zoeksuggesties tijdens het typen, van YouTube, Google of DuckDuckGo (afhankelijk van waar je zoekt). Zonder cookies en nooit in privétabs. Uit te zetten bij Tabs, sidebar & search bar.
+- Rekenen: "12,5 * 8" of "15% van 80" geeft meteen het antwoord; Enter kopieert het.
+
+**Laatste letter viel weg in de zoekbalk (iPhone en iPad)**
+- Wat je merkte: met een los toetsenbord of een toetsenbord-app zocht JoeToep op "otte" terwijl er "otter" stond, of opende hij een verkeerd adres.
+- Oorzaak: het standaardtekstveld gaf de laatste letter te laat door en zette soms een oude stand terug.
+- Oplossing: een eigen tekstveld dat elke letter direct doorgeeft.
+
+**Verkeerde titel in de geschiedenis**
+- Op een trage verbinding kreeg een nieuwe pagina de titel van de vorige. JoeToep wacht nu tot de pagina binnen is.
+
 # 31.2.0 (56)
 
 Testronde op iPhone en Mac: vijf fouten gevonden en opgelost.

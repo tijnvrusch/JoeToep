@@ -22,6 +22,7 @@ final class BrowserTab: ObservableObject, Identifiable {
     func rename(to name: String?) {
         let clean = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         customTitle = clean.isEmpty ? nil : String(clean.prefix(80))
+        if customTitle == nil { titledPage = nil }
         if let customTitle { titleToken = UUID(); title = customTitle }
         else { refreshTitle(pageTitle: session.pageTitle, url: currentURL) }
     }
@@ -51,6 +52,7 @@ final class BrowserTab: ObservableObject, Identifiable {
         customTitle = saved.customTitle
         pinnedURL = saved.pinned == true ? (saved.pinnedURL ?? saved.url) : nil   // V29
         title = saved.customTitle ?? initial; fullTitle = initial
+        if saved.title != nil, initial != TabTitleSummarizer.fallbackTitle(for: saved.url) { titledPage = Self.pageID(saved.url) }
         session.restoredURL = saved.url
         session.restoredTime = saved.time; session.restoredPlaying = saved.playing ?? false
         session.$pageTitle.combineLatest(session.$currentURL)
@@ -70,8 +72,16 @@ final class BrowserTab: ObservableObject, Identifiable {
                 self.refreshTitle(pageTitle: self.session.pageTitle, url: self.session.currentURL)
             }.store(in: &observations)
     }
-    private func refreshTitle(pageTitle: String?, url: URL?) {
+    /// V34: van welke pagina de huidige titel is. Laadt diezelfde pagina opnieuw (na een herstart of wakker worden),
+    /// dan blijft de goede titel staan in plaats van even "Video".
+    private var titledPage: String?
+    private static func pageID(_ url: URL?) -> String? { SponsorBlockService.videoID(from: url) ?? SiteName.pageKey(url) }
+    func refreshTitle(pageTitle: String?, url: URL?) {   // niet private: de tests gebruiken hem
         guard url != nil || pageTitle != nil else { return }
+        let page = Self.pageID(url)
+        if TabTitleSummarizer.cleanPageTitle(pageTitle, url: url) == TabTitleSummarizer.fallbackTitle(for: url) {
+            if let page, page == titledPage { return }
+        } else { titledPage = page }
         let token = UUID(); titleToken = token
         fullTitle = TabTitleSummarizer.cleanPageTitle(pageTitle, url: url)
         if let customTitle { if title != customTitle { title = customTitle }; return }   // V29
@@ -386,6 +396,7 @@ final class BrowserWorkspace: ObservableObject {
     }
     private var forceNextPublish = false
     func prepareDeviceSwitch() {
+        guard !PlaybackSessionController.isInterrupted else { return }   // V33: een alarm of telefoontje is geen overdracht
         // V23: automatisch wisselen uit → niets vanzelf doorgeven (alleen via de knoppen).
         guard HandoffPrefs.autoResume else { return }
         guard let tab = tabs.first(where: { !$0.isPrivate && ($0.session.isPlaying || $0.session.isInPictureInPicture) }) else { return }
@@ -834,7 +845,9 @@ final class BrowserWorkspace: ObservableObject {
             guard let self, let tab else { return }
             if playing {                              // this tab's video just STARTED playing
                 tab.lastActive = Date()               // for "close inactive tabs" and Ctrl+Tab order
-                self.localPlayStamp = TabSyncService.shared.playStamp()   // V22.2: voorrang bij gelijktijdig spelen
+                // V22.2: voorrang bij gelijktijdig spelen. V33: na een alarm vanzelf verder = geen nieuwe keuze, oude stempel.
+                self.localPlayStamp = TakeoverRules.playStamp(previous: self.localPlayStamp, fresh: TabSyncService.shared.playStamp(),
+                                                          resumedAfterInterruption: tab.session.consumeInterruptionResume())
                 self.handOver(to: tab)                // pause / close PiP of every other tab
                 self.pauseOtherWindows(for: tab)      // V22.2: ook in andere vensters + vanuit een extra venster
                 #if os(iOS)
@@ -1477,6 +1490,7 @@ final class BrowserWorkspace: ObservableObject {
     /// Gekozen tab buiten de getoonde Space → die Space wordt actief. Split View eindigt als de nieuwe tab
     /// er niet in zit (het andere paneel pauzeert dan, net als bij een gewone tabwissel).
     private func selectionChanged(from previous: UUID) {
+        tabs.first { $0.id == previous }?.lastActive = Date()   // V33: "ongebruikt sinds" telt vanaf het verlaten, niet vanaf het openen
         if let pair = split, !pair.contains(selectedID) {
             split = nil
             defer { discardUntouchedSplitBlank(keeping: selectedID) }
@@ -1915,6 +1929,8 @@ struct PlayerShellView: View {
                 TabSyncService.shared.bind(to: settings)
                 ChromeAutoHide.shared.schedule()
                 WidgetBridge.shared.startOnce()
+                TabSleeper.shared.start()   // V33
+                TabPreviewStore.shared.restore(BrowserWorkspace.registry.allObjects.flatMap(\.tabs).filter { !$0.isPrivate }.map(\.id))   // V34
                 #if os(iOS)
                 WatchBridge.shared.activate(workspace: workspace)
                 #endif
@@ -1925,11 +1941,20 @@ struct PlayerShellView: View {
             }
             // V22: vlak vóór de achtergrond de exacte positie doorgeven (de verbinding valt daarna weg).
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
-                workspace.prepareDeviceSwitch()
                 workspace.flushPendingPersist()   // V22.2
             }
+            // V33: doorgeven pas als de app écht naar de achtergrond gaat. Bij een alarm, Siri, een melding of het
+            // bedieningspaneel wordt hij alleen even inactief; toen gaf de iPhone de video al aan de Mac.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                ActivationTracker.shared.enteredBackground()
+                let task = UIApplication.shared.beginBackgroundTask(withName: "JoeToep handoff")
+                workspace.prepareDeviceSwitch()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { UIApplication.shared.endBackgroundTask(task) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-                workspace.resumeFromOtherDevice(trigger: .appActivated)
+                // V33: alleen overnemen als jij de app opende, niet als een alarm of melding net wegging.
+                if ActivationTracker.shared.activated() { workspace.resumeFromOtherDevice(trigger: .appActivated) }
+                else { workspace.clearDeviceSwitch() }
             }
             // Elke aanraking = "ik gebruik dit apparaat weer" → verder waar je op het andere was.
             .simultaneousGesture(TapGesture().onEnded { workspace.resumeFromOtherDevice() })
@@ -2062,7 +2087,7 @@ struct PlayerShellView: View {
         // V29: tabbladoverzicht.
         .overlay {
             if workspace.showTabGrid {
-                TabGrid(workspace: workspace).transition(.opacity.combined(with: .scale(scale: 0.97))).zIndex(25)
+                TabGrid(workspace: workspace).accessibilityAddTraits(.isModal).transition(.opacity.combined(with: .scale(scale: 0.97))).zIndex(25)
             }
         }
         .animation(Motion.quick(0.22), value: workspace.showTabGrid)
@@ -2192,6 +2217,11 @@ struct PlayerShellView: View {
             if V29Prefs.opensExternalInPeek, url.scheme?.lowercased() != "file", V26Prefs.peekEnabled() { workspace.openPeek(url, from: nil) }   // V29 (Arc: Little Arc)
             else { workspace.addTab(url: url) }
         }
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: .joeToepShowLibrary)) { _ in   // V34: snelle actie
+            if BrowserWorkspace.active === workspace { showingLibrary = true }
+        }
+        #endif
         // V17.1: "Open in nieuw venster" — alleen het actieve venster opent het nieuwe venster.
         .onReceive(NotificationCenter.default.publisher(for: WindowOpener.notification)) { _ in
             guard BrowserWorkspace.active === workspace else { return }

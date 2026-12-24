@@ -45,15 +45,20 @@ struct CommandBarOverlay: View {
     @State private var token: MediaPlatform?
     @State private var selection = 0
     @State private var customizing = false
+    @StateObject private var index = CommandIndex()              // V32: slim zoeken
+    @StateObject private var live = SearchSuggestions()          // V32: suggesties tijdens het typen
     @ObservedObject private var overlayStore = OverlayLayoutStore.shared
     @FocusState private var focused: Bool
+    #if os(iOS)
+    @State private var canPaste = false   // V34
+    #endif
     @Environment(\.joeToepTheme) private var theme
 
     private var editsCurrent: Bool { workspace.commandBarEditsCurrent }
     private var platform: MediaPlatform { token ?? MediaPlatform.resolved(defaultPlatformRaw, engine: settings.searchEngine) }
 
     enum Suggestion: Identifiable {
-        case open(URL), search(MediaPlatform, String), tab(BrowserTab), item(LibraryItem, String), command(PaletteCommand), site(SearchShortcut, String), browse(String)
+        case open(URL), search(MediaPlatform, String), tab(BrowserTab), item(LibraryItem, String), command(PaletteCommand), site(SearchShortcut, String), browse(String), math(String), suggest(MediaPlatform, String)
         var id: String {
             switch self {
             case .open(let u): "open:" + u.absoluteString
@@ -63,6 +68,8 @@ struct CommandBarOverlay: View {
             case .command(let c): "cmd:" + c.title
             case .site(let s, let q): "site:\(s.keyword):\(q)"
             case .browse(let q): "browse:" + q
+            case .math(let v): "math:" + v
+            case .suggest(_, let q): "suggest:" + q
             }
         }
     }
@@ -83,7 +90,10 @@ struct CommandBarOverlay: View {
             let isCommand = q.hasPrefix(">")
             let needle = (isCommand ? String(q.dropFirst()) : q).trimmingCharacters(in: .whitespaces).lowercased()
             let matches = PaletteCommand.all.filter { c in
-                needle.isEmpty ? isCommand : (c.title.lowercased().contains(needle) || c.keywords.contains { $0.hasPrefix(needle) })
+                if needle.isEmpty { return isCommand }
+                if c.title.lowercased().contains(needle) || c.keywords.contains(where: { $0.hasPrefix(needle) }) { return true }
+                // V33: na ">" ook met losse woorden of een tikfout ("> tab sleep", "> duplciate").
+                return isCommand && CommandRanking.score(needle, RankedPage(title: c.title + " " + c.keywords.joined(separator: " "), url: URL(string: "about:blank")!)) != nil
             }
             if isCommand { return Array(matches.prefix(CommandBarPrefs.maxSuggestions)).map(Suggestion.command) }
             commandMatches = Array(matches.prefix(needle.count >= 3 ? 2 : 0))
@@ -91,6 +101,8 @@ struct CommandBarOverlay: View {
         // V26: Enter = altijd eerst het adres (als je een webadres typte) of de zoekopdracht — nooit een
         // toevallig passende opdracht ("clear", "audio" …). Opdrachten staan daarna in de lijst.
         if token == nil, let url = MediaPlatform.directURL(q) { list.append(.open(url)) }
+        // V32: een som → het antwoord bovenaan; Enter kopieert het.
+        if token == nil, let value = QuickMath.evaluate(q) { list.append(.math(QuickMath.format(value))) }
         // V29: "w otters" → Wikipedia; staat boven de gewone zoekopdracht omdat je het trefwoord bewust typte.
         if token == nil, let hit = SearchShortcuts.match(q, in: SearchShortcuts.load()) { list.append(.site(hit.shortcut, hit.query)) }
         // V29: een volledig webadres ga je niet zoeken.
@@ -98,16 +110,17 @@ struct CommandBarOverlay: View {
         // V31: Arc Search — JoeToep leest de beste pagina's en maakt één overzicht.
         if token == nil, q.count >= 3, MediaPlatform.directURL(q) == nil, V26Prefs.assistantEnabled(), !workspace.selected.isPrivate { list.append(.browse(q)) }
         list += commandMatches.map(Suggestion.command)
-        let lower = q.lowercased()
+        // V32: woorden in elke volgorde, accenten en een tikfout tellen niet; vaak en pas bezocht bovenaan.
         if CommandBarPrefs.showTabs {
-            list += workspace.tabs.filter { $0.id != workspace.selectedID }.filter { $0.fullTitle.lowercased().contains(lower) || ($0.customTitle?.lowercased().contains(lower) ?? false) || ($0.currentURL?.absoluteString.lowercased().contains(lower) ?? false) }
-                .prefix(3).map(Suggestion.tab)
+            let others = workspace.tabs.filter { $0.id != workspace.selectedID }
+            let scored = others.compactMap { tab -> (BrowserTab, Double)? in
+                let page = RankedPage(title: (tab.customTitle.map { $0 + " " } ?? "") + tab.fullTitle, url: tab.currentURL ?? URL(string: "about:blank")!)
+                return CommandRanking.score(q, page).map { (tab, $0) }
+            }
+            list += scored.sorted { $0.1 > $1.1 }.prefix(3).map { .tab($0.0) }
         }
         if CommandBarPrefs.showHistory {
-            list += library.bookmarks.filter { $0.title.lowercased().contains(lower) || $0.url.absoluteString.lowercased().contains(lower) }
-                .prefix(3).map { .item($0, "bookmark") }
-            list += library.history.filter { $0.title.lowercased().contains(lower) || $0.url.absoluteString.lowercased().contains(lower) }
-                .prefix(4).map { .item($0, "history") }
+            list += index.top(q, limit: 5).map { .item(LibraryItem(title: $0.title, url: $0.url), $0.bookmarked ? "bookmark" : "history") }
         }
         // Dubbele adressen eruit.
         // V29: ook dezelfde pagina als tab, bladwijzer én geschiedenis is één regel (de tab wint).
@@ -122,7 +135,43 @@ struct CommandBarOverlay: View {
             }
             return page.map { pages.insert($0).inserted } ?? true
         }
-        return Array(list.prefix(CommandBarPrefs.maxSuggestions))
+        list = Array(list.prefix(CommandBarPrefs.maxSuggestions))
+        // V32: suggesties achteraan, zodat de regel die je al koos niet verspringt als ze binnenkomen.
+        if !live.items.isEmpty, CommandRanking.fold(q).hasPrefix(CommandRanking.fold(live.query)) || CommandRanking.fold(live.query).hasPrefix(CommandRanking.fold(q)) {
+            list += live.items.filter { CommandRanking.fold($0) != CommandRanking.fold(q) }.map { .suggest(platform, $0) }
+        }
+        return list
+    }
+    /// V32: de rest van een vaak bezocht adres, grijs achter wat je typt. Tab of → neemt het over; Enter blijft zoeken.
+    private var completionRest: String? {
+        guard token == nil, !text.isEmpty, let host = index.completion(text) else { return nil }
+        return String(host.dropFirst(text.count))
+    }
+    private func acceptCompletion() -> Bool {
+        guard let rest = completionRest else { return false }
+        text = text.lowercased() + rest; return true
+    }
+    /// V32: grijze aanvulling achter wat je typt; de getypte letters staan er onzichtbaar voor, zodat alles aansluit.
+    @ViewBuilder private var ghost: some View {
+        if let rest = completionRest {
+            (Text(text).foregroundColor(.clear) + Text(rest).foregroundColor(theme.secondary.opacity(0.7)))
+                .font(.system(size: 19, weight: .regular)).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+    #if os(iOS)
+    private func handleKey(_ key: CommandTextField.Key) -> Bool {
+        switch key {
+        case .tab: return tabToSearch() || acceptCompletion()
+        case .right: return acceptCompletion()
+        case .up: if dashboardBlocksSuggestions { return false }; selection = max(selection - 1, 0); return true
+        case .down: if dashboardBlocksSuggestions { return false }; selection = min(selection + 1, max(0, suggestions.count - 1)); return true
+        case .escape: if customizing { withAnimation(Motion.quick()) { customizing = false } } else { close() }; return true
+        case .deleteWhenEmpty: guard token != nil else { return false }; withAnimation(Motion.quick()) { token = nil }; return true
+        }
+    }
+    #endif
+    private func refreshLive() {
+        live.update(text, platform: platform, engine: settings.searchEngine, allowed: !workspace.selected.isPrivate && QuickMath.evaluate(text) == nil)
     }
 
     var body: some View {
@@ -142,23 +191,26 @@ struct CommandBarOverlay: View {
                 .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
         }
         .closesOnEscape { if customizing { withAnimation(Motion.quick()) { customizing = false } } else { close() } }
+        .onDisappear { live.stop() }
         .onAppear {
+            index.rebuild()
+            #if os(iOS)
+            canPaste = UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs   // vraagt geen toestemming
+            #endif
             token = workspace.commandBarToken; workspace.commandBarToken = nil; selection = 0
             text = editsCurrent ? (workspace.selected.currentURL?.absoluteString ?? "") : ""
             DispatchQueue.main.async { focused = true }
+            #if os(macOS)
             // V22.2: een pagina die net klaar is met laden kan de toetsenbordfocus wegpakken, terwijl
             // SwiftUI nog denkt dat het veld focus heeft → de eerste 3 s echt controleren en herstellen.
+            // (iPhone en iPad: CommandTextField regelt zijn eigen focus.)
             for delay in stride(from: 0.2, through: 3.0, by: 0.4) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                     guard workspace.showCommandBar, !customizing else { return }
-                    #if os(macOS)
-                    let inTextField = NSApp.keyWindow?.firstResponder is NSTextView
-                    if !inTextField { focused = false; DispatchQueue.main.async { focused = true } }
-                    #else
-                    if !focused { focused = true }
-                    #endif
+                    if !(NSApp.keyWindow?.firstResponder is NSTextView) { focused = false; DispatchQueue.main.async { focused = true } }
                 }
             }
+            #endif
         }
         // V22.2: ⌘L terwijl de ⌘T-overlay al open is (of andersom) → veld opnieuw vullen zoals bij onAppear.
         .onChange(of: workspace.commandBarEditsCurrent) { _, now in
@@ -168,12 +220,6 @@ struct CommandBarOverlay: View {
         }
         #if os(macOS)
         .onExitCommand { close() }
-        #else
-        // V29: adres wijzigen → alles geselecteerd, zodat typen het meteen vervangt (zoals elke browser).
-        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
-            guard editsCurrent, let field = note.object as? UITextField else { return }
-            DispatchQueue.main.async { field.selectAll(nil) }
-        }
         #endif
         .transition(.opacity)
         .accessibilityElement(children: .contain)   // V29: anders overschrijft deze naam die van de knoppen erin
@@ -206,39 +252,67 @@ struct CommandBarOverlay: View {
                 } else {
                     Image(systemName: editsCurrent ? "link" : "magnifyingglass").foregroundStyle(theme.secondary)
                 }
-                TextField(placeholder, text: $text)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 19, weight: .regular))
-                    .focused($focused)
-                    .autocorrectionDisabled()
+                Group {
                     #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.webSearch)
-                    .submitLabel(.go)
+                    CommandTextField(text: $text, placeholder: placeholder, selectAllOnBegin: editsCurrent,
+                                     onSubmit: { if !dashboardBlocksSuggestions { commit(selection) } }, onKey: handleKey)
+                        .background(alignment: .leading) { ghost }
+                    #else
+                    TextField(placeholder, text: $text)
+                        .textFieldStyle(.plain)
+                        .background(alignment: .leading) { ghost }
+                        .font(.system(size: 19, weight: .regular))
+                        .focused($focused)
+                        .autocorrectionDisabled()
+                        // V22.2: leeg veld met dashboard → er is geen zichtbare suggestie, dus Return/pijlen doen niets.
+                        .onSubmit { if !dashboardBlocksSuggestions { commit(selection) } }
+                        .onKeyPress(.tab) { tabToSearch() || acceptCompletion() ? .handled : .ignored }
+                        .onKeyPress(.rightArrow) {
+                            #if os(macOS)
+                            // Alleen met de cursor achteraan; anders loopt → gewoon door de tekst.
+                            if let e = NSApp.keyWindow?.firstResponder as? NSTextView, e.selectedRange().location < (e.string as NSString).length || e.selectedRange().length > 0 { return .ignored }
+                            #endif
+                            return acceptCompletion() ? .handled : .ignored
+                        }
+                        .onKeyPress(.downArrow) {
+                            if dashboardBlocksSuggestions { return .ignored }
+                            selection = min(selection + 1, max(0, suggestions.count - 1)); return .handled
+                        }
+                        .onKeyPress(.upArrow) {
+                            if dashboardBlocksSuggestions { return .ignored }
+                            selection = max(selection - 1, 0); return .handled
+                        }
+                        .onKeyPress(.delete) {
+                            // Backspace op een leeg veld haalt het platform-label weg.
+                            if text.isEmpty, token != nil { withAnimation(Motion.quick()) { token = nil }; return .handled }
+                            return .ignored
+                        }
+                        // V22.2: tijdens aanpassen sluit Esc eerst de aanpasmodus (zoals de andere Esc-paden).
+                        .onKeyPress(.escape) {
+                            if customizing { withAnimation(Motion.quick()) { customizing = false } } else { close() }
+                            return .handled
+                        }
+                        .accessibilityIdentifier("commandBar.field")
                     #endif
-                    // V22.2: leeg veld met dashboard → er is geen zichtbare suggestie, dus Return/pijlen doen niets.
-                    .onSubmit { if !dashboardBlocksSuggestions { commit(selection) } }
-                    .onKeyPress(.tab) { tabToSearch() ? .handled : .ignored }
-                    .onKeyPress(.downArrow) {
-                        if dashboardBlocksSuggestions { return .ignored }
-                        selection = min(selection + 1, max(0, suggestions.count - 1)); return .handled
-                    }
-                    .onKeyPress(.upArrow) {
-                        if dashboardBlocksSuggestions { return .ignored }
-                        selection = max(selection - 1, 0); return .handled
-                    }
-                    .onKeyPress(.delete) {
-                        // Backspace op een leeg veld haalt het platform-label weg.
-                        if text.isEmpty, token != nil { withAnimation(Motion.quick()) { token = nil }; return .handled }
-                        return .ignored
-                    }
-                    // V22.2: tijdens aanpassen sluit Esc eerst de aanpasmodus (zoals de andere Esc-paden).
-                    .onKeyPress(.escape) {
-                        if customizing { withAnimation(Motion.quick()) { customizing = false } } else { close() }
-                        return .handled
-                    }
-                    .onChange(of: text) { _, _ in selection = 0 }
-                    .accessibilityIdentifier("commandBar.field")
+                }
+                .onChange(of: text) { _, _ in selection = 0; refreshLive() }
+                .onChange(of: token) { _, _ in refreshLive() }
+                #if os(iOS)
+                // V34: zonder Tab-toets kon je het grijze adres niet overnemen; nu met één tik.
+                if completionRest != nil {
+                    Button { _ = acceptCompletion() } label: { Image(systemName: "arrow.right.to.line").font(.system(size: 15, weight: .medium)).foregroundStyle(theme.accent).frame(width: 32, height: 32).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel("Complete address").accessibilityIdentifier("commandBar.complete")
+                }
+                // Plakken met één tik: een adres opent meteen, tekst komt in het veld.
+                if text.isEmpty, token == nil, canPaste {
+                    Button {
+                        let board = UIPasteboard.general
+                        guard let first = (board.string ?? board.url?.absoluteString)?.trimmingCharacters(in: .whitespacesAndNewlines), !first.isEmpty else { return }
+                        if let url = MediaPlatform.directURL(first) { open(url) } else { text = first }
+                    } label: { Image(systemName: "doc.on.clipboard").font(.system(size: 15)).foregroundStyle(theme.secondary).frame(width: 32, height: 32).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel("Paste").accessibilityIdentifier("commandBar.paste")
+                }
+                #endif
                 if !text.isEmpty {
                     Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(theme.secondary) }
                         .buttonStyle(.plain)
@@ -381,11 +455,30 @@ struct CommandBarOverlay: View {
             case .browse(let q):
                 icon("sparkle.magnifyingglass"); Text("Browse for Me: “\(q)”").lineLimit(1); Spacer()
                 Text("Overview").font(.caption).foregroundStyle(theme.secondary)
+            case .math(let value):
+                icon("equal"); Text(value).font(.body.weight(.semibold).monospacedDigit()).lineLimit(1).textSelection(.disabled); Spacer()
+                Text("Copy").font(.caption).foregroundStyle(theme.secondary)
+            case .suggest(let p, let q):
+                icon("magnifyingglass"); Text(q).lineLimit(1); Spacer()
+                #if os(macOS)
+                Text(p.title).font(.caption).foregroundStyle(theme.secondary)
+                #else
+                Text(p.title).font(.caption).foregroundStyle(theme.secondary).padding(.trailing, 32)
+                #endif
             case .command(let c):
                 icon(c.symbol); Text(c.title).lineLimit(1); Spacer()
                 Text("Action").font(.caption).foregroundStyle(theme.secondary)
             }
         }
+        #if os(iOS)
+        // V34: ↖ zet de suggestie in het veld, zodat je hem kunt aanvullen (zoals in Google en Safari).
+        .overlay(alignment: .trailing) {
+            if case .suggest(_, let q) = s {
+                Button { text = q + " " } label: { Image(systemName: "arrow.up.left").font(.system(size: 14, weight: .medium)).foregroundStyle(theme.secondary).frame(width: 44, height: 40).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).padding(.trailing, -12).accessibilityLabel("Edit “\(q)”")
+            }
+        }
+        #endif
         .padding(.horizontal, 14).padding(.vertical, 11)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? theme.foreground.opacity(0.09) : .clear))
         .contentShape(Rectangle())
@@ -409,7 +502,7 @@ struct CommandBarOverlay: View {
         guard !list.isEmpty else { close(); return }
         switch list[min(index, list.count - 1)] {
         case .open(let url): open(url)
-        case .search(let p, let q):
+        case .search(let p, let q), .suggest(let p, let q):
             #if os(macOS)
             if p == .spotify, SpotifyController.shared.isInstalled, NewTabStore.shared.layout.spotifySearchInApp {
                 SpotifyController.shared.openInSpotifyApp(uri: "spotify:search:" + (q.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? q))
@@ -421,6 +514,9 @@ struct CommandBarOverlay: View {
         case .item(let item, _): open(item.url)
         case .site(let s, let q): if let url = s.url(for: q) { open(url) } else { close() }
         case .browse(let q): close(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { workspace.browseQuery = q }
+        case .math(let value):
+            Clipboard.copy(text: value); close()
+            workspace.selected.session.showNotice(.success, "Copied", value)
         case .command(let c): close(); DispatchQueue.main.async { c.run(workspace) }
         }
     }
@@ -528,6 +624,8 @@ struct PaletteCommand {
         PaletteCommand(title: "Rename Tab…", symbol: "pencil", keywords: ["rename", "name", "hernoem"]) { $0.panel = .rename($0.selectedID) },
         PaletteCommand(title: "Back to Pinned Page", symbol: "arrow.uturn.left", keywords: ["pinned", "reset"]) { $0.returnToPinnedPage($0.selected) },
         PaletteCommand(title: "Note for This Page", symbol: "note.text", keywords: ["note", "notitie"]) { $0.panel = .note },
+        PaletteCommand(title: "Task Manager", symbol: "gauge.with.dots.needle.33percent", keywords: ["task", "memory", "cpu", "performance", "geheugen", "taakbeheer"]) { $0.panel = .tasks },   // V33
+        PaletteCommand(title: "Sleep Idle Tabs", symbol: "moon.zzz", keywords: ["sleep", "memory", "slaap", "suspend"]) { $0.sleepIdleTabs() },
         PaletteCommand(title: "Site Settings", symbol: "slider.horizontal.3", keywords: ["site", "cookies", "permissions", "clear data"]) { $0.panel = .site },
         PaletteCommand(title: "Copy as Markdown", symbol: "text.quote", keywords: ["markdown", "copy"]) { $0.copyMarkdown() },
         PaletteCommand(title: "Copy Screenshot", symbol: "camera.viewfinder", keywords: ["screenshot", "capture"]) { $0.selected.session.copyScreenshot() },

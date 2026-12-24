@@ -49,7 +49,7 @@ enum TabTitleSummarizer {
             if path.hasPrefix("/playlist") { return "Playlist" }
             if path.hasPrefix("/results"),
                let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "search_query" })?.value {
-                return "Search: " + query
+                return "Search: " + query.replacingOccurrences(of: "+", with: " ")   // V34: "hoe+lang" → "hoe lang"
             }
             if path.hasPrefix("/shorts") { return "Shorts" }
             if path.hasPrefix("/watch") { return "Video" }

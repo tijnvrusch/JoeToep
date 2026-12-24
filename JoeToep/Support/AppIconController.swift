@@ -71,7 +71,8 @@ final class AppIconController: ObservableObject {
     // Wordt bij het opstarten aangeroepen om het huidige icoon opnieuw toe te passen.
     func restore() {
         #if os(macOS)
-        applyDockIcon()
+        // V33: het Dock-icoon tekenen kostte 75 ms vóór het eerste venster. Nu pas als het venster er staat.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.applyDockIcon() }
         #endif
     }
     // Kiest een nieuw app-icoon. "guard ... else { return }" is een vroege-uitstap-check:
@@ -118,11 +119,29 @@ final class AppIconController: ObservableObject {
             NSApp.applicationIconImage = nil   // bundle icon (already macOS-shaped)
             return
         }
-        NSApp.applicationIconImage = Self.macShaped(source)
+        // Tekenen buiten de hoofdthread; alleen het instellen gebeurt hier.
+        let wanted = selection
+        nonisolated(unsafe) let image = source
+        DispatchQueue.global(qos: .utility).async {
+            // 512 pixels is ruim genoeg voor het Dock; op volle grootte kostte dit 160 MB geheugen.
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 512, pixelsHigh: 512, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+            autoreleasepool {
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+                Self.macShaped(image).draw(in: NSRect(x: 0, y: 0, width: 512, height: 512))
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            nonisolated(unsafe) let ready = NSImage(size: NSSize(width: 512, height: 512)); ready.addRepresentation(rep)
+            DispatchQueue.main.async { [weak self] in
+                guard self?.selection == wanted else { return }
+                NSApp.applicationIconImage = ready
+            }
+        }
     }
     // Tekent een afbeelding opnieuw in de vorm die macOS-iconen horen te hebben: een
     // afgeronde rechthoek gecentreerd op een canvas, met een subtiele schaduw eronder.
-    static func macShaped(_ image: NSImage) -> NSImage {
+    nonisolated static func macShaped(_ image: NSImage) -> NSImage {
         // NSImage(size:flipped:drawingHandler:) maakt een nieuwe afbeelding waarvan de
         // inhoud "getekend" wordt door de closure hieronder (dit heet lazy drawing).
         NSImage(size: NSSize(width: 1024, height: 1024), flipped: false) { _ in

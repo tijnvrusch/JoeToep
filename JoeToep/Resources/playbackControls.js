@@ -47,6 +47,31 @@
       setTimeout(sweep, 800); setTimeout(sweep, 2500);
       document.addEventListener('yt-navigate-finish', () => setTimeout(sweep, 500));
       window.addEventListener('state-navigateend', () => setTimeout(sweep, 500));
+      // V34: ging een video liggend open en sloot je volledig scherm, dan hield YouTube de liggende maat: het beeld stond
+      // te groot en naar rechts geschoven. Steekt de video buiten zijn speler, dan eerst YouTube opnieuw laten meten; helpt
+      // dat niet, dan passen we hem zelf in. Klopt het al, dan gebeurt er niets.
+      let fitTimer = 0;
+      const checkFit = (pass = 0) => {
+        clearTimeout(fitTimer);
+        fitTimer = setTimeout(() => {
+          const v = document.querySelector('video.html5-main-video'), box = v?.closest('.html5-video-player');
+          if (!v || !box || document.fullscreenElement || document.webkitFullscreenElement || v.webkitDisplayingFullscreen) return;
+          const a = v.getBoundingClientRect(), b = box.getBoundingClientRect();
+          if (a.width < 2 || b.width < 2) return;
+          if (a.left < b.left - 3 || a.right > b.right + 3 || a.top < b.top - 3 || a.bottom > b.bottom + 3) {
+            if (pass < 2) window.dispatchEvent(new Event('resize'));
+            else if (v.videoWidth && v.videoHeight) {
+              const k = Math.min(b.width / v.videoWidth, b.height / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k;
+              Object.assign(v.style, {width: w + 'px', height: h + 'px', left: (b.width - w) / 2 + 'px', top: (b.height - h) / 2 + 'px'});
+              return;
+            }
+          }
+          if (pass < 3) checkFit(pass + 1);
+        }, [350, 500, 700, 1200][pass]);
+      };
+      for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => checkFit());
+      window.addEventListener('webkitendfullscreen', () => checkFit(), true);
+      window.addEventListener('orientationchange', () => checkFit());
     }
   } catch (_) {}
   // Checkt of het element waarop getypt wordt een tekstveld is (input, textarea, etc.),

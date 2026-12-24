@@ -300,6 +300,7 @@ struct SidebarAndCommandBarSettings: View {
     @AppStorage("commandBarShowTabsV21") private var showTabs = true
     @AppStorage("commandBarShowHistoryV21") private var showHistory = true
     @AppStorage("commandBarTabToSearchV21") private var tabToSearch = true
+    @AppStorage(SearchSuggestions.key) private var liveSuggestions = true
     @AppStorage(MediaPlatform.preferenceKey) private var defaultPlatform = "auto"
     @AppStorage("liquidGlassV21") private var glass = true
     /// V22.2: waarneembaar, zodat "Dashboard in the new tab overlay" niet blijft hangen.
@@ -354,13 +355,15 @@ struct SidebarAndCommandBarSettings: View {
                 Button("Reset overlay layout") { overlayStore.reset() }
                 Toggle("Suggest open tabs", isOn: $showTabs)
                 Toggle("Suggest favourites & history", isOn: $showHistory)
+                Toggle("Search suggestions while typing", isOn: $liveSuggestions)
+                    .help("Sends what you type to the search engine's suggestion service (never in private tabs)")
                 Stepper("Suggestions: \(suggestions)", value: $suggestions, in: 3...15)
                 VStack(alignment: .leading) {
                     Text("Page tint behind the bar: \(Int(tint * 100))%")
                     Slider(value: $tint, in: 0...0.5, step: 0.02)
                 }
             } header: { Text("Search bar (⌘T / ⌘L)") } footer: {
-                Text("Type “youtube”, “spotify”, “twitch”, “sc” (SoundCloud) … and press Tab: what you type next is searched there. Without a platform JoeToep searches YouTube (or what you pick above).")
+                Text("Type “youtube”, “spotify”, “twitch”, “sc” (SoundCloud) … and press Tab: what you type next is searched there. Without a platform JoeToep searches YouTube (or what you pick above). Search suggestions send what you type to Google/YouTube or DuckDuckGo, without cookies and never in private tabs.")
             }
         }
         .formStyle(.grouped)

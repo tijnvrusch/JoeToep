@@ -10,12 +10,15 @@ extension WebSession {
     // MARK: Tab dempen — ook video's/geluiden die later op de pagina verschijnen.
     func setTabMuted(_ muted: Bool) {
         isTabMuted = muted
-        webView.evaluateJavaScript(Self.muteScript(muted), completionHandler: nil)
+        // V33: de pagina dempen in plaats van de video. YouTube onthoudt een gedempte video voor álle tabs, ook na een
+        // herstart; één tab dempen maakte zo ook je andere YouTube-tabs stil.
+        if !applyPageMute() { webView.evaluateJavaScript(Self.muteScript(muted), completionHandler: nil) }
+        noteAudibility()
         showNotice(.information, muted ? "Tab muted" : "Tab unmuted", muted ? "Press ⌃M to hear this tab again." : "")
     }
     func toggleTabMuted() { setTabMuted(!isTabMuted) }
     /// Na een nieuwe pagina opnieuw toepassen (de JS-toestand verdwijnt bij navigeren).
-    func reapplyTabMuteIfNeeded() { if isTabMuted { webView.evaluateJavaScript(Self.muteScript(true), completionHandler: nil) } }
+    func reapplyTabMuteIfNeeded() { if isTabMuted, !applyPageMute() { webView.evaluateJavaScript(Self.muteScript(true), completionHandler: nil) } }
 
     /// Onthoudt per element of het al gedempt wás: dempen uit zet alleen terug wat JoeToep zelf dempte.
     static func muteScript(_ muted: Bool) -> String {

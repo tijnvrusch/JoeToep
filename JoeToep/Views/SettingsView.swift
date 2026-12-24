@@ -477,6 +477,7 @@ private struct TabSettings: View {
                 }
                 detail("Tabs you have not opened or played for this long close automatically in the background. Pinned tabs, the current tab, a playing tab and PiP are never closed. Closed tabs can be reopened (⌘⇧T or the + menu).")
             }
+            SleepSettingsSection()   // V33
             Section("Opening") {
                 SettingToggle("Open new tabs next to the current tab", isOn: $settings.openNewTabsNextToCurrent)
                 SettingPicker("New tab page", selection: $settings.startPage) {

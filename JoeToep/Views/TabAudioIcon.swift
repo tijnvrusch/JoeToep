@@ -46,6 +46,11 @@ enum TabAudioIcon {
             session.remoteToggle()                       // pauzeren
             return
         }
+        if session.isAsleep {   // V33: wakker maken en meteen spelen
+            session.wake(play: true)
+            if TabAudioIconPrefs.switchOnPlay { choose(select) }
+            return
+        }
         if TabAudioIconPrefs.switchOnPlay { choose(select) }
         session.releaseQuiet()
         if session.hasLoadedContent {

@@ -6,6 +6,7 @@
 // vastgezette tabs of weer los. De zijbalk kan in-/uitklappen (⌘S) en automatisch verschijnen
 // als je de muis naar de linkerrand beweegt.
 import SwiftUI
+import Combine
 #if os(iOS)
 import UIKit
 #endif
@@ -216,6 +217,8 @@ struct SidebarSpacePage: View {
                     .onTapGesture { DispatchQueue.main.async { if Date().timeIntervalSince(TabAudioIcon.lastAction) > 0.4 { workspace.select(tab) } } }
                     .contextMenu { tabMenu(tab) }
                     .draggable(tab.id.uuidString)
+                    .accessibilityAddTraits(tab.id == workspace.selectedID ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { workspace.select(tab) }   // V33
             }
         }
         .padding(2)
@@ -246,6 +249,7 @@ struct SidebarSpacePage: View {
             .padding(.horizontal, 6).padding(.vertical, 5)
             .contentShape(Rectangle())
             .onTapGesture { withAnimation(Motion.quick()) { workspace.toggleGroupCollapsed(group.id) } }
+            .accessibilityAction(named: "Expand or collapse") { workspace.toggleGroupCollapsed(group.id) }   // V33
             .contextMenu {
                 Button("Rename") { renameText = group.name; renaming = group.id }
                 Menu("Colour") {
@@ -363,7 +367,7 @@ struct SidebarTabRow: View {
             }
             .frame(width: 18)
             Text(tab.title).font(.callout.weight(selected ? .medium : .regular)).lineLimit(1)
-                .foregroundStyle(selected ? theme.foreground : theme.foreground.opacity(0.85))
+                .foregroundStyle(selected ? theme.foreground : theme.foreground.opacity(session.isAsleep ? 0.5 : 0.85))   // V33: slapend = gedimd
             Spacer(minLength: 0)
             if session.isPlaying {
                 Button { session.remoteToggle() } label: { Image(systemName: "pause.fill").font(.caption2) }
@@ -404,10 +408,15 @@ struct SidebarTabRow: View {
         #endif
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        // V33: de rij was voor VoiceOver en hulpbediening een knop die niets deed.
+        .accessibilityAction { select?() }
+        .accessibilityAction(named: "Close tab", close)
+        .accessibilityValue(session.isAsleep ? "Asleep" : "")
     }
     private var icon: String {
+        if session.isAsleep { return "moon.zzz" }   // V33
         if session.isInPictureInPicture { return "pip" }
-        if session.isPlaying { return "speaker.wave.2" }
+        if session.isPlaying { return session.isTabMuted ? "speaker.slash" : "speaker.wave.2" }
         if tab.isPrivate { return "eyeglasses" }
         return NavigationPolicy.isPlaybackPage(tab.currentURL) ? "play.rectangle" : "globe"
     }
@@ -453,7 +462,10 @@ struct PinnedTile: View {
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundStyle(selected ? Color.white : theme.foreground)
                     .frame(maxWidth: .infinity).frame(height: 44)
-                if session.isPlaying { Circle().fill(theme.accent).frame(width: 7, height: 7).padding(4) }
+                // V34: ook op een tegel zie je of een tab slaapt of gedempt is.
+                if session.isAsleep || session.isTabMuted {
+                    Image(systemName: session.isAsleep ? "moon.zzz.fill" : "speaker.slash.fill").font(.system(size: 8)).foregroundStyle(selected ? Color.white : theme.secondary).padding(5)
+                } else if session.isPlaying { Circle().fill(theme.accent).frame(width: 7, height: 7).padding(4) }
             }
         }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? theme.accent : theme.foreground.opacity(0.06)))
@@ -462,33 +474,76 @@ struct PinnedTile: View {
     }
 }
 
-/// Kleine Now Playing onderaan de zijbalk: wat er speelt (hier of Spotify), met play/pauze.
+/// V33 — welke tabs nu spelen. De werkruimte meldt alleen tabwissels, niet dat een video start of stopt; daardoor bleef de
+/// speler in de zijbalk soms op Spotify staan terwijl er een tab speelde.
+@MainActor
+final class PlayingTabs: ObservableObject {
+    @Published private(set) var ids: Set<UUID> = []
+    /// V34: tabs met een (startend) PiP-venster; de minispeler op de iPhone is dan overbodig.
+    @Published private(set) var inPiP: Set<UUID> = []
+    private var watch: AnyCancellable?
+    init(_ workspace: BrowserWorkspace) {
+        watch = workspace.$tabs
+            .map { tabs in Publishers.MergeMany(tabs.map { tab in
+                Publishers.Merge3(tab.session.$isPlaying.removeDuplicates().map { _ in () },
+                                  tab.session.$pip.map { $0.isActive || $0.isRequesting }.removeDuplicates().map { _ in () },
+                                  tab.session.$nativePiPActive.removeDuplicates().map { _ in () })
+            }).prepend(()) }
+            .switchToLatest()
+            .receive(on: DispatchQueue.main)   // @Published meldt vóór de wijziging; hierna klopt de stand
+            .sink { [weak self, weak workspace] in
+                guard let self, let workspace else { return }
+                let now = Set(workspace.tabs.filter { $0.session.isPlaying }.map(\.id))
+                if now != ids { ids = now }
+                let floating = Set(workspace.tabs.filter { $0.session.isInPictureInPicture || $0.session.isPiPRequesting }.map(\.id))
+                if floating != inPiP { inPiP = floating }
+            }
+    }
+}
+
+/// Now Playing onderaan de zijbalk: wat er speelt (hier of Spotify).
+/// V33 (zoals Arc): blijft staan als je pauzeert, toont de voortgang, en geeft bij aanwijzen 10 s terug/vooruit.
 struct SidebarNowPlaying: View {
     @ObservedObject var workspace: BrowserWorkspace
     @ObservedObject private var spotify = SpotifyController.shared
+    @State private var lastID: UUID?
+    @StateObject private var playingTabs: PlayingTabs
+    @State private var hovering = false
     @Environment(\.joeToepTheme) private var theme
+    init(workspace: BrowserWorkspace) {
+        self.workspace = workspace
+        _playingTabs = StateObject(wrappedValue: PlayingTabs(workspace))
+    }
     var body: some View {
-        let playingTab = workspace.tabs.first { $0.session.isPlaying }
-        if playingTab != nil || spotify.current?.hasTrack == true {
-            HStack(spacing: 8) {
-                Image(systemName: playingTab != nil ? "play.rectangle.fill" : "music.note").foregroundStyle(theme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(playingTab?.title ?? spotify.current?.track ?? "").font(.caption.weight(.semibold)).lineLimit(1)
-                    Text(playingTab != nil ? "Playing" : (spotify.current?.artist ?? "")).font(.caption2).foregroundStyle(theme.secondary).lineLimit(1)
+        let playing = workspace.tabs.first { playingTabs.ids.contains($0.id) }
+        // De gekozen tab zie je al; een gepauzeerde video elders blijft hier klaarstaan.
+        let media = playing ?? workspace.tabs.first { $0.id == lastID && $0.id != workspace.selectedID && NavigationPolicy.isPlaybackPage($0.currentURL) }
+        let track = spotify.current?.hasTrack == true
+        Group {
+            if let media, playing != nil || spotify.current?.playing != true || !track {
+                MediaCard(tab: media, session: media.session, hovering: hovering, select: { workspace.select(media) }, dismiss: { lastID = nil })
+            } else if track {
+                HStack(spacing: 8) {
+                    Image(systemName: "music.note").foregroundStyle(theme.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(spotify.current?.track ?? "").font(.caption.weight(.semibold)).lineLimit(1)
+                        Text(spotify.current?.artist ?? "").font(.caption2).foregroundStyle(theme.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    if hovering { MediaCard.button("backward.end.fill", "Previous track") { spotify.perform(.previous) } }
+                    MediaCard.button(spotify.current?.playing == true ? "pause.fill" : "play.fill", "Play or pause") { spotify.perform(.playPause) }
+                    if hovering { MediaCard.button("forward.end.fill", "Next track") { spotify.perform(.next) } }
                 }
-                Spacer(minLength: 0)
-                Button {
-                    if let playingTab { playingTab.session.remoteToggle() } else { spotify.perform(.playPause) }
-                } label: {
-                    Image(systemName: (playingTab != nil || spotify.current?.playing == true) ? "pause.fill" : "play.fill")
-                        .frame(width: 28, height: 28).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                .modifier(MediaCard.Frame())
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.foreground.opacity(0.05)))
-            .padding(.horizontal, 10)
-            .onTapGesture { if let playingTab { workspace.select(playingTab) } }
+        }
+        .onHover { hovering = $0 }
+        .task(id: playing?.id) {
+            // Pas onthouden als er echt even gespeeld is: YouTube meldt bij het laden soms een tel "speelt" terwijl
+            // JoeToep het starten tegenhoudt.
+            guard let id = playing?.id else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { lastID = id }
         }
     }
 }

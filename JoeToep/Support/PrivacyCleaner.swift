@@ -17,6 +17,7 @@ enum PrivacyCleaner {
     static func clearAll(done: @escaping () -> Void = {}) {
         // V31: ook de eigen profielen van Spaces (V30.2) — die werden overgeslagen, dus je bleef daar ingelogd.
         let stores = [WKWebsiteDataStore.default()] + SpaceProfiles.ids().compactMap(UUID.init).map { WKWebsiteDataStore(forIdentifier: $0) }
+        TabPreviewDisk.prune(keeping: [])   // V34: ook de bewaarde tabplaatjes
         let group = DispatchGroup()
         for store in stores {
             group.enter()

@@ -179,6 +179,8 @@ enum OrientationCoordinator {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
         }
     }
+    /// V34: ligt de app nu op zijn kant?
+    static var interfaceIsLandscape: Bool { activeScene()?.interfaceOrientation.isLandscape ?? false }
     private static func activeScene() -> UIWindowScene? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first(where: { $0.activationState == .foregroundActive })
@@ -226,6 +228,13 @@ enum OrientationCoordinator {
 final class JoeToepAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         MainActor.assumeIsolated { OrientationCoordinator.supportedOrientations(for: window) }
+    }
+    /// V34: snelle acties (app-icoon vasthouden) komen bij de scene binnen.
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: nil, sessionRole: session.role)
+        if session.role == .windowApplication { config.delegateClass = QuickActionSceneDelegate.self }
+        if let item = options.shortcutItem { MainActor.assumeIsolated { QuickAction.perform(item.type) } }
+        return config
     }
     /// V18: de Watch kan de iPhone-app op de achtergrond wekken; dan moet de verbinding er al
     /// zijn vóórdat er een venster bestaat.

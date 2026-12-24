@@ -37,4 +37,12 @@ FOUNDATION_EXPORT NSString *JTMediaConfigurationSummary(void);
 FOUNDATION_EXPORT void JTAllowProgrammaticFocus(WKWebView *webView, NSTimeInterval seconds);
 /// V16: terminate the web content process (it restarts on the next load). NO if unavailable.
 FOUNDATION_EXPORT BOOL JTRestartWebContent(WKWebView *webView);
+/// V33: alle webprocessen van deze app: pid, cpu (s), memory (bytes), views (NSArray<WKWebView *>). Leeg = niet ondersteund.
+FOUNDATION_EXPORT NSArray<NSDictionary<NSString *, id> *> *JTWebProcesses(void);
+/// V33: het gedeelde video- en netwerkproces: kind ("gpu"/"network"), pid, cpu, memory.
+FOUNDATION_EXPORT NSArray<NSDictionary<NSString *, id> *> *JTHelperProcesses(void);
+/// V33: pid van het webproces van deze pagina (0 = geen).
+FOUNDATION_EXPORT int JTWebProcessIdentifier(WKWebView *webView);
+/// V33: staat het geluid van de hele pagina uit?
+FOUNDATION_EXPORT BOOL JTIsPageMuted(WKWebView *webView);
 NS_ASSUME_NONNULL_END

@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+@testable import JoeToep
 #if os(macOS)
 import AppKit
 #endif
@@ -45,5 +46,21 @@ final class TestDefaultsGuard: NSObject, XCTestObservation {
 }
 
 final class TestDefaultsGuardTests: XCTestCase {
+    #if os(macOS)
+    /// V33: een achtergebleven kopie wordt één keer hersteld en daarna opgeruimd, zodat hij nooit nieuwere tabs overschrijft.
+    @MainActor func testAbortedRunIsRestoredOnlyOnce() throws {
+        let domain = "v33guard-" + UUID().uuidString, file = FileManager.default.temporaryDirectory.appendingPathComponent(domain + ".plist")
+        defer { UserDefaults.standard.removePersistentDomain(forName: domain); try? FileManager.default.removeItem(at: file) }
+        (["tabs": "oud"] as NSDictionary).write(to: file, atomically: true)
+        JoeToepApp.finishAbortedTestRun(testing: true, file: file, domain: domain)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "tijdens een test blijft de kopie staan")
+        JoeToepApp.finishAbortedTestRun(testing: false, file: file, domain: domain)
+        XCTAssertEqual(UserDefaults.standard.persistentDomain(forName: domain)?["tabs"] as? String, "oud")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        UserDefaults.standard.setPersistentDomain(["tabs": "nieuw"], forName: domain)
+        JoeToepApp.finishAbortedTestRun(testing: false, file: file, domain: domain)
+        XCTAssertEqual(UserDefaults.standard.persistentDomain(forName: domain)?["tabs"] as? String, "nieuw")
+    }
+    #endif
     func testGuardIsActive() { XCTAssertTrue(Bundle(for: TestDefaultsGuard.self).principalClass === TestDefaultsGuard.self) }
 }

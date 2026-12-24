@@ -47,3 +47,29 @@
 - **Lokaal testen op iPhone**: `xcodebuild test` krijgt met deze beta-Xcode geen verbinding met de simulators. Bedien de app met de simulatortool, of push naar een `test/…`-branch met `.github/workflows/uitgebreid.yml` (iPhone, iPad, PiP/rotatie, willekeurig tikken; uitslag staat in het artifact, de run wordt niet rood).
 - **CI**: `retry.yml` start alleen de nieuwste commit opnieuw. De belastingstest is in de iOS-simulator lichter (300 stappen); de Mac draait 3 × 1000.
 - **Nog niet bevestigd**: overgang speaker → AirPods op de echte iPhone (audio-log.txt), en fullscreen met de hand op de Mac.
+
+## V32.0 (18 december 2026)
+- **Zoekbalk**: pure logica in `Models/CommandRanking.swift` (`CommandRanking`, `QuickMath`, `SearchSuggestParser`), index en suggesties in `Support/CommandIndex.swift`. De index wordt bij het openen één keer opgebouwd. Suggesties staan achteraan, zodat een gekozen regel niet verspringt.
+- **Enter blijft zoeken** (wens van Tijn sinds V26): de adresaanvulling werkt alleen met Tab of →.
+- **iOS-tekstveld**: `Components/CommandTextField.swift` (UITextField). Niet terug naar SwiftUI's `TextField`: die verloor op iOS 27 de laatste letter van een hardwaretoetsenbord.
+
+## V33.0 (24 december 2026)
+- **Slapende tabs**: regels in `Models/TabSleep.swift` (puur), lus in `Support/TabSleeper.swift`, `WebSession.sleep/wake`. Het webproces wordt echt beëindigd (`_killWebContentProcessAndResetState`); `interactionState` bewaart geschiedenis en scrollpositie. Videotabs gaan terug via `resumeURL`.
+- **Taakbeheer**: `Support/TaskMonitor.swift` + `Views/TaskManagerView.swift`; cijfers via `JTWebProcesses()` / `JTHelperProcesses()`.
+- **Overnemen**: `Support/ActivationTracker.swift` en `Models/TakeoverRules.swift`. De hand-over gaat bij `didEnterBackground`, niet meer bij `willResignActive`.
+- **AirPods-wissel na een alarm**: de Mac-log (`log show --predicate 'process == "audioaccessoryd"'`) toonde op 23 en 24 december elke ±21 s een geluidspuls van de iPhone, afkomstig van de app Dick Tate (herstart zijn microfoon na een onderbreking). Dat wordt in dát project opgelost. In JoeToep is bewust geen "AirPods terugpakken" gebouwd: niet te testen zonder iPhone, met kans op heen-en-weer springen.
+- **Dempen**: `applyPageMute()` combineert "tab gedempt" en "wachten op AirPods" (`holdsPageAudio`). Nooit `video.muted` zetten: YouTube bewaart dat voor alle tabs.
+- **Speler in de zijbalk**: `PlayingTabs` volgt `isPlaying` van alle tabs buiten de view om. Een `onReceive`/`onDisappear` op een `Group` met wisselende inhoud gaf een eindeloze lus (app hing); `V33NowPlayingTests` bewaakt dat.
+- **Testbewaker**: een afgebroken testrun liet `test-defaults-backup.plist` achter; de vólgende testrun zette die terug over nieuwere tabs heen. De echte app (Debug, Mac) herstelt en verwijdert die kopie nu zelf bij de start (`JoeToepApp.finishAbortedTestRun`).
+- **Gemeten**: een geoptimaliseerde bouw start niet sneller (±600 ms tot het venster, vooral AppKit/WebKit). Scripts tijdens het afspelen, in een nagebouwde speler: 5,0 % processor met alle scripts, 4,4–4,7 % zonder. Op echte YouTube gaf één eerdere losse meting 16,6 % tegen 6,7 % kaal (kwaliteit en pagina niet gelijk); dat is niet herhaald.
+- **Nog niet bevestigd**: alles op de echte iPhone (was niet beschikbaar), het alarm met AirPods.
+
+## V34.0 (24 december 2026)
+- **Autocorrectie**: `CommandTextField.updateUIView` kreeg verouderde SwiftUI-renders binnen en schreef die terug. `Models/TextEcho.swift` onthoudt 1,5 s lang wat er in het veld stond en negeert die waarden; vergeten zodra de nieuwste terugkwam bleek fout (spatie weg, spatie terug). `V34FuzzTests` bewaakt dat. Een echte wijziging naar een tekst van zonet komt via `checkLater` (0,12 s). Ook getest met een eigen testtoetsenbord dat verwijderen en invoegen vlak na elkaar doet (11 rondes, 0 letters kwijt).
+- **Minispeler**: `Views/MediaCard.swift` (`MediaCard` gedeeld door zijbalk en iPhone, `PhoneNowPlaying`), keuze in `MiniPlayerRule`. `PlayingTabs.inPiP` verbergt hem tijdens PiP. Mislukt PiP bij een tabwissel, dan pauzeert `WebSession` de tab alleen nog als `PhoneNowPlaying.isAvailable` onwaar is.
+- **Lege webprocessen (iOS)**: iOS start voor elke `WKWebView` een proces, ook zonder pagina. `delaysWebProcessLaunchUntilFirstLoad` werkt daar niet. `WebSession.dropUnusedProcess()` beëindigt ze; `QuietWebView.evaluateJavaScript` voorkomt dat een script ze weer start.
+- **Voorbeelden op schijf**: `TabPreviewDisk` in Caches/TabPreviews, nooit privétabs.
+- **Snelle acties**: `Info.plist` + `Support/QuickActions.swift`. Zowel met de app open als koud gestart geprobeerd.
+- **`PasteButton`** van SwiftUI reageerde niet op tikken van de simulatortool; daarom een gewone knop (iOS vraagt dan soms toestemming).
+- **Te groot beeld na liggend volledig scherm**: één keer gezien in de simulator, daarna niet meer. `checkFit` in `playbackControls.js` is alleen met een JS-test bewezen.
+- **Extra controles**: hele Mac-testreeks onder ThreadSanitizer en AddressSanitizer (0 meldingen). `Scripts/linux_swift_tests.sh` werkt nu ook met de Swift van de Mac (±20 s).

@@ -55,6 +55,15 @@ struct TabPlayerView: View {
                     // De eigenlijke webpagina/video, getoond via een systeem-webview.
                     WebContentView(webView: session.webView)
                         .accessibilityIdentifier("player.webView")
+                    // V33: geen witte flits zolang de pagina nog leeg is.
+                    Group {
+                        if session.coversBlankPage && !session.isTestMode {
+                            Rectangle().fill(theme.background).overlay { ProgressView().controlSize(.small).opacity(0.6) }
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                                .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                        }
+                    }
+                    .animation(.easeOut(duration: 0.18), value: session.coversBlankPage)
                     if session.isTestMode {
                         // UI-test probe: real presentation state (fullscreen / PiP / playing).
                         // Bijna onzichtbare tekst (opacity 0.02) die alleen door
