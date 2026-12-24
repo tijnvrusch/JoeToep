@@ -128,6 +128,11 @@ static BOOL JTSetFeature(WKPreferences *preferences, NSString *key, BOOL enabled
 // Zet MediaSource (de webtechniek die YouTube normaal gebruikt om streams samen te stellen)
 // aan of uit. Uitgeschakeld zorgt dat YouTube in plaats daarvan gewone Apple HLS-streams
 // (bruikbaar met AirPlay en de native Picture-in-Picture-pijplijn) gebruikt.
+// _WKMediaMutedState: 1 = geluid, 2 = opname (camera/microfoon). Alleen het geluid aanpassen.
+static NSUInteger JTMutedState(WKWebView *webView) {
+    SEL selector = NSSelectorFromString(@"_mediaMutedState");
+    return [webView respondsToSelector:selector] ? ((NSUInteger (*)(id, SEL))objc_msgSend)(webView, selector) : 0;
+}
 BOOL JTSetPageAudioMuted(WKWebView *webView, BOOL muted) {
     SEL selector = NSSelectorFromString(@"_setPageMuted:");
     if (![webView respondsToSelector:selector]) return NO;
@@ -135,7 +140,8 @@ BOOL JTSetPageAudioMuted(WKWebView *webView, BOOL muted) {
     if (signature.numberOfArguments != 3) return NO;
     NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature];
     invocation.target = webView; invocation.selector = selector;
-    NSInteger state = muted ? 1 : 0;   // _WKMediaAudioMuted = 1 << 0
+    // _WKMediaAudioMuted = 1 << 0. V33: een gedempte microfoon/camera (de andere bits) blijft zoals hij was.
+    NSInteger state = (NSInteger)((JTMutedState(webView) & ~(NSUInteger)1) | (muted ? 1 : 0));
     [invocation setArgument:&state atIndex:2];
     [invocation invoke];
     return YES;
@@ -318,3 +324,57 @@ BOOL JTRestartWebContent(WKWebView *webView) {
     }
     return NO;
 }
+
+// V33: taakbeheer. WebKit weet zelf precies hoeveel geheugen en processortijd elk webproces gebruikt; dat werkt ook in de
+// sandbox (andere processen uitlezen mag daar niet). Alles op naam opgezocht, dus een WebKit zonder deze functies geeft
+// gewoon een lege lijst.
+static NSNumber *JTNumber(id object, NSString *key) {
+    if (![object respondsToSelector:NSSelectorFromString(key)]) return nil;
+    id value = [object valueForKey:key];
+    return [value isKindOfClass:NSNumber.class] ? value : nil;
+}
+static NSMutableDictionary<NSString *, id> *JTProcessEntry(id info) {
+    NSNumber *pid = JTNumber(info, @"pid");
+    if (pid.intValue <= 0) return nil;
+    NSMutableDictionary<NSString *, id> *entry = [NSMutableDictionary dictionary];
+    entry[@"pid"] = pid;
+    entry[@"cpu"] = @(JTNumber(info, @"totalUserCPUTime").doubleValue + JTNumber(info, @"totalSystemCPUTime").doubleValue);
+    entry[@"memory"] = JTNumber(info, @"physicalFootprint") ?: @0;
+    return entry;
+}
+static id JTPoolInfo(NSString *name) {
+    SEL selector = NSSelectorFromString(name);
+    if (![WKProcessPool respondsToSelector:selector]) return nil;
+    return ((id (*)(id, SEL))objc_msgSend)(WKProcessPool.class, selector);
+}
+NSArray<NSDictionary<NSString *, id> *> *JTWebProcesses(void) {
+    id list = JTPoolInfo(@"_webContentProcessInfo");
+    if (![list isKindOfClass:NSArray.class]) return @[];
+    NSMutableArray *result = [NSMutableArray array];
+    for (id info in (NSArray *)list) {
+        NSMutableDictionary *entry = JTProcessEntry(info);
+        if (!entry) continue;
+        id views = [info respondsToSelector:NSSelectorFromString(@"webViews")] ? [info valueForKey:@"webViews"] : nil;
+        entry[@"views"] = [views isKindOfClass:NSArray.class] ? views : @[];
+        [result addObject:entry];
+    }
+    return result;
+}
+NSArray<NSDictionary<NSString *, id> *> *JTHelperProcesses(void) {
+    NSMutableArray *result = [NSMutableArray array];
+    id gpu = JTPoolInfo(@"_gpuProcessInfo");
+    NSMutableDictionary *entry = gpu ? JTProcessEntry(gpu) : nil;
+    if (entry) { entry[@"kind"] = @"gpu"; [result addObject:entry]; }
+    id network = JTPoolInfo(@"_networkingProcessInfo");
+    for (id info in [network isKindOfClass:NSArray.class] ? network : @[]) {
+        NSMutableDictionary *item = JTProcessEntry(info);
+        if (item) { item[@"kind"] = @"network"; [result addObject:item]; }
+    }
+    return result;
+}
+int JTWebProcessIdentifier(WKWebView *webView) {
+    SEL selector = NSSelectorFromString(@"_webProcessIdentifier");
+    if (![webView respondsToSelector:selector]) return 0;
+    return ((int (*)(id, SEL))objc_msgSend)(webView, selector);
+}
+BOOL JTIsPageMuted(WKWebView *webView) { return (JTMutedState(webView) & 1) != 0; }

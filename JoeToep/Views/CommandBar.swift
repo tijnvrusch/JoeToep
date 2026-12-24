@@ -87,7 +87,10 @@ struct CommandBarOverlay: View {
             let isCommand = q.hasPrefix(">")
             let needle = (isCommand ? String(q.dropFirst()) : q).trimmingCharacters(in: .whitespaces).lowercased()
             let matches = PaletteCommand.all.filter { c in
-                needle.isEmpty ? isCommand : (c.title.lowercased().contains(needle) || c.keywords.contains { $0.hasPrefix(needle) })
+                if needle.isEmpty { return isCommand }
+                if c.title.lowercased().contains(needle) || c.keywords.contains(where: { $0.hasPrefix(needle) }) { return true }
+                // V33: na ">" ook met losse woorden of een tikfout ("> tab sleep", "> duplciate").
+                return isCommand && CommandRanking.score(needle, RankedPage(title: c.title + " " + c.keywords.joined(separator: " "), url: URL(string: "about:blank")!)) != nil
             }
             if isCommand { return Array(matches.prefix(CommandBarPrefs.maxSuggestions)).map(Suggestion.command) }
             commandMatches = Array(matches.prefix(needle.count >= 3 ? 2 : 0))
@@ -588,6 +591,8 @@ struct PaletteCommand {
         PaletteCommand(title: "Rename Tab…", symbol: "pencil", keywords: ["rename", "name", "hernoem"]) { $0.panel = .rename($0.selectedID) },
         PaletteCommand(title: "Back to Pinned Page", symbol: "arrow.uturn.left", keywords: ["pinned", "reset"]) { $0.returnToPinnedPage($0.selected) },
         PaletteCommand(title: "Note for This Page", symbol: "note.text", keywords: ["note", "notitie"]) { $0.panel = .note },
+        PaletteCommand(title: "Task Manager", symbol: "gauge.with.dots.needle.33percent", keywords: ["task", "memory", "cpu", "performance", "geheugen", "taakbeheer"]) { $0.panel = .tasks },   // V33
+        PaletteCommand(title: "Sleep Idle Tabs", symbol: "moon.zzz", keywords: ["sleep", "memory", "slaap", "suspend"]) { $0.sleepIdleTabs() },
         PaletteCommand(title: "Site Settings", symbol: "slider.horizontal.3", keywords: ["site", "cookies", "permissions", "clear data"]) { $0.panel = .site },
         PaletteCommand(title: "Copy as Markdown", symbol: "text.quote", keywords: ["markdown", "copy"]) { $0.copyMarkdown() },
         PaletteCommand(title: "Copy Screenshot", symbol: "camera.viewfinder", keywords: ["screenshot", "capture"]) { $0.selected.session.copyScreenshot() },

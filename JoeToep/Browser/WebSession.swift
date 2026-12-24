@@ -13,6 +13,9 @@ final class WebSession: NSObject, ObservableObject {
     @Published private(set) var canGoBack = false
     @Published private(set) var canGoForward = false
     @Published private(set) var isPlaying = false
+    #if DEBUG
+    func simulatePlayingForTests(_ on: Bool) { isPlaying = on }
+    #endif
     @Published private(set) var isBuffering = false
     @Published private(set) var isFullscreen = false
     @Published private(set) var isVideoStage = false
@@ -34,6 +37,13 @@ final class WebSession: NSObject, ObservableObject {
     @Published private(set) var pageTitle: String?
     /// V28: tab gedempt (⌃M) en leesweergave aan.
     @Published var isTabMuted = false
+    /// V33: de video zelf staat op stil (los van het dempen van de tab).
+    var isElementMuted = false
+    /// Twee redenen om de pagina te dempen: jij dempte de tab, of het geluid wacht tot je AirPods klaar zijn (iPhone).
+    /// Ze staan los van elkaar, zodat het einde van de ene de andere niet opheft.
+    var holdsPageAudio = false
+    @discardableResult func applyPageMute() -> Bool { JTSetPageAudioMuted(webView, isTabMuted || holdsPageAudio) }
+    func noteAudibility() { playbackSession.notePlayback(isPlaying, audible: !(isElementMuted || isTabMuted)) }
     @Published var isReaderActive = false
     @Published private(set) var sponsorStatus = "Idle"
     @Published private(set) var sitePresentationOverride: SitePresentation?
@@ -246,10 +256,11 @@ final class WebSession: NSObject, ObservableObject {
         controller.add(WeakScriptMessageHandler(delegate: self), contentWorld: Self.bridgeWorld, name: AppConstants.linkMessageName)
         installUserScripts()
         playbackSession.onInterruption = { [weak self] interrupted, canResume in
+            if !interrupted, canResume { self?.interruptionEndedAt = Date() }   // V33
             self?.webView.evaluateJavaScript("window.JoeToepMedia?.setInterrupted(\(interrupted), \(canResume))", completionHandler: nil)
         }
         #if os(iOS)
-        playbackSession.setHold = { [weak self] hold in if let self { _ = JTSetPageAudioMuted(self.webView, hold) } }   // V31.1
+        playbackSession.setHold = { [weak self] hold in self?.holdsPageAudio = hold; self?.applyPageMute() }   // V31.1
         #endif
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -498,6 +509,7 @@ final class WebSession: NSObject, ObservableObject {
         if settings.stripTrackingParameters { url = TrackingParameters.clean(url) }
         lastRequestedURL = url; failedNavigationURL = nil; networkRetryCount = 0
         networkRetryTask?.cancel()
+        if webView.url == nil { coverBlankPage() }   // V33: eerste pagina van deze tab
         navigate { [weak self] in self?.webView.load(URLRequest(url: url, timeoutInterval: 30)) }
     }
     func goHome() { load(StartPage.home.url) }
@@ -1644,6 +1656,7 @@ final class WebSession: NSObject, ObservableObject {
     private var deferredPlay = false
     /// V22.2: lege tab na een afgesloten webproces → stil herladen, gepauzeerd en zonder fullscreen.
     func recoverWebProcessIfNeeded() {
+        if isAsleep { wake(); return }   // V33
         guard needsProcessRecovery, hasStarted else { return }
         needsProcessRecovery = false
         // Geen crashlus: hooguit 3 keer per 2 minuten automatisch herstellen.
@@ -1657,6 +1670,104 @@ final class WebSession: NSObject, ObservableObject {
         recordLifecycle("recovering web process")
         reload()
     }
+    /// V33: begon de video net vanzelf weer na een alarm of telefoontje? (Eén keer op te vragen.)
+    private var interruptionEndedAt: Date?
+    func consumeInterruptionResume() -> Bool {
+        defer { interruptionEndedAt = nil }
+        return interruptionEndedAt.map { Date().timeIntervalSince($0) < 5 } ?? false
+    }
+
+    // MARK: V33 — slapen en wakker worden
+
+    /// Zijn webproces is gestopt om geheugen vrij te geven; de tab zelf blijft staan.
+    @Published private(set) var isAsleep = false
+    /// V33: een lege webview is wit; in een donker venster gaf dat een felle flits bij het starten en wakker worden.
+    /// Tot de pagina echt iets tekent ligt er een vlak in de kleur van je thema overheen.
+    @Published private(set) var coversBlankPage = false
+    private var coverTask: Task<Void, Never>?
+    private func coverBlankPage() {
+        coversBlankPage = true
+        uncover(after: 4)   // nooit langer, ook niet als de pagina niet laadt
+    }
+    private func uncover(after seconds: Double) {
+        guard coversBlankPage else { return }
+        coverTask?.cancel()
+        coverTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            if !Task.isCancelled { self?.coversBlankPage = false }
+        }
+    }
+    private var goingToSleep = false
+    /// Geschiedenis (terug/vooruit) en scrollpositie van de slapende pagina.
+    private var sleepState: Any?
+
+    /// Doet deze tab iets waardoor hij wakker moet blijven?
+    var isBusyForSleep: Bool {
+        isPlaying || isInPictureInPicture || pip.isRequesting || nativePiPActive || isNativePiPStarting || isLoading || isBuffering || isFullscreen || isZapping || goingToSleep ||
+            webView.cameraCaptureState != .none || webView.microphoneCaptureState != .none || !hasStarted || currentURL == nil || failedNavigationURL != nil
+    }
+    /// Staat er iets half ingevuld, of speelt er toch nog iets? (Zoekvelden tellen niet.)
+    private static let unsavedScript = """
+    (()=>{try{for(const m of document.querySelectorAll('video,audio'))if(!m.paused&&!m.ended&&!m.muted&&m.volume>0)return 2;
+    const skip=e=>e.disabled||e.readOnly||e.type==='hidden'||e.type==='search'||[e.name,e.id].some(n=>/search|query|zoek|^q$/i.test(n||''))||e.closest('[role=search]');
+    for(const e of document.querySelectorAll('input,textarea')){if(skip(e)||['checkbox','radio','button','submit','range','color'].includes(e.type))continue;
+    if(e.value&&e.value.trim().length>2&&e.value!==e.defaultValue&&e.getClientRects().length)return 1;}
+    for(const e of document.querySelectorAll('[contenteditable=""],[contenteditable="true"]'))if((e.textContent||'').trim().length>2&&e.getClientRects().length)return 1;
+    }catch(_){}return 0})()
+    """
+    /// Zet de tab in slaap. `force` = jij vroeg erom (dan telt half ingevulde tekst niet). Geeft false als het niet kon of mocht.
+    @discardableResult
+    func sleep(force: Bool = false) async -> Bool {
+        guard !isAsleep, !isPrivate, !isBusyForSleep, !isVisibleTab else { return false }
+        let state: Int? = await withCheckedContinuation { done in
+            var answered = false
+            webView.evaluateJavaScript(Self.unsavedScript) { value, _ in if !answered { answered = true; done.resume(returning: value as? Int) } }
+            // Een vastgelopen pagina geeft nooit antwoord; juist die mag slapen.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if !answered { answered = true; done.resume(returning: nil) } }
+        }
+        if state == 2 || (state == 1 && !force) { return false }
+        guard !isAsleep, !isBusyForSleep, !isVisibleTab else { return false }   // intussen toch geopend?
+        capturePosition()
+        try? await Task.sleep(for: .milliseconds(60))
+        guard !isAsleep, !isBusyForSleep, !isVisibleTab else { return false }
+        sleepState = webView.interactionState
+        goingToSleep = true
+        guard JTRestartWebContent(webView) else { goingToSleep = false; sleepState = nil; return false }
+        // Meldt WebKit het stoppen niet, dan ronden we het zelf af.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.fallAsleep() }
+        return true
+    }
+    private func fallAsleep() {
+        guard goingToSleep else { return }
+        goingToSleep = false
+        automaticHandoffTask?.cancel(); exitTask?.cancel(); qualityTask?.cancel(); pipWatchdog?.cancel(); positionTask?.cancel(); positionTask = nil
+        endHandoff(); pip.reset(); isPlaying = false; isBuffering = false; isFullscreen = false
+        documentID = nil; videoID = 0; needsProcessRecovery = false
+        #if os(iOS)
+        nativePiP.disarm()
+        #endif
+        isAsleep = true
+        recordLifecycle("asleep")
+        if isVisibleTab { wake() }   // net op dat moment geopend
+    }
+    /// Komt terug waar je was: een video gepauzeerd op dezelfde seconde, een pagina met zijn geschiedenis en scrollpositie.
+    func wake(play: Bool = false) {
+        guard isAsleep else { return }
+        isAsleep = false
+        coverBlankPage()
+        let state = sleepState; sleepState = nil
+        recordLifecycle("awake")
+        suppressAutoFullscreenOnce = true
+        if let url = currentURL, NavigationPolicy.isPlaybackPage(url) {
+            let time = resumePoint.flatMap { SyncDiff.sameDestination($0.url, url) ? $0.time : nil } ?? 0
+            pendingResume = (time, play)
+            if !play { holdQuiet(8); holdQuietUntilGesture(for: url) }
+            load(Self.resumeURL(url, at: time))
+        } else if let state {
+            webView.interactionState = state
+        } else if let url = currentURL { load(url) }
+    }
+
     /// V22.1: gestart via het tab-icoon → deze keer niet automatisch fullscreen.
     var suppressAutoFullscreenOnce = false
     /// V21: kleine correctie na de overdracht — alleen spoelen als het echt verschilt (geen hapering).
@@ -2371,6 +2482,7 @@ final class WebSession: NSObject, ObservableObject {
     // MARK: - V15 titles, history
 
     private func titleChanged() {
+        guard !isAsleep, !goingToSleep else { return }   // V33
         let title = webView.title
         guard title != pageTitle else { return }
         pageTitle = title
@@ -2782,7 +2894,8 @@ final class WebSession: NSObject, ObservableObject {
             }
         }
         updatePositionTracking()
-        playbackSession.notePlayback(event.playing, audible: !event.muted)
+        isElementMuted = event.muted
+        noteAudibility()   // V33: ook bij een gedempte tab
         isFullscreen = event.fullscreen
         #if os(macOS)
         // V24.0.1: fullscreen bereikt of verlaten → automatische controle-ronde klaar (nooit meer zelf F).
@@ -2995,6 +3108,7 @@ final class WebSession: NSObject, ObservableObject {
     }
 
     private func refreshNavigationState() {
+        guard !isAsleep, !goingToSleep else { return }   // V33: een slapende tab houdt zijn adres
         canGoBack = webView.canGoBack; canGoForward = webView.canGoForward
         let changed = currentURL != webView.url
         currentURL = webView.url
@@ -3135,6 +3249,7 @@ extension WebSession: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
         guard webView === self.webView else { return }
         defer { applySiteZoom() }      // V19.2: zoom per website
+        uncover(after: 0.35)           // V33: de eerste tekening volgt vlak na het vastleggen van de pagina
         navigatingAway = false
         fullscreenReturnTask?.cancel(); fullscreenReturnDeadline = nil
         automaticHandoffTask?.cancel(); systemFullscreenHandoff = false; isVideoStage = false
@@ -3190,6 +3305,7 @@ extension WebSession: WKNavigationDelegate {
     private func navigationFailed(_ error: Error) {
         navigatingAway = false
         isLoading = false
+        uncover(after: 0)   // V33
         let error = error as NSError
         guard !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) else { return }
         // WebKit reports policy/download/frame cancellations as 102; these are not offline errors.
@@ -3221,6 +3337,7 @@ extension WebSession: WKNavigationDelegate {
         return true
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if goingToSleep { fallAsleep(); return }   // V33: zelf gestopt, geen crash
         if forceRefreshing {
             forceRefreshing = false
             documentID = nil; videoID = 0; isPlaying = false; isFullscreen = false; pip.reset()

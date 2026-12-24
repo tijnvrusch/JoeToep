@@ -215,6 +215,7 @@ extension SettingHelp {
         "Vertical sidebar (like Arc)": "Vertical tabs with pinned tiles, groups and a Clear button. ⌘S hides it.",
         "Search bar (⌘T / ⌘L)": "Floating search bar; type a platform name and press Tab to search there. Commands with >.",
         "Liquid Glass (tabs, sidebar, panels)": "Glass effect for tabs, sidebar and panels.",
+        "Put inactive tabs to sleep after": "Frees the memory of tabs you haven't used for a while (sleeping tabs, memory saver). They come back at the same place.",
         "One bar: tabs and buttons together": "Safari-style single bar: buttons and tabs in one row at the top.",
     ]
     static let v20Pages: [String: String] = [
@@ -224,7 +225,7 @@ extension SettingHelp {
         "Hide automatically": "Top bar auto-hide", "What to hide": "Top bar auto-hide", "Hide after": "Top bar auto-hide",
         "Show when the pointer reaches the top edge": "Top bar auto-hide",
         "Sections — drag to reorder": "New tab page", "My shortcuts": "New tab page", "Background": "New tab page",
-        "Icons in the app": "Appearance", "App icon": "Appearance",
+        "Icons in the app": "Appearance", "App icon": "Appearance", "Put inactive tabs to sleep after": "Tabs",
         "Switch devices automatically": "Sync & devices", "Timing compensation": "Sync & devices",
         "Keep playing when JoeToep reopens": "Sync & devices", "Sync & devices": "Sync & devices",
         "Vertical sidebar (like Arc)": "Tabs, sidebar & search bar", "Search bar (⌘T / ⌘L)": "Tabs, sidebar & search bar",

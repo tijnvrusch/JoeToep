@@ -3,8 +3,8 @@ import SwiftUI
 import WebKit
 
 enum WorkspacePanel: Identifiable, Equatable {
-    case rename(UUID), note, site
-    var id: String { switch self { case .rename(let t): "rename" + t.uuidString; case .note: "note"; case .site: "site" } }
+    case rename(UUID), note, site, tasks
+    var id: String { switch self { case .rename(let t): "rename" + t.uuidString; case .note: "note"; case .site: "site"; case .tasks: "tasks" } }
 }
 
 extension BrowserWorkspace {
@@ -117,10 +117,11 @@ struct PanelSheet: View {
             case .rename(let id): if let tab = workspace.tabs.first(where: { $0.id == id }) { RenameSheet(workspace: workspace, tab: tab) }
             case .note: NoteSheet(workspace: workspace, tab: workspace.selected)
             case .site: SiteSheet(workspace: workspace, session: workspace.selected.session)
+            case .tasks: TaskManagerView(workspace: workspace)
             }
         }
         #if os(macOS)
-        .frame(minWidth: 400, idealWidth: 440, minHeight: isRename ? 130 : 380)
+        .frame(minWidth: panel == .tasks ? 620 : 400, idealWidth: panel == .tasks ? 680 : 440, minHeight: isRename ? 130 : (panel == .tasks ? 480 : 380))
         #else
         .presentationDetents(isRename ? [.height(230)] : [.medium, .large]).presentationDragIndicator(.visible)
         .presentationBackground(theme.background)   // dekkend: rustig boven elke pagina
@@ -210,6 +211,8 @@ private struct SiteSheet: View {
     @Environment(\.dismiss) private var dismiss
     private var host: String { session.currentURL?.host ?? "" }
     private var site: String { SiteRules.clean(host) }
+    private var sleepSite: String { SiteName.site(session.currentURL) ?? site }
+    @State private var neverSleeps = false
     var body: some View {
         NavigationStack {
             Form {
@@ -231,6 +234,7 @@ private struct SiteSheet: View {
                             Button { session.zoom(by: 0.1) } label: { Image(systemName: "plus") }
                         }.buttonStyle(.borderless)
                     }
+                    if !site.isEmpty { Toggle("Never put to sleep", isOn: Binding(get: { neverSleeps }, set: { neverSleeps = $0; SleepRules.setException(sleepSite, $0) })) }   // V33
                     Toggle("Mute this tab", isOn: Binding(get: { session.isTabMuted }, set: { session.setTabMuted($0) }))
                 } header: { Text(site) }
                 if spacesEnabled && workspace.spaces.count > 1 {
@@ -252,6 +256,7 @@ private struct SiteSheet: View {
                 } footer: { Text("Removes cookies and stored data, so you will be signed out here. Other sites are not affected.") }
             }
             .formStyle(.grouped).scrollContentBackground(.hidden).navigationTitle("Site Settings")
+            .onAppear { neverSleeps = SleepRules.exceptions().contains(sleepSite) }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif

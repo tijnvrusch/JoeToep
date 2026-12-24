@@ -1,3 +1,40 @@
+# 33.0.0 (58)
+
+**Slapende tabs (Mac, iPhone en iPad)**
+- Een tab die je 30 minuten niet gebruikt, gaat slapen: hij blijft gewoon staan (met een maantje), maar gebruikt geen geheugen of processor meer. Klik erop en hij is terug op dezelfde plek, met je geschiedenis en scrollpositie.
+- Slapen nooit: de tab die je ziet, tabs met geluid of beeld-in-beeld, en pagina's met een half ingevuld formulier. Raakt het geheugen vol, dan slapen tabs eerder.
+- Tijd aanpassen of uitzetten: Instellingen › Tabs. Een site uitzonderen kan in Site Settings.
+
+**Taakbeheer (Mac: ⇧⎋, of menu Tabs)**
+- Laat per tab zien hoeveel geheugen en processor hij gebruikt. Je kunt een tab daar laten slapen, sluiten of openen.
+
+**Speler in de zijbalk**
+- Toont nu de tijd en voortgang, blijft staan als je pauzeert, en geeft bij aanwijzen 10 seconden terug en vooruit.
+- Wat je merkte: hij bleef soms op Spotify staan terwijl er een tab speelde. Oorzaak: hij hoorde alleen van tabwissels, niet van starten en stoppen. Opgelost.
+
+**Wisselen van apparaat na een alarm**
+- Wat je merkte: na een alarm op de iPhone sprong het afspelen soms van de Mac naar de iPhone.
+- Oorzaak in JoeToep: een alarm, Siri of Bedieningspaneel telde als "app geopend", en doorgaan na een alarm telde als een nieuwe keuze van jou.
+- Oplossing: overnemen gebeurt alleen nog als je de app echt opent. Dit geldt als synchroniseren tussen apparaten aanstaat. AirPods die van apparaat wisselen doordat een ándere app geluid start, kan JoeToep niet tegenhouden.
+
+**Een tab dempen maakte ook andere YouTube-tabs stil**
+- Oorzaak: JoeToep dempte de video zelf, en YouTube onthoudt dat voor alle tabs, ook na een herstart.
+- Oplossing: JoeToep dempt nu alleen de pagina, zoals Safari. Staat een YouTube-video nog op stil van een eerdere keer, zet het geluid dan één keer aan in de speler.
+
+**Links uit andere apps openden telkens een nieuw venster (Mac)**
+- Ze komen nu als tab in je bestaande venster.
+
+**Sneller en zuiniger**
+- De app zelf gebruikt op de Mac nog 72 MB in plaats van 163 MB: het tekenen van het Dock-icoon hield veel geheugen vast.
+- Geen witte flits meer bij het starten of wakker worden van een tab.
+
+**Zoeken**
+- Bibliotheek: zoeken is net zo slim als de zoekbalk (losse woorden, accenten, een tikfout) en werkt nu ook bij gesloten tabs.
+- Opdrachten na ">" vind je ook met losse woorden of een tikfout.
+
+**VoiceOver**
+- Tabs in de zijbalk en tabbalk kun je nu ook met VoiceOver en andere hulpbediening openen; eerst deed indrukken niets.
+
 # 32.0.0 (57)
 
 **Slimmere zoekbalk, zoals in Arc (Mac, iPhone en iPad)**

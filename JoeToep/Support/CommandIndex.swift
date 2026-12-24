@@ -75,3 +75,19 @@ final class SearchSuggestions: ObservableObject {
     }
     func stop() { task?.cancel(); items = []; query = "" }
 }
+
+/// V33 — zoeken in de bibliotheek met dezelfde regels als de zoekbalk. Elke regel wordt één keer voorbereid en bewaard,
+/// zodat 3000 regels ook bij snel typen vlot blijven.
+@MainActor
+final class LibrarySearch {
+    private var prepared: [UUID: RankedPage] = [:]
+    func matches(_ id: UUID, title: String, url: URL?, query: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return true }
+        let page: RankedPage
+        if let known = prepared[id], known.title == title { page = known } else {
+            page = RankedPage(title: title, url: url ?? URL(string: "about:blank")!); prepared[id] = page
+        }
+        return CommandRanking.score(q, page) != nil
+    }
+}

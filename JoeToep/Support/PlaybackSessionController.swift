@@ -8,6 +8,9 @@ final class PlaybackSessionController {
     private var playing = false
     private var startedAt: Date?
     private var ignoring = false
+    /// V33: loopt er nu een alarm of telefoontje, en wanneer was de laatste? (Voor de overdracht tussen apparaten.)
+    private(set) static var isInterrupted = false
+    private(set) static var lastInterruption: Date?
     private var observers: [NSObjectProtocol] = []
     init() {
         // Configure BEFORE constructing WKWebView. Do not change category on its play event.
@@ -122,9 +125,11 @@ final class PlaybackSessionController {
         case .began:
             // V31.1: vlak na de start is dit WebKit's eigen sessie die de onze aflost, geen telefoontje.
             if let startedAt, Date().timeIntervalSince(startedAt) < 1.5 { ignoring = true; return }
+            Self.isInterrupted = true; Self.lastInterruption = Date()   // V33
             onInterruption?(true, false)
         case .ended:
             if ignoring { ignoring = false; return }
+            Self.isInterrupted = false; Self.lastInterruption = Date()   // V33
             let rawOptions = (notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
             // V31.1: niet zelf activeren: WebKit beheert het geluid, en een tweede actieve sessie lokt onderbrekingen uit.
             onInterruption?(false, AVAudioSession.InterruptionOptions(rawValue: rawOptions).contains(.shouldResume))
@@ -167,6 +172,7 @@ enum AudioLog {
 import Foundation
 @MainActor
 final class PlaybackSessionController {
+    static let isInterrupted = false, lastInterruption: Date? = nil   // V33
     var onInterruption: ((Bool, Bool) -> Void)?
     func notePlayback(_ isPlaying: Bool, audible: Bool = true) {}
     func prepareForPictureInPicture() {}

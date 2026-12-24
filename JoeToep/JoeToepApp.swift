@@ -14,6 +14,20 @@ import UIKit
 // "App" is een SwiftUI-protocol: elke SwiftUI-app moet hier een struct van
 // maken die beschrijft welke schermen (Scenes) er zijn.
 struct JoeToepApp: App {
+    #if DEBUG && os(macOS)
+    /// V33: tests draaien op de Mac met dezelfde instellingen als de echte app; de testbewaker bewaart vooraf een kopie.
+    /// Brak een testrun af, dan zette de vólgende testrun die kopie terug — ook als je intussen gewoon met de app had
+    /// gewerkt, en dan verdwenen je nieuwste tabs. Nu herstelt de echte app de kopie zelf, direct bij de start, en ruimt hem op.
+    static func finishAbortedTestRun(testing: Bool = ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("XCTest") } || NSClassFromString("XCTestCase") != nil,
+                                     file: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("test-defaults-backup.plist"),
+                                     domain: String = Bundle.main.bundleIdentifier ?? "nl.tijn.JoeToep") {
+        guard !testing, let made = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date else { return }
+        if Date().timeIntervalSince(made) < 6 * 3600, let saved = NSDictionary(contentsOf: file) as? [String: Any], !saved.isEmpty {
+            UserDefaults.standard.setPersistentDomain(saved, forName: domain)
+        }
+        try? FileManager.default.removeItem(at: file)
+    }
+    #endif
     // Alleen op iOS: koppel een "AppDelegate" (ouderwetse iOS-hook voor
     // systeemgebeurtenissen, zoals opstarten/achtergrondtaken) aan de app.
     #if os(iOS)
@@ -26,6 +40,9 @@ struct JoeToepApp: App {
     init() {
         #if targetEnvironment(simulator)
         SimulatorWorkaround.install
+        #endif
+        #if DEBUG && os(macOS)
+        Self.finishAbortedTestRun()
         #endif
         // V22.2: de opstartfase begint NU (de static let is lui en startte pas bij de eerste tab).
         _ = LaunchPrefs.started
@@ -110,6 +127,8 @@ struct JoeToepApp: App {
             // zodat het niet te klein gemaakt kan worden.
             // V29.3.1: geen (rode) focusrand meer om knoppen zoals Terug — de interface blijft schoon.
             RootView().frame(minWidth: 520, minHeight: 360).focusEffectDisabled()
+                // V33: een open venster wil links van andere apps zelf hebben. Zonder dit maakte macOS bij élke link een nieuw venster.
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             #else
             RootView()
             #endif
@@ -211,6 +230,12 @@ struct BrowserCommands: Commands {
                 Button("Copy Screenshot") { BrowserWorkspace.active?.selected.session.copyScreenshot() }.keyboardShortcut("2", modifiers: [.command, .shift]).disabled(actions == nil)
                 Button("Note for This Page…") { BrowserWorkspace.active?.panel = .note }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(actions == nil)
                 Button("Site Settings…") { BrowserWorkspace.active?.panel = .site }.disabled(actions == nil)
+            }
+            // V33: taakbeheer en slapen (⇧⎋ zoals in Chrome).
+            Group {
+                Divider()
+                Button("Task Manager") { BrowserWorkspace.active?.panel = .tasks }.keyboardShortcut(.escape, modifiers: .shift).disabled(actions == nil)
+                Button("Sleep Idle Tabs") { BrowserWorkspace.active?.sleepIdleTabs() }.disabled(actions == nil)
             }
             Divider()
             // ForEach herhaalt hetzelfde stuk UI voor elk getal in het bereik

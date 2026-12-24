@@ -386,6 +386,7 @@ final class BrowserWorkspace: ObservableObject {
     }
     private var forceNextPublish = false
     func prepareDeviceSwitch() {
+        guard !PlaybackSessionController.isInterrupted else { return }   // V33: een alarm of telefoontje is geen overdracht
         // V23: automatisch wisselen uit → niets vanzelf doorgeven (alleen via de knoppen).
         guard HandoffPrefs.autoResume else { return }
         guard let tab = tabs.first(where: { !$0.isPrivate && ($0.session.isPlaying || $0.session.isInPictureInPicture) }) else { return }
@@ -834,7 +835,9 @@ final class BrowserWorkspace: ObservableObject {
             guard let self, let tab else { return }
             if playing {                              // this tab's video just STARTED playing
                 tab.lastActive = Date()               // for "close inactive tabs" and Ctrl+Tab order
-                self.localPlayStamp = TabSyncService.shared.playStamp()   // V22.2: voorrang bij gelijktijdig spelen
+                // V22.2: voorrang bij gelijktijdig spelen. V33: na een alarm vanzelf verder = geen nieuwe keuze, oude stempel.
+                self.localPlayStamp = SyncRules.playStamp(previous: self.localPlayStamp, fresh: TabSyncService.shared.playStamp(),
+                                                          resumedAfterInterruption: tab.session.consumeInterruptionResume())
                 self.handOver(to: tab)                // pause / close PiP of every other tab
                 self.pauseOtherWindows(for: tab)      // V22.2: ook in andere vensters + vanuit een extra venster
                 #if os(iOS)
@@ -1477,6 +1480,7 @@ final class BrowserWorkspace: ObservableObject {
     /// Gekozen tab buiten de getoonde Space → die Space wordt actief. Split View eindigt als de nieuwe tab
     /// er niet in zit (het andere paneel pauzeert dan, net als bij een gewone tabwissel).
     private func selectionChanged(from previous: UUID) {
+        tabs.first { $0.id == previous }?.lastActive = Date()   // V33: "ongebruikt sinds" telt vanaf het verlaten, niet vanaf het openen
         if let pair = split, !pair.contains(selectedID) {
             split = nil
             defer { discardUntouchedSplitBlank(keeping: selectedID) }
@@ -1915,6 +1919,7 @@ struct PlayerShellView: View {
                 TabSyncService.shared.bind(to: settings)
                 ChromeAutoHide.shared.schedule()
                 WidgetBridge.shared.startOnce()
+                TabSleeper.shared.start()   // V33
                 #if os(iOS)
                 WatchBridge.shared.activate(workspace: workspace)
                 #endif
@@ -1925,11 +1930,20 @@ struct PlayerShellView: View {
             }
             // V22: vlak vóór de achtergrond de exacte positie doorgeven (de verbinding valt daarna weg).
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
-                workspace.prepareDeviceSwitch()
                 workspace.flushPendingPersist()   // V22.2
             }
+            // V33: doorgeven pas als de app écht naar de achtergrond gaat. Bij een alarm, Siri, een melding of het
+            // bedieningspaneel wordt hij alleen even inactief; toen gaf de iPhone de video al aan de Mac.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                ActivationTracker.shared.enteredBackground()
+                let task = UIApplication.shared.beginBackgroundTask(withName: "JoeToep handoff")
+                workspace.prepareDeviceSwitch()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { UIApplication.shared.endBackgroundTask(task) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-                workspace.resumeFromOtherDevice(trigger: .appActivated)
+                // V33: alleen overnemen als jij de app opende, niet als een alarm of melding net wegging.
+                if ActivationTracker.shared.activated() { workspace.resumeFromOtherDevice(trigger: .appActivated) }
+                else { workspace.clearDeviceSwitch() }
             }
             // Elke aanraking = "ik gebruik dit apparaat weer" → verder waar je op het andere was.
             .simultaneousGesture(TapGesture().onEnded { workspace.resumeFromOtherDevice() })

@@ -436,6 +436,7 @@ struct TabChip: View {
         .middleClick(close)   // V16: middle mouse button closes the tab (Mac)
         .help(tab.fullTitle)
         .accessibilityElement(children: .contain)
+        .accessibilityAction(.default, select)   // V33
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel(tab.fullTitle)
         .accessibilityIdentifier("tab.select.\(tab.id)")

@@ -29,9 +29,9 @@ struct LibraryView: View {
 
     // Bepaalt of een item overeenkomt met de ingetypte zoekterm (query).
     // Is er niks getypt, dan telt alles als een match.
-    private func matches(_ item: LibraryItem) -> Bool {
-        query.isEmpty || item.title.localizedCaseInsensitiveContains(query) || item.url.absoluteString.localizedCaseInsensitiveContains(query)
-    }
+    // V33: net zo slim als de zoekbalk — losse woorden in elke volgorde, accenten en een tikfout tellen niet.
+    private func matches(_ item: LibraryItem) -> Bool { search.matches(item.id, title: item.title, url: item.url, query: query) }
+    @State private var search = LibrarySearch()
 
     var body: some View {
         // NavigationStack geeft dit scherm een navigatiebalk bovenin (met
@@ -54,12 +54,12 @@ struct LibraryView: View {
                     // "let items = ..." maakt een tijdelijke, lokale lijst met
                     // alleen de bladwijzers die bij de zoekterm passen.
                     let items = library.bookmarks.filter(matches)
-                    if items.isEmpty { empty("No bookmarks yet", "Use ⋯ › Add Bookmark (⌘D) on any page.") }
+                    if items.isEmpty { empty(query.isEmpty ? "No bookmarks yet" : "Nothing found", "Use ⋯ › Add Bookmark (⌘D) on any page.") }
                     // ForEach herhaalt "row(...)" voor elk item in de lijst.
                     ForEach(items) { item in row(item) { library.removeBookmark(item) } }
                 case .history:
                     let items = library.history.filter(matches)
-                    if items.isEmpty { empty("No history", "Pages you visit appear here (not in private tabs).") }
+                    if items.isEmpty { empty(query.isEmpty ? "No history" : "Nothing found", "Pages you visit appear here (not in private tabs).") }
                     // Geschiedenis wordt eerst per dag gegroepeerd (zie
                     // groupedHistory hieronder), en per dag als eigen sectie
                     // met kopje getoond.
@@ -69,10 +69,12 @@ struct LibraryView: View {
                         }
                     }
                 case .closed:
-                    if workspace.closedTabs.isEmpty { empty("No recently closed tabs", "Closed tabs can be reopened with ⌘⇧T.") }
+                    // V33: zoeken werkt nu ook hier.
+                    let closed = Array(workspace.closedTabs.enumerated()).filter { search.matches($0.element.id, title: $0.element.customTitle ?? $0.element.title ?? "", url: $0.element.url, query: query) }
+                    if closed.isEmpty { empty(query.isEmpty ? "No recently closed tabs" : "Nothing found", "Closed tabs can be reopened with ⌘⇧T.") }
                     // enumerated() geeft naast elk item ook zijn index (0, 1, 2, ...)
                     // mee, zodat we weten of het het meest recent gesloten tabblad is.
-                    ForEach(Array(workspace.closedTabs.enumerated()), id: \.element.id) { index, saved in
+                    ForEach(closed, id: \.element.id) { index, saved in
                         Button {
                             workspace.reopenClosedTab(at: index)   // V29: elke tab komt volledig terug
                             dismiss()
