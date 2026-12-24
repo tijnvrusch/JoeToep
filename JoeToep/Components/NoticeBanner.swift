@@ -31,6 +31,14 @@ struct NoticeBanner: View {
             // zodat het kruisje-knopje naar rechts wordt geduwd.
             Spacer(minLength: 6)
 
+            if let action = notice.action, let perform = notice.perform {   // V34.1
+                Button { dismiss(); perform() } label: {
+                    Text(action).font(.caption.weight(.semibold)).padding(.horizontal, 12).frame(height: 30)
+                        .background(Capsule().fill(.primary.opacity(0.12))).contentShape(Capsule())
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("notice.action")
+            }
+
             // Knop met een kruisje om de melding te sluiten. "action: dismiss"
             // koppelt de knop direct aan de meegegeven dismiss-functie.
             Button(action: dismiss) {

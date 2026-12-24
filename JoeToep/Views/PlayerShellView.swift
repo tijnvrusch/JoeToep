@@ -28,6 +28,14 @@ struct TabPlayerView: View {
     #if os(iOS)
     @AppStorage(PhoneLayout.key) private var phoneSimple = true   // V29: de iPhone-balk staat in PlayerShellView
     #endif
+    /// V34.1: met de laadbalk in de adrespil is een draaiend rondje midden op een lege pagina dubbelop.
+    private var showsLoadBar: Bool {
+        #if os(iOS)
+        PhoneLayout.simple(phoneSimple)
+        #else
+        false
+        #endif
+    }
     @Environment(\.joeToepTheme) private var theme
     // Leest de systeeminstelling "Beweging verminderen" (toegankelijkheid).
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -58,12 +66,15 @@ struct TabPlayerView: View {
                     // V33: geen witte flits zolang de pagina nog leeg is.
                     Group {
                         if session.coversBlankPage && !session.isTestMode {
-                            Rectangle().fill(theme.background).overlay { ProgressView().controlSize(.small).opacity(0.6) }
+                            Rectangle().fill(theme.background).overlay { if !showsLoadBar { ProgressView().controlSize(.small).opacity(0.6) } }
                                 .allowsHitTesting(false).accessibilityHidden(true)
                                 .transition(.asymmetric(insertion: .identity, removal: .opacity))
                         }
                     }
                     .animation(.easeOut(duration: 0.18), value: session.coversBlankPage)
+                    if let problem = session.problem {   // V34.1: uitleg in plaats van een zwarte tab
+                        PageProblemView(problem: problem) { session.resolveProblem() }.transition(.opacity)
+                    }
                     if session.isTestMode {
                         // UI-test probe: real presentation state (fullscreen / PiP / playing).
                         // Bijna onzichtbare tekst (opacity 0.02) die alleen door
@@ -183,6 +194,7 @@ struct TabPlayerView: View {
             session.webView.accessibilityElementsHidden = !visible
             #endif
         }
+        .onReceive(NotificationCenter.default.publisher(for: .joeToepClearTheWay)) { _ in showingSettings = false }   // V34.1
         // Als de gebruiker instellingen wijzigt, passen we die direct toe op de sessie.
         .onChange(of: settings.snapshot) { _, updated in session.apply(updated) }
         // .sheet toont een apart schermpje (modaal) bovenop dit scherm. Hier

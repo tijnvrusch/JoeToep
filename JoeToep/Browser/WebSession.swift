@@ -172,6 +172,7 @@ final class WebSession: NSObject, ObservableObject {
     #endif
     private var navObservation: NSKeyValueObservation?
     private var historyObservation: NSKeyValueObservation?
+    private var loadingObservation: NSKeyValueObservation?   // V34.1
     private var networkObservation: AnyCancellable?
     private var lastRequestedURL: URL?
     private var failedNavigationURL: URL?
@@ -357,6 +358,10 @@ final class WebSession: NSObject, ObservableObject {
         navObservation = webView.observe(\.url, options: [.new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.refreshNavigationState() }
         }
+        // V34.1: WebKit weet het altijd; zo blijven ✕ en laadbalk nooit hangen (stop, tegengehouden adres, download, anker).
+        loadingObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] web, _ in
+            Task { @MainActor in if let self, !web.isLoading, self.isLoading, !self.loadRequested { self.isLoading = false } }
+        }
         historyObservation = webView.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.refreshNavigationState() }
         }
@@ -392,7 +397,7 @@ final class WebSession: NSObject, ObservableObject {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let failures = await self.filters.prepare()
-            self.filters.apply(self.settings, to: self.contentController)
+            self.filters.apply(self.tabSettings, to: self.contentController)
             self.experimentalFilterStatus = self.filters.experimentalStatus
             self.filterStatus = failures.isEmpty ? "Local rules ready" : "Unavailable: " + failures.joined(separator: ", ")
             if !failures.isEmpty {
@@ -447,7 +452,7 @@ final class WebSession: NSObject, ObservableObject {
             old.experimentalFilters != updated.experimentalFilters ||
             old.blockAds != updated.blockAds || old.blockShortsNavigation != updated.blockShortsNavigation ||
             old.blockPostsNavigation != updated.blockPostsNavigation || old.blockPremiumDestinations != updated.blockPremiumDestinations {
-            filters.apply(updated, to: contentController)
+            filters.apply(tabSettings, to: contentController)
             showNotice(.information, "Filters updated", "Rules apply to new page loads. Reload when ready; playback is not restarted automatically.")
         }
         if updated.experimentalFilters && !old.experimentalFilters { updateExperimentalFilters() }
@@ -511,6 +516,7 @@ final class WebSession: NSObject, ObservableObject {
         lastRequestedURL = url; failedNavigationURL = nil; networkRetryCount = 0
         networkRetryTask?.cancel()
         if webView.url == nil { coverBlankPage() }   // V33: eerste pagina van deze tab
+        loadingSoon()
         navigate { [weak self] in self?.webView.load(URLRequest(url: url, timeoutInterval: 30)) }
     }
     func goHome() { load(StartPage.home.url) }
@@ -529,6 +535,16 @@ final class WebSession: NSObject, ObservableObject {
         guard canGoForward else { showNotice(.information, "No next page", "There is no forward page in this window."); return }
         navigate { [weak self] in self?.webView.goForward() }
     }
+    /// V34.1: ✕ en laadbalk verschijnen zodra jij iets opent, niet pas als het webproces antwoordt.
+    private var loadRequested = false
+    private func loadingSoon() { loadRequested = true; if !isLoading { isLoading = true } }
+    /// De ✕-knop. Ook in het korte moment vóór de lading echt begint.
+    func stopLoading() {
+        navigationSerial += 1; navigationTask?.cancel(); networkRetryTask?.cancel()
+        loadRequested = false; webView.stopLoading()
+        if isLoading { isLoading = false }
+        uncover(after: 0)
+    }
     private func navigate(_ action: @escaping @MainActor () -> Void) {
         prepareNavigation()
         navigationSerial += 1
@@ -538,8 +554,13 @@ final class WebSession: NSObject, ObservableObject {
             guard let self, self.navigationSerial == ticket else { return }
             self.navigationSerial += 1
             self.navigationTask?.cancel()
+            let asked = self.loadRequested
+            self.loadRequested = false
             action()
+            if asked, !self.webView.isLoading { self.isLoading = false }   // V34.1: er viel niets te laden (bijv. zelfde pagina)
         }
+        // V34.1: nog geen pagina, dus ook geen video om netjes te verlaten. Dit wachtte tot 0,4 s op een leeg webproces.
+        guard hasPage else { finish(); return }
         // Allow native fullscreen/stage cleanup before replacing its document.
         // If the web process is unresponsive, navigation still proceeds once.
         navigationTask = Task { @MainActor in
@@ -568,10 +589,12 @@ final class WebSession: NSObject, ObservableObject {
         if let failed = failedNavigationURL { load(failed) }
         else if currentURL == nil { load(lastRequestedURL ?? settings.startPage.url) }
         else if let url = currentURL, NavigationPolicy.isPlaybackPage(url) {
+            loadingSoon()
             // V11: a refresh continues the same video at the same moment.
-            webView.evaluateJavaScript("window.JoeToepMedia?.sourceInfo()") { [weak self] value, _ in
-                guard let self else { return }
-                let info = value as? [String: Any] ?? [:]
+            var answered = false
+            let go: @MainActor ([String: Any]) -> Void = { [weak self] info in
+                guard !answered, let self, self.loadRequested else { return }   // V34.1: intussen op ✕ getikt = niet meer herladen
+                answered = true
                 let time = (info["time"] as? Double) ?? self.resumePoint?.time ?? 0
                 let playing = (info["playing"] as? Bool) ?? self.isPlaying
                 if time >= 1 {
@@ -579,8 +602,11 @@ final class WebSession: NSObject, ObservableObject {
                     self.load(Self.url(url, at: time))
                 } else { self.navigate { [weak self] in self?.webView.reloadFromOrigin() } }
             }
+            webView.evaluateJavaScript("window.JoeToepMedia?.sourceInfo()") { value, _ in go(value as? [String: Any] ?? [:]) }
+            // V34.1: een vastgelopen pagina antwoordt nooit; dan deed vernieuwen niets.
+            Task { @MainActor in try? await Task.sleep(for: .milliseconds(700)); go([:]) }
         }
-        else { navigate { [weak self] in self?.webView.reloadFromOrigin() } }
+        else { loadingSoon(); navigate { [weak self] in self?.webView.reloadFromOrigin() } }
     }
 
     /// V11: new tabs accept typing immediately; also used by the '/' shortcut path.
@@ -1754,7 +1780,7 @@ final class WebSession: NSObject, ObservableObject {
     private var processIsYouTube = false   // V34.1: draait deze tab al in een proces met een YouTube-pagina?
     private func fallAsleep() {
         guard goingToSleep else { return }
-        goingToSleep = false; processIsYouTube = false
+        goingToSleep = false; processIsYouTube = false; hasPage = false
         automaticHandoffTask?.cancel(); exitTask?.cancel(); qualityTask?.cancel(); pipWatchdog?.cancel(); positionTask?.cancel(); positionTask = nil
         endHandoff(); pip.reset(); isPlaying = false; isBuffering = false; isFullscreen = false
         documentID = nil; videoID = 0; needsProcessRecovery = false
@@ -2273,7 +2299,7 @@ final class WebSession: NSObject, ObservableObject {
             do {
                 try await self.filters.refreshExperimental()
                 self.experimentalFilterStatus = self.filters.experimentalStatus
-                self.filters.apply(self.settings, to: self.contentController)
+                self.filters.apply(self.tabSettings, to: self.contentController)
                 self.showNotice(.success, "Experimental filters updated", "Compatible YouTube ad-card rules are ready. Reload when convenient; playback is not restarted.")
             } catch {
                 self.showNotice(.warning, "Filter update failed", error.localizedDescription)
@@ -3125,8 +3151,39 @@ final class WebSession: NSObject, ObservableObject {
             }
     }
 
-    func showNotice(_ kind: SessionNotice.Kind, _ title: String, _ message: String) {
-        notice = SessionNotice(kind: kind, title: title, message: message)
+    // MARK: V34.1 — tab zonder pagina
+
+    /// Waarom er niets in deze tab staat; nil = er is een gewone pagina.
+    @Published private(set) var problem: PageProblem?
+    /// Het adres dat bij deze tab hoort, ook als de pagina (nog) niet laadde.
+    var shownURL: URL? { currentURL ?? restoredURL ?? problem?.url }
+    /// Is er in deze webweergave al een pagina vastgelegd? Zo niet, dan is een tijdelijke melding boven een zwart vlak te weinig.
+    private var hasPage = false
+    /// Focusfilters die je alleen voor deze tab opzij zette.
+    private var allowedReasons: Set<NavigationPolicy.FilterReason> = []
+    private var tabSettings: SettingsSnapshot { allowedReasons.isEmpty ? settings : settings.allowing(allowedReasons) }
+    private func explain(_ kind: PageProblem.Kind, _ url: URL?) {
+        guard !hasPage, let url else { return }
+        problem = PageProblem(kind: kind, url: url); isLoading = false; uncover(after: 0)
+    }
+    /// De knop op de uitlegpagina (en in de melding): toch openen, of nog eens proberen.
+    func resolveProblem() {
+        guard let problem else { return }
+        if case let .filtered(reason) = problem.kind { openDespiteFilter(problem.url, reason) } else { load(problem.url) }
+    }
+    /// Er staat al een pagina: melding met een knop erin.
+    private func offerOpening(_ url: URL, _ reason: NavigationPolicy.FilterReason) {
+        let text = PageProblem(kind: .filtered(reason), url: url)
+        showNotice(.information, text.title, "Your focus filter kept this link closed.", action: text.action) { [weak self] in self?.openDespiteFilter(url, reason) }
+    }
+    private func openDespiteFilter(_ url: URL, _ reason: NavigationPolicy.FilterReason) {
+        allowedReasons.insert(reason)
+        filters.apply(tabSettings, to: contentController)
+        load(url)
+    }
+
+    func showNotice(_ kind: SessionNotice.Kind, _ title: String, _ message: String, action: String? = nil, perform: (@MainActor () -> Void)? = nil) {
+        notice = SessionNotice(kind: kind, title: title, message: message, action: action, perform: perform)
         if isTestMode { recordLifecycle("notice shown: " + title) }   // V17.1: zichtbaar in UI-tests
     }
     func dismissNotice() {
@@ -3227,12 +3284,14 @@ extension WebSession: WKNavigationDelegate {
             showNotice(.information, "Return from PiP first", "Navigation is paused while this video's document is in PiP.")
             return
         }
-        switch NavigationPolicy(settings: settings).decision(for: url) {
+        switch NavigationPolicy(settings: tabSettings).decision(for: url) {
         case .allow: decisionHandler(.allow, preferences)
         case .openExternally: decisionHandler(.cancel, preferences); openExternally(url)
         case let .block(reason):
             decisionHandler(.cancel, preferences)
-            showNotice(.information, "Focus filter", "Navigation to \(reason.rawValue) is disabled in Settings.")
+            guard action.targetFrame?.isMainFrame != false else { return }   // V34.1: een ingesloten filmpje is geen reden voor een melding
+            explain(.filtered(reason), url)
+            if hasPage { offerOpening(url, reason) }
         }
     }
 
@@ -3271,6 +3330,7 @@ extension WebSession: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation?) {
         guard webView === self.webView else { return }
         isLoading = true; exitTask?.cancel(); qualityTask?.cancel()
+        if problem != nil { problem = nil }   // V34.1
         refreshNavigationState()
         // V34.1: YouTube laat elke eerste pagina van een tab in een nieuw proces beginnen (een beveiligingsinstelling van hun
         // site). Dat tweede proces start nu alvast, in plaats van pas als hun antwoord binnen is.
@@ -3280,6 +3340,7 @@ extension WebSession: WKNavigationDelegate {
         guard webView === self.webView else { return }
         defer { applySiteZoom() }      // V19.2: zoom per website
         processIsYouTube = webView.url?.host.map(NavigationPolicy.isYouTubeHost) ?? false   // V34.1
+        hasPage = true; problem = nil
         uncover(after: 0.35)           // V33: de eerste tekening volgt vlak na het vastleggen van de pagina
         navigatingAway = false
         fullscreenReturnTask?.cancel(); fullscreenReturnDeadline = nil
@@ -3358,6 +3419,12 @@ extension WebSession: WKNavigationDelegate {
         let message = error.code == NSURLErrorNotConnectedToInternet
             ? "The connection is unavailable. JoeToep reloads automatically when it returns, or tap Reload."
             : "\(error.localizedDescription) Tap Reload to try again."
+        // V34.1: lege tab → uitleg die blijft staan; anders zoals altijd een melding boven de pagina.
+        guard hasPage else {
+            explain(error.code == NSURLErrorNotConnectedToInternet ? .offline : .failed(error.localizedDescription),
+                    (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? lastRequestedURL)
+            return
+        }
         showNotice(.error, "Page could not load", message)
     }
     @discardableResult
@@ -3432,7 +3499,7 @@ extension WebSession: WKUIDelegate {
             // V29: een echte popup (met een eigen maat, zoals "Inloggen met …") heeft zijn opener nodig → eigen venstertje.
             let popup = windowFeatures.width != nil && windowFeatures.height != nil
             if !signIn, !popup, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-               NavigationPolicy(settings: settings).decision(for: url) == .allow {
+               NavigationPolicy(settings: tabSettings).decision(for: url) == .allow {
                 #if os(macOS)
                 let activate = !action.modifierFlags.contains(.command) || action.modifierFlags.contains(.shift)
                 #else
@@ -3441,7 +3508,7 @@ extension WebSession: WKUIDelegate {
                 onOpenInNewTab?(url, activate)
                 return nil
             }
-            switch NavigationPolicy(settings: settings).decision(for: url) {
+            switch NavigationPolicy(settings: tabSettings).decision(for: url) {
             case .allow:
                 let popup = WKWebView(frame: .zero, configuration: configuration)
                 popup.navigationDelegate = self
@@ -3449,7 +3516,7 @@ extension WebSession: WKUIDelegate {
                 authenticationWebView = popup
                 return popup
             case .openExternally: openExternally(url)
-            case let .block(reason): showNotice(.information, "Focus filter", reason.rawValue)
+            case let .block(reason): offerOpening(url, reason)
             }
         }
         return nil

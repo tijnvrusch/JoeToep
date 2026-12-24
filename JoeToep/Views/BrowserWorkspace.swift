@@ -91,7 +91,7 @@ final class BrowserTab: ObservableObject, Identifiable {
         }
         if title != value { title = value }
     }
-    var currentURL: URL? { session.currentURL ?? session.restoredURL }
+    var currentURL: URL? { session.shownURL }
     /// YouTube's public oEmbed endpoint returns a video's title without loading the player.
     nonisolated static func oEmbedTitle(for url: URL) async -> String? {
         var parts = URLComponents(string: "https://www.youtube.com/oembed")
@@ -1086,6 +1086,14 @@ final class BrowserWorkspace: ObservableObject {
     @Published var showTabGrid = false { didSet { if showTabGrid && showCommandBar { showCommandBar = false } } }   // V29.2: nooit beide tegelijk
     /// V29: panelen die vanuit menu's en de zoekbalk opengaan.
     @Published var panel: WorkspacePanel?
+    /// V34.1: een link van buiten de app moet je meteen zien. Voorheen opende hij achter het tabbladoverzicht of een paneel.
+    func clearTheWay() {
+        #if os(iOS)
+        showTabGrid = false
+        #endif
+        showCommandBar = false; panel = nil; showDownloads = false; closePeek()
+        NotificationCenter.default.post(name: .joeToepClearTheWay, object: self)
+    }
     func toggleTabOverview() {
         #if os(iOS)
         if !showTabGrid { Self.active = self; TabPreviewStore.shared.capture(selected); showCommandBar = false }
@@ -1782,6 +1790,8 @@ extension Notification.Name {
     static let joeToepOpenSettings = Notification.Name("nl.tijn.JoeToep.openSettings")
     /// V21: zijbalk in-/uitklappen (⌘S / knop).
     static let joeToepToggleSidebar = Notification.Name("nl.tijn.JoeToep.toggleSidebar")
+    /// V34.1: er komt een link van buiten binnen; open panelen en menu's gaan dicht.
+    static let joeToepClearTheWay = Notification.Name("nl.tijn.JoeToep.clearTheWay")
 }
 struct WorkspaceActionsKey: FocusedValueKey { typealias Value = WorkspaceActions }
 extension FocusedValues {
@@ -2192,6 +2202,7 @@ struct PlayerShellView: View {
             // V21: links uit widgets: joetoep://search?p=…, joetoep://open?url=…, joetoep://newtab, joetoep://takeover?device=…
             if url.scheme?.lowercased() == WidgetShared.urlScheme, let host = url.host?.lowercased(),
                ["search", "newtab", "open", "takeover", "library", "nowplaying"].contains(host) {
+                workspace.clearTheWay(); showingLibrary = false   // V34.1
                 let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
                 func value(_ n: String) -> String? { items.first { $0.name == n }?.value }
                 switch host {
@@ -2212,8 +2223,9 @@ struct PlayerShellView: View {
                 return
             }
             // V18: joetoep://… (Opdrachten/deelmenu-omweg op iPhone/iPad) → gewone webpagina.
-            if let web = DefaultBrowser.webURL(fromCustom: url) { workspace.addTab(url: web); return }
+            if let web = DefaultBrowser.webURL(fromCustom: url) { workspace.clearTheWay(); showingLibrary = false; workspace.addTab(url: web); return }
             guard ["http", "https", "file"].contains(url.scheme?.lowercased() ?? "") else { return }
+            workspace.clearTheWay(); showingLibrary = false   // V34.1
             if V29Prefs.opensExternalInPeek, url.scheme?.lowercased() != "file", V26Prefs.peekEnabled() { workspace.openPeek(url, from: nil) }   // V29 (Arc: Little Arc)
             else { workspace.addTab(url: url) }
         }

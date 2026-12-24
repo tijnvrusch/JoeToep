@@ -98,6 +98,23 @@ test('watch page: nothing wider than a 390-point screen (YouTube asks for 381 px
   w.close();
 });
 
+// Het volgschild zette zijn eigen appendChild op Element; YouTube past die van Node aan (Shady DOM) en werd dus overgeslagen.
+// Gevolg: hashtag-pagina's bleven leeg, want hun kaarten kregen hun inhoud nooit.
+test('tracker shield keeps the site’s own appendChild/insertBefore in charge', () => {
+  const dom = new JSDOM('<!doctype html><html><head></head><body><div id="a"></div></body></html>', { url: 'https://www.youtube.com/hashtag/blender', runScripts: 'outside-only' });
+  const w = dom.window;
+  w.eval('window.JOETOEP_PRIVACY = {gpc:true, strip:true, trackers:true};'); w.eval(read('privacyShield.js'));
+  assert.equal(w.eval("Object.hasOwn(Element.prototype, 'appendChild') || Object.hasOwn(Element.prototype, 'insertBefore')"), false);
+  w.eval(`window.seen = []; for (const n of ['appendChild', 'insertBefore']) { const own = Node.prototype[n]; Node.prototype[n] = function (...x) { seen.push(n); return own.apply(this, x); }; }`);
+  w.eval(`const a = document.getElementById('a'); a.appendChild(document.createElement('p')); a.insertBefore(document.createElement('b'), a.firstChild);`);
+  assert.deepEqual([...w.eval('seen')], ['appendChild', 'insertBefore']);
+  assert.equal(w.eval(`document.getElementById('a').innerHTML`), '<b></b><p></p>');
+  // Trackers blijven weg, ook via het document en een los fragment.
+  w.eval(`for (const p of [document.body, document.createDocumentFragment()]) { const s = document.createElement('script'); s.src = 'https://www.google-analytics.com/a.js'; p.appendChild(s); window.kids = (window.kids || 0) + p.querySelectorAll('script').length; }`);
+  assert.equal(w.eval('kids'), 0);
+  w.close();
+});
+
 (async () => {
   let failed = 0;
   for (const [name, body] of tests) {

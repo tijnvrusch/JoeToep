@@ -22,6 +22,9 @@ struct SessionNotice: Identifiable, Equatable {
     let kind: Kind
     let title: String
     let message: String
+    // V34.1: eventueel één knop in de melding ("Open Anyway").
+    var action: String?
+    var perform: (@MainActor () -> Void)?
 
     // Hiermee overschrijven we zelf hoe "==" werkt voor dit type: we vinden
     // twee meldingen gelijk als kind, title en message overeenkomen — het
