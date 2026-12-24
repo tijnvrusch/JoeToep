@@ -10,7 +10,7 @@ final class V34LogicTests: XCTestCase {
         XCTAssertFalse(e.shouldWrite(""), "oude, lege tekst mag de h niet wissen")
         e.typed("he"); XCTAssertFalse(e.shouldWrite("h"))
         XCTAssertFalse(e.shouldWrite("he"))
-        XCTAssertEqual(e.recent, ["he"], "bij: de rest is vergeten")
+        XCTAssertFalse(e.shouldWrite("h"), "ook niet als de nieuwste al een keer terugkwam")
     }
     /// Autocorrectie en "spatie wordt leesteken": weg, terug, spatie weg, komma erbij, binnen een paar milliseconden.
     func testAutocorrectAndPunctuationBurst() {
@@ -20,22 +20,32 @@ final class V34LogicTests: XCTestCase {
         for late in burst.dropLast() { XCTAssertFalse(e.shouldWrite(late), late) }
         XCTAssertFalse(e.shouldWrite("hello, "))
     }
-    func testRealOutsideChangesStillArrive() {
+    /// Spatie weg en weer terug: de oude "hallo " is gelijk aan de nieuwste. Daarna kwam "hallo" alsnog, en die wiste de spatie.
+    func testSameTextTwiceDoesNotForgetWhatIsOld() {
         var e = TextEcho("")
-        e.typed("gi"); _ = e.shouldWrite("gi")
-        XCTAssertTrue(e.shouldWrite("github.com"), "aanvullen")
-        XCTAssertTrue(e.shouldWrite(""), "wissen met ×")
-        e.typed("a"); XCTAssertTrue(e.shouldWrite("otters "), "suggestie overnemen")
-        e.reset("x"); XCTAssertFalse(e.shouldWrite("x"))
+        for t in ["hallo ", "hallo", "hallo "] { e.typed(t) }
+        XCTAssertFalse(e.shouldWrite("hallo ")); XCTAssertFalse(e.shouldWrite("hallo")); XCTAssertFalse(e.shouldWrite("hallo "))
+    }
+    func testRealOutsideChangesStillArrive() {
+        var e = TextEcho("", now: 0)
+        e.typed("gi", now: 5); _ = e.shouldWrite("gi", now: 5)
+        XCTAssertTrue(e.shouldWrite("github.com", now: 5.1), "aanvullen")
+        XCTAssertTrue(e.shouldWrite("", now: 9), "wissen met ×")
+        e.typed("a", now: 9.1); XCTAssertTrue(e.shouldWrite("otters ", now: 9.2), "suggestie overnemen")
+        e.reset("x", now: 9.3); XCTAssertFalse(e.shouldWrite("x", now: 9.3))
     }
     func testClearingRightAfterTypingArrivesOnceTheFieldIsUpToDate() {
-        var e = TextEcho("")
-        e.typed("a"); XCTAssertFalse(e.shouldWrite("a")); XCTAssertTrue(e.shouldWrite(""))
+        var e = TextEcho("", now: 0)
+        e.typed("a", now: 10); XCTAssertFalse(e.shouldWrite("a", now: 10.1))
+        XCTAssertFalse(e.shouldWrite("", now: 10.2), "lijkt op een oude hertekening; het veld kijkt 0,12 s later zelf")
+        XCTAssertTrue(e.shouldWrite("", now: 12), "na een rustig moment meteen")
     }
     func testLongTypingStaysSmall() {
         var e = TextEcho("")
         for i in 0..<5000 { e.typed("tekst \(i)") }
-        XCTAssertLessThanOrEqual(e.recent.count, 80)
+        XCTAssertLessThanOrEqual(e.recent.count, 300)
+        e.typed("rust", now: TextEcho.clock + 60); e.typed("klaar", now: TextEcho.clock + 120); XCTAssertLessThanOrEqual(e.recent.count, 2, "oude tekst wordt opgeruimd")
+        e = TextEcho(""); for i in 0..<5000 { e.typed("tekst \(i)") }
         XCTAssertFalse(e.shouldWrite("tekst 4990"))
     }
 

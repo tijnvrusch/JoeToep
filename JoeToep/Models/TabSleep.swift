@@ -88,7 +88,7 @@ enum MediaClock {
     }
     static func text(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
-        let s = Int(seconds), h = s / 3600, m = s / 60 % 60
+        let s = Int(min(seconds, 3_599_999)), h = s / 3600, m = s / 60 % 60   // V34: hooguit 999:59:59; een kapotte pagina meldt soms een onmogelijk getal
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s % 60) : String(format: "%d:%02d", m, s % 60)
     }
 }

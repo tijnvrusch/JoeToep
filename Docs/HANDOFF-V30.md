@@ -65,10 +65,11 @@
 - **Nog niet bevestigd**: alles op de echte iPhone (was niet beschikbaar), het alarm met AirPods.
 
 ## V34.0 (24 december 2026)
-- **Autocorrectie**: `CommandTextField.updateUIView` kreeg verouderde SwiftUI-renders binnen en schreef die terug. `Models/TextEcho.swift` onthoudt wat het veld zelf gemeld heeft en negeert die waarden. Getest met een eigen testtoetsenbord dat verwijderen en invoegen vlak na elkaar doet (11 rondes, 0 letters kwijt).
+- **Autocorrectie**: `CommandTextField.updateUIView` kreeg verouderde SwiftUI-renders binnen en schreef die terug. `Models/TextEcho.swift` onthoudt 1,5 s lang wat er in het veld stond en negeert die waarden; vergeten zodra de nieuwste terugkwam bleek fout (spatie weg, spatie terug). `V34FuzzTests` bewaakt dat. Een echte wijziging naar een tekst van zonet komt via `checkLater` (0,12 s). Ook getest met een eigen testtoetsenbord dat verwijderen en invoegen vlak na elkaar doet (11 rondes, 0 letters kwijt).
 - **Minispeler**: `Views/MediaCard.swift` (`MediaCard` gedeeld door zijbalk en iPhone, `PhoneNowPlaying`), keuze in `MiniPlayerRule`. `PlayingTabs.inPiP` verbergt hem tijdens PiP. Mislukt PiP bij een tabwissel, dan pauzeert `WebSession` de tab alleen nog als `PhoneNowPlaying.isAvailable` onwaar is.
 - **Lege webprocessen (iOS)**: iOS start voor elke `WKWebView` een proces, ook zonder pagina. `delaysWebProcessLaunchUntilFirstLoad` werkt daar niet. `WebSession.dropUnusedProcess()` beëindigt ze; `QuietWebView.evaluateJavaScript` voorkomt dat een script ze weer start.
 - **Voorbeelden op schijf**: `TabPreviewDisk` in Caches/TabPreviews, nooit privétabs.
 - **Snelle acties**: `Info.plist` + `Support/QuickActions.swift`. Zowel met de app open als koud gestart geprobeerd.
 - **`PasteButton`** van SwiftUI reageerde niet op tikken van de simulatortool; daarom een gewone knop (iOS vraagt dan soms toestemming).
 - **Te groot beeld na liggend volledig scherm**: één keer gezien in de simulator, daarna niet meer. `checkFit` in `playbackControls.js` is alleen met een JS-test bewezen.
+- **Extra controles**: hele Mac-testreeks onder ThreadSanitizer en AddressSanitizer (0 meldingen). `Scripts/linux_swift_tests.sh` werkt nu ook met de Swift van de Mac (±20 s).

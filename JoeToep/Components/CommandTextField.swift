@@ -65,7 +65,7 @@ struct CommandTextField: UIViewRepresentable {
                 self.echo.reset(self.parent.text); f.text = self.parent.text
             }
             check = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
         }
         func textFieldDidBeginEditing(_ f: UITextField) {
             if parent.selectAllOnBegin { DispatchQueue.main.async { f.selectAll(nil) } }

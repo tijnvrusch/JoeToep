@@ -22,7 +22,7 @@ final class V31LogicTests: XCTestCase {
         XCTAssertEqual(ResumeRule.start(time: 4000, duration: nil), 4000, "livestream")
         XCTAssertEqual(ResumeRule.start(time: 3, duration: 3), 3)
     }
-    #if canImport(WebKit)
+    #if canImport(WebKit) && !SWIFT_PACKAGE
     @MainActor func testResumeAddressDropsAnOldTimeWhenTheVideoStartsOver() {
         let old = URL(string: "https://m.youtube.com/watch?v=abc&t=11s")!
         XCTAssertEqual(WebSession.resumeURL(old, at: 0).absoluteString, "https://m.youtube.com/watch?v=abc")

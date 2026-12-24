@@ -3,7 +3,7 @@
 **Autocorrectie slikte een letter in (iPhone)**
 - Wat je merkte: in de zoekbalk verdween soms een letter, vooral als het toetsenbord een woord verbeterde en de spatie verving door een leesteken.
 - Oorzaak: het eigen tekstveld van JoeToep (sinds V32) kreeg soms nog een oude versie van de tekst terug van het scherm, en zette die over je nieuwe letters heen. Autocorrectie doet twee of drie wijzigingen vlak na elkaar, dus daar ging het het vaakst mis.
-- Oplossing: het veld herkent zo'n oude versie en laat staan wat je typt.
+- Oplossing: het veld herkent zo'n oude versie en laat staan wat je typt, ook als dezelfde tekst kort na elkaar twee keer voorkomt (spatie weg, spatie terug). Nagespeeld met 6000 willekeurige typesessies en een testtoetsenbord dat op drie snelheden verbetert.
 
 **Minispeler op de iPhone**
 - Speelt er iets in een andere tab, dan staat er een spelertje boven de balk: miniatuur, tijd, voortgang om doorheen te slepen, 10 seconden terug en vooruit, en ✕ bij pauze. Tik erop en je gaat naar die tab.
@@ -31,6 +31,7 @@
 
 **Verder**
 - Een video kon na het sluiten van liggend volledig scherm te groot in de pagina blijven staan. JoeToep zet hem nu terug op maat.
+- Een kapotte pagina die een onmogelijk lange speelduur meldt, kan de app niet meer laten vastlopen.
 - Een zoekopdracht op YouTube heet als tab nu "hoe lang" in plaats van "hoe+lang".
 - Na een herstart houdt een tab zijn naam en voorbeeld terwijl de pagina laadt; eerst heette hij even "Video".
 
