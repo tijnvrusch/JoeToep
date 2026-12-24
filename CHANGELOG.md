@@ -32,6 +32,7 @@
 **Verder**
 - Een video kon na het sluiten van liggend volledig scherm te groot in de pagina blijven staan. JoeToep zet hem nu terug op maat.
 - Een zoekopdracht op YouTube heet als tab nu "hoe lang" in plaats van "hoe+lang".
+- Na een herstart houdt een tab zijn naam en voorbeeld terwijl de pagina laadt; eerst heette hij even "Video".
 
 # 33.0.0 (58)
 

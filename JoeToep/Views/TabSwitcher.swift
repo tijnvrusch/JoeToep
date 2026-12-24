@@ -37,13 +37,40 @@ final class TabPreviewStore: ObservableObject {
     func capture(_ tab: BrowserTab) {
         let web = tab.session.webView
         guard web.bounds.width > 40, web.bounds.height > 40, web.url != nil else { return }
+        // V34: een pagina die nog laadt is zwart of leeg; dan is het vorige voorbeeld beter.
+        if web.isLoading, images[tab.id] != nil { return }
         let config = WKSnapshotConfiguration()
         config.snapshotWidth = NSNumber(value: Double(min(web.bounds.width, Self.previewWidth)))
         config.afterScreenUpdates = false
         let id = tab.id, isPrivate = tab.isPrivate
         web.takeSnapshot(with: config) { [weak self] image, _ in
             guard let self, let image else { return }
-            MainActor.assumeIsolated { self.store(image, for: id); if !isPrivate { TabPreviewDisk.save(image, id: id) } }
+            MainActor.assumeIsolated {
+                if Self.isBlank(image) { return }   // dan liever het vorige voorbeeld of de miniatuur van de video
+                self.store(image, for: id); if !isPrivate { TabPreviewDisk.save(image, id: id) }
+            }
+        }
+    }
+    /// V34: één egale kleur, dus nog niets getekend. Kijkt naar een verkleinde versie van 12 × 12 punten.
+    nonisolated static func isBlank(_ image: TabPreviewImage) -> Bool {
+        #if os(macOS)
+        guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
+        #else
+        guard let picture = image.cgImage else { return false }
+        #endif
+        let side = 12
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return false }
+        return (0..<3).allSatisfy { channel in
+            let values = stride(from: channel, to: pixels.count, by: 4).map { pixels[$0] }
+            return Int(values.max() ?? 0) - Int(values.min() ?? 0) <= 3
         }
     }
     private func store(_ image: TabPreviewImage, for id: UUID) {
@@ -59,7 +86,7 @@ final class TabPreviewStore: ObservableObject {
         restored = true
         let wanted = Array(ids.suffix(limit))
         Task.detached(priority: .userInitiated) {
-            let found = TabPreviewDisk.load(wanted)
+            let found = TabPreviewDisk.load(wanted).filter { !Self.isBlank($0.1) }
             TabPreviewDisk.prune(keeping: Set(ids))
             await MainActor.run {
                 for (id, image) in found where self.images[id] == nil { self.images[id] = image; self.order.insert(id, at: 0) }

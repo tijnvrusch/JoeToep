@@ -44,6 +44,32 @@ final class V34FeatureTests: XCTestCase {
         XCTAssertTrue(TabPreviewDisk.folder.lastPathComponent.hasSuffix("-tests"), "tests raken jouw plaatjes niet")
     }
 
+    /// Na een herstart heette een tab "Video" tot YouTube klaar was met laden.
+    func testKnownTitleStaysWhileThePageLoadsAgain() {
+        let video = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+        let tab = BrowserTab(saved: saved("Big Buck Bunny", video))
+        tab.refreshTitle(pageTitle: "", url: URL(string: "https://m.youtube.com/watch?v=aqz-KE-bpKQ&t=9s"))
+        XCTAssertEqual(tab.title, "Big Buck Bunny", "zelfde video, nog geen titel")
+        tab.refreshTitle(pageTitle: "YouTube", url: URL(string: "https://m.youtube.com/watch?v=jNQXAC9IVRw"))
+        XCTAssertEqual(tab.title, "Video", "andere video: oude titel weg")
+        tab.refreshTitle(pageTitle: "Me at the zoo - YouTube", url: URL(string: "https://m.youtube.com/watch?v=jNQXAC9IVRw"))
+        XCTAssertEqual(tab.title, "Me at the zoo")
+        tab.rename(to: "Olifanten"); XCTAssertEqual(tab.title, "Olifanten")
+        tab.rename(to: nil); XCTAssertNotEqual(tab.title, "Olifanten", "eigen naam weghalen werkt nog")
+        let search = BrowserTab(saved: SavedBrowserTab(url: URL(string: "https://www.youtube.com/results?search_query=hoe+lang+slaapt")))
+        XCTAssertEqual(search.title, "Search: hoe lang slaapt")
+    }
+    func testBlankPreviewIsRecognised() {
+        #if os(macOS)
+        func picture(_ half: Bool) -> NSImage { NSImage(size: NSSize(width: 60, height: 90), flipped: false) { r in
+            NSColor.black.setFill(); r.fill(); if half { NSColor.white.setFill(); NSRect(x: 0, y: 0, width: 60, height: 30).fill() }; return true } }
+        #else
+        func picture(_ half: Bool) -> UIImage { UIGraphicsImageRenderer(size: CGSize(width: 60, height: 90)).image { c in
+            UIColor.black.setFill(); c.fill(CGRect(x: 0, y: 0, width: 60, height: 90)); if half { UIColor.white.setFill(); c.fill(CGRect(x: 0, y: 0, width: 60, height: 30)) } } }
+        #endif
+        XCTAssertTrue(TabPreviewStore.isBlank(picture(false))); XCTAssertFalse(TabPreviewStore.isBlank(picture(true)))
+    }
+
     /// Een tab die je nog niet opende, kostte door een klein scriptje toch een webproces.
     func testUnopenedTabsHaveNoWebProcess() async {
         let ws = BrowserWorkspace(store: TabSessionStore(defaults: UserDefaults(suiteName: suite)!))

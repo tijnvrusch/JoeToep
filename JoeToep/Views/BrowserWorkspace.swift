@@ -22,6 +22,7 @@ final class BrowserTab: ObservableObject, Identifiable {
     func rename(to name: String?) {
         let clean = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         customTitle = clean.isEmpty ? nil : String(clean.prefix(80))
+        if customTitle == nil { titledPage = nil }
         if let customTitle { titleToken = UUID(); title = customTitle }
         else { refreshTitle(pageTitle: session.pageTitle, url: currentURL) }
     }
@@ -51,6 +52,7 @@ final class BrowserTab: ObservableObject, Identifiable {
         customTitle = saved.customTitle
         pinnedURL = saved.pinned == true ? (saved.pinnedURL ?? saved.url) : nil   // V29
         title = saved.customTitle ?? initial; fullTitle = initial
+        if saved.title != nil, initial != TabTitleSummarizer.fallbackTitle(for: saved.url) { titledPage = Self.pageID(saved.url) }
         session.restoredURL = saved.url
         session.restoredTime = saved.time; session.restoredPlaying = saved.playing ?? false
         session.$pageTitle.combineLatest(session.$currentURL)
@@ -70,8 +72,16 @@ final class BrowserTab: ObservableObject, Identifiable {
                 self.refreshTitle(pageTitle: self.session.pageTitle, url: self.session.currentURL)
             }.store(in: &observations)
     }
-    private func refreshTitle(pageTitle: String?, url: URL?) {
+    /// V34: van welke pagina de huidige titel is. Laadt diezelfde pagina opnieuw (na een herstart of wakker worden),
+    /// dan blijft de goede titel staan in plaats van even "Video".
+    private var titledPage: String?
+    private static func pageID(_ url: URL?) -> String? { SponsorBlockService.videoID(from: url) ?? SiteName.pageKey(url) }
+    func refreshTitle(pageTitle: String?, url: URL?) {   // niet private: de tests gebruiken hem
         guard url != nil || pageTitle != nil else { return }
+        let page = Self.pageID(url)
+        if TabTitleSummarizer.cleanPageTitle(pageTitle, url: url) == TabTitleSummarizer.fallbackTitle(for: url) {
+            if let page, page == titledPage { return }
+        } else { titledPage = page }
         let token = UUID(); titleToken = token
         fullTitle = TabTitleSummarizer.cleanPageTitle(pageTitle, url: url)
         if let customTitle { if title != customTitle { title = customTitle }; return }   // V29
