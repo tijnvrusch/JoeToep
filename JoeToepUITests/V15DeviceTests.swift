@@ -125,6 +125,7 @@ final class V15DeviceTests: XCTestCase {
         for _ in 0..<8 {
             // A new tab focuses its search field; dismiss the keyboard/address bar first.
             if !newTab.isHittable { app.webViews.firstMatch.tap(); usleep(300_000) }
+            movePiPAwayFromBar()
             newTab.tap(); usleep(450_000)
         }
         XCTAssertEqual(tabs.count, start + 8, "all new tabs were opened")
@@ -135,6 +136,7 @@ final class V15DeviceTests: XCTestCase {
             app.webViews.firstMatch.tap(); sleep(1)
         }
         XCTAssertTrue(tabs.element(boundBy: 0).waitForExistence(timeout: 3), "address bar closed on outside tap")
+        movePiPAwayFromBar()
         // Rapid switching among the tabs that are on screen (the strip scrolls on iPhone).
         var switched = 0
         var last = -1
@@ -228,6 +230,28 @@ final class V15DeviceTests: XCTestCase {
         #endif
     }
 
+    #if os(iOS)
+    /// V34: de knoppen van PiP verdwijnen vanzelf; tik op hun plek in plaats van ze nog eens op te zoeken (dat gaf valse fouten).
+    @MainActor private func tapRestore() -> Bool {
+        guard pipWindow.exists else { return false }
+        pipWindow.tap()
+        let restore = springboard.buttons["Restore fullscreen"].firstMatch
+        guard restore.waitForExistence(timeout: 1.5), let shot = try? restore.snapshot() else { return false }
+        let frame = shot.frame
+        guard frame.width > 0 else { return false }
+        springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+        return true
+    }
+
+    /// V34: op de iPad zweeft PiP over de tabbalk; schuif het naar onderen, zoals een mens ook zou doen.
+    @MainActor private func movePiPAwayFromBar() {
+        guard UIDevice.current.userInterfaceIdiom == .pad, pipWindow.exists, let shot = try? pipWindow.snapshot(), shot.frame.minY < 120 else { return }
+        let origin = springboard.coordinate(withNormalizedOffset: .zero), height = app.windows.firstMatch.frame.height
+        origin.withOffset(CGVector(dx: shot.frame.midX, dy: shot.frame.midY)).press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: shot.frame.midX, dy: height - 160)))
+        usleep(700_000)
+    }
+    #endif
+
     /// V16.2 extreme: repeated PiP → return cycles must land in fullscreen and keep playing every time.
     @MainActor func testPiPReturnCyclesStayConsistent() throws {
         #if os(iOS)
@@ -238,14 +262,10 @@ final class V15DeviceTests: XCTestCase {
         for cycle in 1...8 {
             sleep(1)
             XCUIDevice.shared.press(.home)
-            guard pipWindow.waitForExistence(timeout: 8) else { results.append("\(cycle): no PiP"); continue }
+            guard pipWindow.waitForExistence(timeout: 8) else { results.append("\(cycle): no PiP"); app.activate(); continue }
             sleep(2)
             var restored = false
-            for _ in 0..<4 where !restored {
-                pipWindow.tap()
-                let restore = springboard.buttons["Restore fullscreen"]
-                if restore.waitForExistence(timeout: 1.5) && restore.isHittable { restore.tap(); restored = true }
-            }
+            for _ in 0..<4 where !restored { restored = tapRestore() }
             guard restored else { results.append("\(cycle): restore unreachable"); app.activate(); continue }
             let ok = waitFor("fs=1", timeout: 4)
             usleep(600_000)
@@ -298,11 +318,7 @@ final class V15DeviceTests: XCTestCase {
             guard pipWindow.waitForExistence(timeout: 8) else { results.append("\(cycle): no PiP"); app.activate(); continue }
             sleep(2)
             var restored = false
-            for _ in 0..<4 where !restored {
-                pipWindow.tap()
-                let restore = springboard.buttons["Restore fullscreen"]
-                if restore.waitForExistence(timeout: 1.5) && restore.isHittable { restore.tap(); restored = true }
-            }
+            for _ in 0..<4 where !restored { restored = tapRestore() }
             guard restored else { results.append("\(cycle): restore unreachable"); app.activate(); continue }
             let ok = waitFor("fs=1", timeout: 4); usleep(500_000)
             results.append("\(cycle): \(ok ? "ok" : "FAIL") \(probe) :: \(app.staticTexts["debug.lifecycle"].firstMatch.label)")

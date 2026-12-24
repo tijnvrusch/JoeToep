@@ -251,19 +251,20 @@ struct PhoneMenu: View {
         List {
             Section {
                 HStack(spacing: 10) {
-                    if let url = session.currentURL {
+                    // V34.1: een tab zonder pagina (niet geladen, tegengehouden) heeft wél een adres om te delen of te bewaren.
+                    if let url = session.shownURL {
                         ShareLink(item: url) { quickLabel("Share", "square.and.arrow.up") }.buttonStyle(.plain)
                     }
-                    let saved = library.isBookmarked(session.currentURL)
-                    quick(saved ? "Saved" : "Bookmark", saved ? "bookmark.fill" : "bookmark") { actions.toggleBookmark() }
-                    quick("Find", "magnifyingglass") { actions.find() }
+                    let saved = library.isBookmarked(session.shownURL)
+                    quick(saved ? "Saved" : "Bookmark", saved ? "bookmark.fill" : "bookmark", enabled: session.shownURL != nil) { actions.toggleBookmark() }
+                    quick("Find", "magnifyingglass", enabled: session.hasPage) { actions.find() }
                     quick("Settings", "gearshape") { actions.openSettings() }
                 }
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             Section("Page") {
-                let desktop = session.effectivePresentation == .desktop
-                row("Reader View", "doc.plaintext") { session.toggleReader() }
+                let desktop = session.effectivePresentation == .desktop, page = session.hasPage   // V34.1
+                row("Reader View", "doc.plaintext", enabled: page) { session.toggleReader() }
                 row(desktop ? "Mobile Website" : "Desktop Website", desktop ? "iphone" : "desktopcomputer") { session.requestSite(desktop ? .mobile : .desktop) }
                 HStack {
                     Label("Zoom", systemImage: "textformat.size").foregroundStyle(theme.foreground)
@@ -272,17 +273,17 @@ struct PhoneMenu: View {
                     Button("\(Int((session.effectiveZoom * 100).rounded()))%") { session.resetZoom() }.buttonStyle(.borderless).monospacedDigit().frame(minWidth: 48)
                     Button { session.zoom(by: 0.1) } label: { Image(systemName: "plus").frame(width: 34, height: 30).contentShape(Rectangle()) }.buttonStyle(.borderless)
                 }
-                .tint(theme.foreground)
+                .tint(theme.foreground).disabled(!page).opacity(page ? 1 : 0.4)
                 row("Site Settings", "slider.horizontal.3") { workspace.panel = .site }
                 row("Note", "note.text") { workspace.panel = .note }
-                if V26Prefs.assistantEnabled() { row("Summarise Page", "sparkles") { actions.toggleAssistant() } }
+                if V26Prefs.assistantEnabled() { row("Summarise Page", "sparkles", enabled: page) { actions.toggleAssistant() } }
                 if V26Prefs.boostsEnabled(), session.boostSite != nil {
                     row("Boost This Site", "paintbrush.pointed") { actions.editBoost() }
-                    row("Zap Elements", "bolt") { actions.zap() }
+                    row("Zap Elements", "bolt", enabled: page) { actions.zap() }
                 }
-                row("Copy as Markdown", "text.quote") { workspace.copyMarkdown() }
-                row("Copy Screenshot", "camera.viewfinder") { session.copyScreenshot() }
-                row("Save as PDF", "doc.richtext") { session.sharePDF() }
+                row("Copy as Markdown", "text.quote", enabled: page) { workspace.copyMarkdown() }
+                row("Copy Screenshot", "camera.viewfinder", enabled: page) { session.copyScreenshot() }
+                row("Save as PDF", "doc.richtext", enabled: page) { session.sharePDF() }
             }
             if hasMedia {
                 let extras = MediaExtras.shared.state(for: session)
@@ -330,8 +331,8 @@ struct PhoneMenu: View {
         }
         .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
     }
-    private func quick(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button { run(action) } label: { quickLabel(title, symbol) }.buttonStyle(.plain)
+    private func quick(_ title: String, _ symbol: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button { run(action) } label: { quickLabel(title, symbol) }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
     }
     private func quickLabel(_ title: String, _ symbol: String) -> some View {
         VStack(spacing: 6) {

@@ -1916,8 +1916,9 @@ struct PlayerShellView: View {
     }
     private func toggleBookmark() {
         let tab = workspace.selected
-        library.toggleBookmark(title: tab.fullTitle, url: tab.session.currentURL)
-        let saved = library.isBookmarked(tab.session.currentURL)
+        guard let url = tab.currentURL else { return }   // V34.1: lege tab meldde "Bookmark removed"
+        library.toggleBookmark(title: tab.fullTitle, url: url)
+        let saved = library.isBookmarked(url)
         tab.session.showNotice(.success, saved ? "Bookmark added" : "Bookmark removed", tab.fullTitle)
     }
     private func showFind() { findVisible = true }

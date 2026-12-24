@@ -541,7 +541,7 @@ final class WebSession: NSObject, ObservableObject {
     /// De ✕-knop. Ook in het korte moment vóór de lading echt begint.
     func stopLoading() {
         navigationSerial += 1; navigationTask?.cancel(); networkRetryTask?.cancel()
-        loadRequested = false; webView.stopLoading()
+        loadRequested = false; navigatingAway = false; webView.stopLoading()
         if isLoading { isLoading = false }
         uncover(after: 0)
     }
@@ -590,11 +590,12 @@ final class WebSession: NSObject, ObservableObject {
         else if currentURL == nil { load(lastRequestedURL ?? settings.startPage.url) }
         else if let url = currentURL, NavigationPolicy.isPlaybackPage(url) {
             loadingSoon()
+            navigationSerial += 1
+            let ticket = navigationSerial
             // V11: a refresh continues the same video at the same moment.
-            var answered = false
             let go: @MainActor ([String: Any]) -> Void = { [weak self] info in
-                guard !answered, let self, self.loadRequested else { return }   // V34.1: intussen op ✕ getikt = niet meer herladen
-                answered = true
+                // V34.1: al beantwoord, op ✕ getikt of intussen iets anders geopend = niet (nog eens) herladen.
+                guard let self, self.navigationSerial == ticket else { return }
                 let time = (info["time"] as? Double) ?? self.resumePoint?.time ?? 0
                 let playing = (info["playing"] as? Bool) ?? self.isPlaying
                 if time >= 1 {
@@ -1719,7 +1720,7 @@ final class WebSession: NSObject, ObservableObject {
     private var coverTask: Task<Void, Never>?
     private func coverBlankPage() {
         coversBlankPage = true
-        uncover(after: 4)   // nooit langer, ook niet als de pagina niet laadt
+        uncover(after: 35)   // vangnet; vastleggen, mislukken, stoppen en tegenhouden halen hem eerder weg (V34.1: was 4 s, dan zag je zwart)
     }
     private func uncover(after seconds: Double) {
         guard coversBlankPage else { return }
@@ -3158,7 +3159,7 @@ final class WebSession: NSObject, ObservableObject {
     /// Het adres dat bij deze tab hoort, ook als de pagina (nog) niet laadde.
     var shownURL: URL? { currentURL ?? restoredURL ?? problem?.url }
     /// Is er in deze webweergave al een pagina vastgelegd? Zo niet, dan is een tijdelijke melding boven een zwart vlak te weinig.
-    private var hasPage = false
+    private(set) var hasPage = false
     /// Focusfilters die je alleen voor deze tab opzij zette.
     private var allowedReasons: Set<NavigationPolicy.FilterReason> = []
     private var tabSettings: SettingsSnapshot { allowedReasons.isEmpty ? settings : settings.allowing(allowedReasons) }
@@ -3405,11 +3406,13 @@ extension WebSession: WKNavigationDelegate {
         NSURLErrorSecureConnectionFailed, NSURLErrorInternationalRoamingOff, NSURLErrorDataNotAllowed
     ]
     private func navigationFailed(_ error: Error) {
+        let error = error as NSError, cancelled = error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled
+        // V34.1: de vorige lading is afgebroken omdat jij al iets anders opende: dat laadt gewoon door.
+        if cancelled, webView.isLoading { return }
         navigatingAway = false
         isLoading = false
         uncover(after: 0)   // V33
-        let error = error as NSError
-        guard !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) else { return }
+        guard !cancelled else { return }
         // WebKit reports policy/download/frame cancellations as 102; these are not offline errors.
         if error.domain == "WebKitErrorDomain" && error.code == 102 { return }
         if error.domain == NSURLErrorDomain && Self.transientNetworkCodes.contains(error.code) {

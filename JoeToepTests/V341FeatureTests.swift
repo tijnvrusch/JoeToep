@@ -80,6 +80,11 @@ import XCTest
         session.load(server.url("/een")); session.stopLoading(); XCTAssertFalse(session.isLoading)
         try await Task.sleep(for: .milliseconds(700))
         XCTAssertFalse(session.isLoading); XCTAssertEqual(session.currentURL?.path, "/twee", "gestopt vóór het begin: er is niets geopend")
+        // Iets anders openen terwijl de vorige pagina nog laadt: ✕ en laadbalk knipperen niet.
+        session.load(server.url("/hang")); try await Task.sleep(for: .milliseconds(300))
+        var states: [Bool] = []; let watch = session.$isLoading.dropFirst().sink { states.append($0) }
+        session.load(server.url("/een")); try await settle("vervangen"); watch.cancel()
+        XCTAssertEqual(session.currentURL?.path, "/een"); XCTAssertEqual(states.filter { !$0 }.count, 1, "\(states)")
         // Tegengehouden adres vanaf een gewone pagina: melding met een knop, geen eeuwige laadbalk.
         session.load(url("https://www.youtube.com/shorts/abc")); try await settle("tegengehouden")
         XCTAssertNil(session.problem); XCTAssertEqual(session.notice?.action, "Open Anyway")
