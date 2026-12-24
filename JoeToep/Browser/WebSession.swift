@@ -1348,6 +1348,10 @@ final class WebSession: NSObject, ObservableObject {
         if Date().timeIntervalSince(tabSwitchPiPAt) < 8 {
             tabSwitchPiPAt = .distantPast
             if !isVisibleTab {
+                #if os(iOS)
+                // V34: de minispeler laat zien wat er speelt, dus het geluid mag gewoon doorgaan.
+                if PhoneNowPlaying.isAvailable { recordLifecycle("tab-switch PiP failed: keep playing in mini player"); return }
+                #endif
                 recordLifecycle("tab-switch PiP failed: pause hidden tab")
                 if isPlaying { pauseForTabSwitch() }
                 return
@@ -1680,7 +1684,7 @@ final class WebSession: NSObject, ObservableObject {
     // MARK: V33 — slapen en wakker worden
 
     /// Zijn webproces is gestopt om geheugen vrij te geven; de tab zelf blijft staan.
-    @Published private(set) var isAsleep = false
+    @Published private(set) var isAsleep = false { didSet { (webView as? QuietWebView)?.asleep = isAsleep } }
     /// V33: een lege webview is wit; in een donker venster gaf dat een felle flits bij het starten en wakker worden.
     /// Tot de pagina echt iets tekent ligt er een vlak in de kleur van je thema overheen.
     @Published private(set) var coversBlankPage = false
@@ -1736,6 +1740,13 @@ final class WebSession: NSObject, ObservableObject {
         // Meldt WebKit het stoppen niet, dan ronden we het zelf af.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.fallAsleep() }
         return true
+    }
+    /// V34 (iPhone/iPad): iOS start voor elke webweergave meteen een webproces van ±23 MB, ook voor tabs die je nog niet
+    /// opende (de Mac wacht daarmee tot de eerste pagina). Bij twintig bewaarde tabs scheelt dat honderden MB, en daarmee
+    /// blijft muziek op de achtergrond langer leven. De eerste pagina start gewoon een nieuw proces.
+    @discardableResult func dropUnusedProcess() -> Bool {
+        guard !hasStarted, !isVisibleTab, (webView as? QuietWebView)?.hasNoPage == true, JTWebProcessIdentifier(webView) > 0 else { return false }
+        return JTRestartWebContent(webView)
     }
     private func fallAsleep() {
         guard goingToSleep else { return }
@@ -2349,6 +2360,7 @@ final class WebSession: NSObject, ObservableObject {
     }
 
     private func bridge(_ script: String, completion: ((Result<Any, Error>) -> Void)? = nil) {
+        if (webView as? QuietWebView)?.hasNoPage == true { completion?(.failure(CancellationError())); return }   // V34
         webView.evaluateJavaScript(script, in: nil, in: Self.bridgeWorld) { result in completion?(result) }
     }
 
@@ -3338,6 +3350,7 @@ extension WebSession: WKNavigationDelegate {
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if goingToSleep { fallAsleep(); return }   // V33: zelf gestopt, geen crash
+        guard hasStarted else { return }   // V34: er stond nog niets in
         if forceRefreshing {
             forceRefreshing = false
             documentID = nil; videoID = 0; isPlaying = false; isFullscreen = false; pip.reset()

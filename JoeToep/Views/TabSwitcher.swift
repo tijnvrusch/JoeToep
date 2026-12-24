@@ -40,10 +40,10 @@ final class TabPreviewStore: ObservableObject {
         let config = WKSnapshotConfiguration()
         config.snapshotWidth = NSNumber(value: Double(min(web.bounds.width, Self.previewWidth)))
         config.afterScreenUpdates = false
-        let id = tab.id
+        let id = tab.id, isPrivate = tab.isPrivate
         web.takeSnapshot(with: config) { [weak self] image, _ in
             guard let self, let image else { return }
-            MainActor.assumeIsolated { self.store(image, for: id) }
+            MainActor.assumeIsolated { self.store(image, for: id); if !isPrivate { TabPreviewDisk.save(image, id: id) } }
         }
     }
     private func store(_ image: TabPreviewImage, for id: UUID) {
@@ -51,7 +51,61 @@ final class TabPreviewStore: ObservableObject {
         order.removeAll { $0 == id }; order.append(id)
         while order.count > limit { images[order.removeFirst()] = nil }
     }
-    func forget(_ id: UUID) { images[id] = nil; order.removeAll { $0 == id } }
+    func forget(_ id: UUID) { images[id] = nil; order.removeAll { $0 == id }; TabPreviewDisk.remove(id) }
+    /// V34: na een herstart waren alle kaarten leeg tot je elke tab geopend had. De plaatjes staan nu in de cachemap.
+    private var restored = false
+    func restore(_ ids: [UUID]) {
+        guard !restored else { return }
+        restored = true
+        let wanted = Array(ids.suffix(limit))
+        Task.detached(priority: .userInitiated) {
+            let found = TabPreviewDisk.load(wanted)
+            TabPreviewDisk.prune(keeping: Set(ids))
+            await MainActor.run {
+                for (id, image) in found where self.images[id] == nil { self.images[id] = image; self.order.insert(id, at: 0) }
+            }
+        }
+    }
+    func forgetAll() { images = [:]; order = []; TabPreviewDisk.prune(keeping: []) }
+}
+
+/// V34 — tabvoorbeelden op schijf (cachemap, dus geen reservekopie). Privétabs komen hier nooit.
+enum TabPreviewDisk {
+    private static let queue = DispatchQueue(label: "nl.tijn.JoeToep.previews", qos: .utility)
+    static let folder: URL = {
+        // Tests krijgen een eigen map, zodat ze nooit aan jouw plaatjes komen.
+        let name = NSClassFromString("XCTestCase") == nil ? "TabPreviews" : "TabPreviews-tests"
+        let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(name, isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }()
+    private static func file(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".jpg") }
+    static func save(_ image: TabPreviewImage, id: UUID) {
+        queue.async {
+            #if os(macOS)
+            guard let tiff = image.tiffRepresentation, let data = NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [.compressionFactor: 0.6]) else { return }
+            #else
+            guard let data = image.jpegData(compressionQuality: 0.6) else { return }
+            #endif
+            #if os(iOS)
+            try? data.write(to: file(id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            #else
+            try? data.write(to: file(id), options: .atomic)
+            #endif
+        }
+    }
+    static func load(_ ids: [UUID]) -> [(UUID, TabPreviewImage)] {
+        queue.sync { ids.compactMap { id in (try? Data(contentsOf: file(id))).flatMap(TabPreviewImage.init(data:)).map { (id, $0) } } }
+    }
+    static func remove(_ id: UUID) { queue.async { try? FileManager.default.removeItem(at: file(id)) } }
+    /// Plaatjes van tabs die er niet meer zijn weg.
+    static func prune(keeping ids: Set<UUID>) {
+        queue.async {
+            for url in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            where UUID(uuidString: url.deletingPathExtension().lastPathComponent).map({ !ids.contains($0) }) ?? false { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+    static func waitForTests() { queue.sync {} }
 }
 
 /// Toestand van de wisselaar (in BrowserWorkspace).

@@ -187,6 +187,7 @@ extension SettingHelp {
         "One simple bar": "iPhone: one calm bar at the bottom instead of tabs at the top and ten buttons at the bottom.",
         "Open links from other apps in Peek": "Shows a link from Mail, Messages and so on in a floating window first.",
         "Swipe the sidebar to switch Spaces": "Two fingers sideways over the sidebar goes to the next or previous Space.",
+        "Mini player above the bar": "iPhone: when another tab plays, its title, time and buttons sit above the bar. Tap to go there, drag the line to seek.",
         "Search shortcuts": "Search any site from the search bar: “w otters” searches Wikipedia.",
         "Sites and Spaces": "Always open a site in the same Space.",
     ]
@@ -372,6 +373,12 @@ extension SettingHelp {
         let all = texts.merging(v20Texts) { a, _ in a }.merging(v26Texts) { a, _ in a }.merging(v27Texts) { a, _ in a }.merging(v28Texts) { a, _ in a }.merging(v29Texts) { a, _ in a }
         return all.compactMap { title, help in
             if !advanced && advancedOnly.contains(title) { return nil }
+            // V34: de minispeler zit alleen in de iPhone-balk; Mac en iPad hebben de speler in de zijbalk.
+            #if os(iOS)
+            if title == "Mini player above the bar", UIDevice.current.userInterfaceIdiom != .phone { return nil }
+            #else
+            if title == "Mini player above the bar" { return nil }
+            #endif
             #if os(iOS)
             if title == "Fullscreen speed" { return nil }   // V28: alleen op de Mac
             // V29: op de iPhone verborgen (geen zijbalk, overlaybreedte of Ctrl-Tab).

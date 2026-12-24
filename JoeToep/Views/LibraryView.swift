@@ -32,6 +32,14 @@ struct LibraryView: View {
     // V33: net zo slim als de zoekbalk — losse woorden in elke volgorde, accenten en een tikfout tellen niet.
     private func matches(_ item: LibraryItem) -> Bool { search.matches(item.id, title: item.title, url: item.url, query: query) }
     @State private var search = LibrarySearch()
+    /// V34: op de iPhone geen uitleg over sneltoetsen.
+    private static func hint(_ text: String, phone: String) -> String {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone ? phone : text
+        #else
+        text
+        #endif
+    }
 
     var body: some View {
         // NavigationStack geeft dit scherm een navigatiebalk bovenin (met
@@ -54,7 +62,7 @@ struct LibraryView: View {
                     // "let items = ..." maakt een tijdelijke, lokale lijst met
                     // alleen de bladwijzers die bij de zoekterm passen.
                     let items = library.bookmarks.filter(matches)
-                    if items.isEmpty { empty(query.isEmpty ? "No bookmarks yet" : "Nothing found", "Use ⋯ › Add Bookmark (⌘D) on any page.") }
+                    if items.isEmpty { empty(query.isEmpty ? "No bookmarks yet" : "Nothing found", Self.hint("Use ⋯ › Add Bookmark (⌘D) on any page.", phone: "Tap ⋯ › Bookmark on any page.")) }
                     // ForEach herhaalt "row(...)" voor elk item in de lijst.
                     ForEach(items) { item in row(item) { library.removeBookmark(item) } }
                 case .history:
@@ -71,7 +79,7 @@ struct LibraryView: View {
                 case .closed:
                     // V33: zoeken werkt nu ook hier.
                     let closed = Array(workspace.closedTabs.enumerated()).filter { search.matches($0.element.id, title: $0.element.customTitle ?? $0.element.title ?? "", url: $0.element.url, query: query) }
-                    if closed.isEmpty { empty(query.isEmpty ? "No recently closed tabs" : "Nothing found", "Closed tabs can be reopened with ⌘⇧T.") }
+                    if closed.isEmpty { empty(query.isEmpty ? "No recently closed tabs" : "Nothing found", Self.hint("Closed tabs can be reopened with ⌘⇧T.", phone: "Tabs you close are kept here, with their history.")) }
                     // enumerated() geeft naast elk item ook zijn index (0, 1, 2, ...)
                     // mee, zodat we weten of het het meest recent gesloten tabblad is.
                     ForEach(closed, id: \.element.id) { index, saved in
@@ -112,7 +120,7 @@ struct LibraryView: View {
             .confirmationDialog("Clear browsing history?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Last hour", role: .destructive) { library.clearHistory(since: Date().addingTimeInterval(-3600)) }
                 Button("Today", role: .destructive) { library.clearHistory(since: Calendar.current.startOfDay(for: Date())) }
-                Button("All history", role: .destructive) { library.clearHistory(); workspace.clearClosedTabs() }   // V29: ook de gesloten tabs
+                Button("All history", role: .destructive) { library.clearHistory(); workspace.clearClosedTabs(); TabPreviewStore.shared.forgetAll() }   // V29: ook de gesloten tabs
                 Button("Cancel", role: .cancel) {}
             }
         }

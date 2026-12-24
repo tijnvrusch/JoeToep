@@ -1920,6 +1920,7 @@ struct PlayerShellView: View {
                 ChromeAutoHide.shared.schedule()
                 WidgetBridge.shared.startOnce()
                 TabSleeper.shared.start()   // V33
+                TabPreviewStore.shared.restore(BrowserWorkspace.registry.allObjects.flatMap(\.tabs).filter { !$0.isPrivate }.map(\.id))   // V34
                 #if os(iOS)
                 WatchBridge.shared.activate(workspace: workspace)
                 #endif
@@ -2076,7 +2077,7 @@ struct PlayerShellView: View {
         // V29: tabbladoverzicht.
         .overlay {
             if workspace.showTabGrid {
-                TabGrid(workspace: workspace).transition(.opacity.combined(with: .scale(scale: 0.97))).zIndex(25)
+                TabGrid(workspace: workspace).accessibilityAddTraits(.isModal).transition(.opacity.combined(with: .scale(scale: 0.97))).zIndex(25)
             }
         }
         .animation(Motion.quick(0.22), value: workspace.showTabGrid)
@@ -2206,6 +2207,11 @@ struct PlayerShellView: View {
             if V29Prefs.opensExternalInPeek, url.scheme?.lowercased() != "file", V26Prefs.peekEnabled() { workspace.openPeek(url, from: nil) }   // V29 (Arc: Little Arc)
             else { workspace.addTab(url: url) }
         }
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: .joeToepShowLibrary)) { _ in   // V34: snelle actie
+            if BrowserWorkspace.active === workspace { showingLibrary = true }
+        }
+        #endif
         // V17.1: "Open in nieuw venster" — alleen het actieve venster opent het nieuwe venster.
         .onReceive(NotificationCenter.default.publisher(for: WindowOpener.notification)) { _ in
             guard BrowserWorkspace.active === workspace else { return }

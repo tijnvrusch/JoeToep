@@ -12,6 +12,7 @@ struct V29Settings: View {
     @AppStorage(V29Prefs.sidebarSwipe) private var sidebarSwipe = true
     #if os(iOS)
     @AppStorage(PhoneLayout.key) private var simpleBar = true
+    @AppStorage(PhoneNowPlaying.key) private var miniPlayer = true
     #endif
     @State private var shortcuts = SearchShortcuts.load()
     @State private var rules = SiteRules.load()
@@ -24,6 +25,7 @@ struct V29Settings: View {
             if UIDevice.current.userInterfaceIdiom == .phone {
                 Section {
                     Toggle("One simple bar", isOn: $simpleBar).settingAnchor("One simple bar")
+                    Toggle("Mini player above the bar", isOn: $miniPlayer).settingAnchor("Mini player above the bar")   // V34
                 } header: { Text("iPhone") } footer: {
                     Text("One bar at the bottom: tap the address to search, swipe it left or right to switch tabs, swipe up for all tabs. Off: tabs at the top and every button at the bottom.")
                 }

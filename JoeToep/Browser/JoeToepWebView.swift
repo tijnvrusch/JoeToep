@@ -1,10 +1,21 @@
 import WebKit
+
+/// V34 — een script naar een tab zonder pagina startte daar al een heel webproces (±23 MB per nooit geopende tab, en ook
+/// bij een slapende tab). Is er geen pagina, dan is er niets om het in uit te voeren: meteen klaar.
+class QuietWebView: WKWebView {
+    var asleep = false
+    var hasNoPage: Bool { asleep || (url == nil && !isLoading) }
+    override func evaluateJavaScript(_ javaScriptString: String, completionHandler: (@MainActor @Sendable (Any?, (any Error)?) -> Void)? = nil) {
+        if hasNoPage { DispatchQueue.main.async { completionHandler?(nil, nil) }; return }
+        super.evaluateJavaScript(javaScriptString, completionHandler: completionHandler)
+    }
+}
 #if os(macOS)
 import AppKit
 
 /// V15 (Mac): right-click on a link offers "Open in New Tab and Switch" (top) and
 /// "Open in New Tab"; WebKit's "Open Link in New Window" is replaced by these.
-final class JoeToepWebView: WKWebView {
+final class JoeToepWebView: QuietWebView {
     var contextLink: (() -> URL?)?
     var openInNewTab: ((URL, Bool) -> Void)?
     /// V17.1: "Open in nieuw venster".
@@ -57,5 +68,5 @@ final class JoeToepWebView: WKWebView {
     }
 }
 #else
-typealias JoeToepWebView = WKWebView
+typealias JoeToepWebView = QuietWebView
 #endif

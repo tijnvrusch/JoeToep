@@ -63,3 +63,12 @@
 - **Testbewaker**: een afgebroken testrun liet `test-defaults-backup.plist` achter; de vólgende testrun zette die terug over nieuwere tabs heen. De echte app (Debug, Mac) herstelt en verwijdert die kopie nu zelf bij de start (`JoeToepApp.finishAbortedTestRun`).
 - **Gemeten**: een geoptimaliseerde bouw start niet sneller (±600 ms tot het venster, vooral AppKit/WebKit). Scripts tijdens het afspelen, in een nagebouwde speler: 5,0 % processor met alle scripts, 4,4–4,7 % zonder. Op echte YouTube gaf één eerdere losse meting 16,6 % tegen 6,7 % kaal (kwaliteit en pagina niet gelijk); dat is niet herhaald.
 - **Nog niet bevestigd**: alles op de echte iPhone (was niet beschikbaar), het alarm met AirPods.
+
+## V34.0 (24 december 2026)
+- **Autocorrectie**: `CommandTextField.updateUIView` kreeg verouderde SwiftUI-renders binnen en schreef die terug. `Models/TextEcho.swift` onthoudt wat het veld zelf gemeld heeft en negeert die waarden. Getest met een eigen testtoetsenbord dat verwijderen en invoegen vlak na elkaar doet (11 rondes, 0 letters kwijt).
+- **Minispeler**: `Views/MediaCard.swift` (`MediaCard` gedeeld door zijbalk en iPhone, `PhoneNowPlaying`), keuze in `MiniPlayerRule`. `PlayingTabs.inPiP` verbergt hem tijdens PiP. Mislukt PiP bij een tabwissel, dan pauzeert `WebSession` de tab alleen nog als `PhoneNowPlaying.isAvailable` onwaar is.
+- **Lege webprocessen (iOS)**: iOS start voor elke `WKWebView` een proces, ook zonder pagina. `delaysWebProcessLaunchUntilFirstLoad` werkt daar niet. `WebSession.dropUnusedProcess()` beëindigt ze; `QuietWebView.evaluateJavaScript` voorkomt dat een script ze weer start.
+- **Voorbeelden op schijf**: `TabPreviewDisk` in Caches/TabPreviews, nooit privétabs.
+- **Snelle acties**: `Info.plist` + `Support/QuickActions.swift`. Zowel met de app open als koud gestart geprobeerd.
+- **`PasteButton`** van SwiftUI reageerde niet op tikken van de simulatortool; daarom een gewone knop (iOS vraagt dan soms toestemming).
+- **Te groot beeld na liggend volledig scherm**: één keer gezien in de simulator, daarna niet meer. `checkFit` in `playbackControls.js` is alleen met een JS-test bewezen.

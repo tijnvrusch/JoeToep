@@ -49,6 +49,9 @@ struct CommandBarOverlay: View {
     @StateObject private var live = SearchSuggestions()          // V32: suggesties tijdens het typen
     @ObservedObject private var overlayStore = OverlayLayoutStore.shared
     @FocusState private var focused: Bool
+    #if os(iOS)
+    @State private var canPaste = false   // V34
+    #endif
     @Environment(\.joeToepTheme) private var theme
 
     private var editsCurrent: Bool { workspace.commandBarEditsCurrent }
@@ -191,22 +194,23 @@ struct CommandBarOverlay: View {
         .onDisappear { live.stop() }
         .onAppear {
             index.rebuild()
+            #if os(iOS)
+            canPaste = UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs   // vraagt geen toestemming
+            #endif
             token = workspace.commandBarToken; workspace.commandBarToken = nil; selection = 0
             text = editsCurrent ? (workspace.selected.currentURL?.absoluteString ?? "") : ""
             DispatchQueue.main.async { focused = true }
+            #if os(macOS)
             // V22.2: een pagina die net klaar is met laden kan de toetsenbordfocus wegpakken, terwijl
             // SwiftUI nog denkt dat het veld focus heeft → de eerste 3 s echt controleren en herstellen.
+            // (iPhone en iPad: CommandTextField regelt zijn eigen focus.)
             for delay in stride(from: 0.2, through: 3.0, by: 0.4) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                     guard workspace.showCommandBar, !customizing else { return }
-                    #if os(macOS)
-                    let inTextField = NSApp.keyWindow?.firstResponder is NSTextView
-                    if !inTextField { focused = false; DispatchQueue.main.async { focused = true } }
-                    #else
-                    if !focused { focused = true }
-                    #endif
+                    if !(NSApp.keyWindow?.firstResponder is NSTextView) { focused = false; DispatchQueue.main.async { focused = true } }
                 }
             }
+            #endif
         }
         // V22.2: ⌘L terwijl de ⌘T-overlay al open is (of andersom) → veld opnieuw vullen zoals bij onAppear.
         .onChange(of: workspace.commandBarEditsCurrent) { _, now in
@@ -293,6 +297,22 @@ struct CommandBarOverlay: View {
                 }
                 .onChange(of: text) { _, _ in selection = 0; refreshLive() }
                 .onChange(of: token) { _, _ in refreshLive() }
+                #if os(iOS)
+                // V34: zonder Tab-toets kon je het grijze adres niet overnemen; nu met één tik.
+                if completionRest != nil {
+                    Button { _ = acceptCompletion() } label: { Image(systemName: "arrow.right.to.line").font(.system(size: 15, weight: .medium)).foregroundStyle(theme.accent).frame(width: 32, height: 32).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel("Complete address").accessibilityIdentifier("commandBar.complete")
+                }
+                // Plakken met één tik: een adres opent meteen, tekst komt in het veld.
+                if text.isEmpty, token == nil, canPaste {
+                    Button {
+                        let board = UIPasteboard.general
+                        guard let first = (board.string ?? board.url?.absoluteString)?.trimmingCharacters(in: .whitespacesAndNewlines), !first.isEmpty else { return }
+                        if let url = MediaPlatform.directURL(first) { open(url) } else { text = first }
+                    } label: { Image(systemName: "doc.on.clipboard").font(.system(size: 15)).foregroundStyle(theme.secondary).frame(width: 32, height: 32).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel("Paste").accessibilityIdentifier("commandBar.paste")
+                }
+                #endif
                 if !text.isEmpty {
                     Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(theme.secondary) }
                         .buttonStyle(.plain)
@@ -440,12 +460,25 @@ struct CommandBarOverlay: View {
                 Text("Copy").font(.caption).foregroundStyle(theme.secondary)
             case .suggest(let p, let q):
                 icon("magnifyingglass"); Text(q).lineLimit(1); Spacer()
+                #if os(macOS)
                 Text(p.title).font(.caption).foregroundStyle(theme.secondary)
+                #else
+                Text(p.title).font(.caption).foregroundStyle(theme.secondary).padding(.trailing, 32)
+                #endif
             case .command(let c):
                 icon(c.symbol); Text(c.title).lineLimit(1); Spacer()
                 Text("Action").font(.caption).foregroundStyle(theme.secondary)
             }
         }
+        #if os(iOS)
+        // V34: ↖ zet de suggestie in het veld, zodat je hem kunt aanvullen (zoals in Google en Safari).
+        .overlay(alignment: .trailing) {
+            if case .suggest(_, let q) = s {
+                Button { text = q + " " } label: { Image(systemName: "arrow.up.left").font(.system(size: 14, weight: .medium)).foregroundStyle(theme.secondary).frame(width: 44, height: 40).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).padding(.trailing, -12).accessibilityLabel("Edit “\(q)”")
+            }
+        }
+        #endif
         .padding(.horizontal, 14).padding(.vertical, 11)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? theme.foreground.opacity(0.09) : .clear))
         .contentShape(Rectangle())

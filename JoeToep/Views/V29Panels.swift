@@ -71,6 +71,12 @@ struct TabMenu: View {
             if tab.leftPinnedPage { Button { workspace.returnToPinnedPage(tab) } label: { Label("Back to Pinned Page", systemImage: "arrow.uturn.left") } }
             Button { workspace.panel = .rename(tab.id) } label: { Label("Rename…", systemImage: "pencil") }
             Button { tab.session.toggleTabMuted() } label: { Label(tab.session.isTabMuted ? "Unmute" : "Mute", systemImage: tab.session.isTabMuted ? "speaker.wave.2" : "speaker.slash") }
+            // V34: slapen of wekken zonder taakbeheer.
+            if tab.session.isAsleep {
+                Button { tab.session.wake(play: false) } label: { Label("Wake Up", systemImage: "sun.max") }
+            } else if SleepRules.allowed(TabSleeper.shared.candidate(tab, in: workspace), exceptions: []) {
+                Button { Task { @MainActor in _ = await TabSleeper.shared.sleep(tab, in: workspace, force: true) } } label: { Label("Put to Sleep", systemImage: "moon.zzz") }
+            }
             Button { workspace.duplicate(tab) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
         }
         Section {

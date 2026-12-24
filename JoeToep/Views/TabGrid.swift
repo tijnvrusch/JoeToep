@@ -36,7 +36,7 @@ struct TabGrid: View {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return workspace.visibleTabs }
         // Zoeken gaat over alle Spaces.
-        return workspace.tabs.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.fullTitle.localizedCaseInsensitiveContains(q) || ($0.currentURL?.absoluteString.localizedCaseInsensitiveContains(q) ?? false) }
+        return TabSearch.tabs(q, in: workspace.tabs)   // V34: net zo slim als de zoekbalk
     }
 
     var body: some View {
@@ -71,7 +71,10 @@ struct TabGrid: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(theme.secondary)
                     TextField("Search all tabs", text: $query).focused($searchFocused).autocorrectionDisabled().textInputAutocapitalization(.never)
-                        .submitLabel(.go).onSubmit { if let first = shown.first { open(first) } }
+                        .submitLabel(.go).onSubmit {
+                            if let first = shown.first { open(first) }
+                            else if let hit = TabSearch.closed(query, in: workspace.closedTabs).first { workspace.reopenClosedTab(at: hit.index); dismiss() }
+                        }
                         .accessibilityIdentifier("tabGrid.search")
                 }
                 .padding(.horizontal, 14).frame(height: 40).background(Capsule().fill(theme.foreground.opacity(0.08)))
@@ -91,6 +94,9 @@ struct TabGrid: View {
                 Menu {
                     Button { withAnimation(Motion.quick()) { _ = workspace.tidyTabs() } } label: { Label("Tidy Tabs by Site", systemImage: "wand.and.sparkles") }
                     Button { withAnimation(Motion.quick()) { _ = workspace.closeDuplicateTabs() } } label: { Label("Close Duplicate Tabs", systemImage: "square.on.square.dashed") }
+                    // V34: ook hier slapen en taakbeheer.
+                    Button { workspace.sleepIdleTabs() } label: { Label("Sleep Idle Tabs", systemImage: "moon.zzz") }
+                    Button { workspace.panel = .tasks } label: { Label("Task Manager", systemImage: "gauge.with.dots.needle.33percent") }
                     Button { workspace.reopenClosedTab(); dismiss() } label: { Label("Reopen Closed Tab", systemImage: "arrow.uturn.backward") }.disabled(workspace.closedTabs.isEmpty)
                     Button { workspace.addPrivateTab(); dismiss() } label: { Label("New Private Tab", systemImage: "eyeglasses") }
                     if spacesEnabled {
@@ -158,16 +164,18 @@ private struct TabGridPage: View {
     let pager: SpacePagerModel
     @ObservedObject private var previews = TabPreviewStore.shared
     @State private var closed = 0
+    @Environment(\.joeToepTheme) private var theme
 
     private var shown: [BrowserTab] {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return workspace.tabs(space: space) }
         // Zoeken gaat over alle Spaces.
-        return workspace.tabs.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.fullTitle.localizedCaseInsensitiveContains(q) || ($0.currentURL?.absoluteString.localizedCaseInsensitiveContains(q) ?? false) }
+        return TabSearch.tabs(q, in: workspace.tabs)   // V34: net zo slim als de zoekbalk
     }
 
     var body: some View {
         let tabs = shown
+        let closedHits = query.trimmingCharacters(in: .whitespaces).isEmpty ? [] : TabSearch.closed(query, in: workspace.closedTabs)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 220 : 150), spacing: 16)], spacing: 20) {
@@ -185,7 +193,8 @@ private struct TabGridPage: View {
                     }
                 }
                 .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 28)
-                if tabs.isEmpty && !query.isEmpty { ContentUnavailableView.search(text: query).padding(.top, 60) }
+                if !closedHits.isEmpty { closedList(closedHits) }
+                if tabs.isEmpty && closedHits.isEmpty && !query.isEmpty { ContentUnavailableView.search(text: query).padding(.top, 60) }
             }
             .scrollIndicators(.never).scrollDismissesKeyboard(.immediately)
             .onAppear { if tabs.contains(where: { $0.id == workspace.selectedID }) { proxy.scrollTo(workspace.selectedID, anchor: .center) } }
@@ -193,6 +202,27 @@ private struct TabGridPage: View {
         // V29.3: sluiten/openen verend in plaats van stap voor stap.
         .animation(Motion.spring(0.34), value: tabs.map(\.id))
         .sensoryFeedback(.impact(weight: .light), trigger: closed)
+    }
+    /// V34: tijdens het zoeken ook tabs die je pas sloot; tik = helemaal terug, met geschiedenis.
+    private func closedList(_ hits: [TabSearch.ClosedHit]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Recently Closed").font(.footnote.weight(.semibold)).foregroundStyle(theme.secondary).padding(.horizontal, 14).padding(.bottom, 4)
+            ForEach(hits) { hit in
+                Button { workspace.reopenClosedTab(at: hit.index); workspace.showTabGrid = false } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.uturn.backward").foregroundStyle(theme.secondary).frame(width: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(hit.title).font(.callout).lineLimit(1)
+                            Text(hit.host).font(.caption).foregroundStyle(theme.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 9).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle(scale: 0.98))
+            }
+        }
+        .foregroundStyle(theme.foreground).padding(.horizontal, 4).padding(.top, 10).padding(.bottom, 28)
     }
     private func open(_ tab: BrowserTab) { workspace.select(tab); workspace.showTabGrid = false }
     private func close(_ tab: BrowserTab) { closed += 1; workspace.close(tab) }
@@ -217,7 +247,12 @@ private struct TabCard: View {
                     ZStack(alignment: .top) {
                         theme.foreground.opacity(0.06)
                         if let image, !tab.isPrivate {
-                            Image(uiImage: image).resizable().aspectRatio(contentMode: .fill).frame(maxHeight: .infinity, alignment: .top)
+                            // V34: bovenkant van de pagina bovenaan; die viel er vaak af omdat het plaatje hoger is dan de kaart.
+                            Color.clear.overlay(alignment: .top) { Image(uiImage: image).resizable().aspectRatio(contentMode: .fill) }
+                        } else if !tab.isPrivate, let thumb = tab.currentURL.flatMap({ WidgetShared.thumbnail(for: $0) }) {
+                            // V34: nog niet geladen video: het plaatje van YouTube zelf.
+                            AsyncImage(url: thumb) { $0.resizable().aspectRatio(contentMode: .fill) } placeholder: { Color.clear }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         } else {
                             // Nog niet geladen: de eerste letter van de site.
                             Group {
@@ -226,6 +261,13 @@ private struct TabCard: View {
                             }
                             .foregroundStyle(theme.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
+                    }
+                }
+                // V34: hoe ver je in de video bent.
+                .overlay(alignment: .bottomLeading) {
+                    if let p = session.resumePoint, let d = p.duration, d > 0, NavigationPolicy.isPlaybackPage(tab.currentURL) {
+                        GeometryReader { g in Rectangle().fill(theme.accent).frame(width: g.size.width * MediaClock.fraction(p.time, of: d), height: 3).frame(maxHeight: .infinity, alignment: .bottom) }
+                            .allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -238,7 +280,8 @@ private struct TabCard: View {
                     .buttonStyle(.plain).accessibilityLabel("Close \(tab.title)")
                 }
             HStack(spacing: 5) {
-                if session.isPlaying { Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(theme.accent) }
+                if session.isPlaying && !session.isTabMuted { Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(theme.accent) }
+                if session.isTabMuted { Image(systemName: "speaker.slash.fill").font(.caption2).foregroundStyle(theme.secondary).accessibilityLabel("Muted") }   // V34
                 if session.isAsleep { Image(systemName: "moon.zzz.fill").font(.caption2).foregroundStyle(theme.secondary).accessibilityLabel("Asleep") }   // V33
                 if tab.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(theme.secondary) }
                 Text(tab.title).font(.footnote.weight(selected ? .semibold : .regular)).lineLimit(1)

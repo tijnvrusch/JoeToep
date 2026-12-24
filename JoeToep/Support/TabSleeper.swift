@@ -18,9 +18,15 @@ final class TabSleeper: ObservableObject {
     func start() {
         guard loop == nil else { return }
         loop = Task { @MainActor [weak self] in
+            #if os(iOS)
+            try? await Task.sleep(for: .seconds(3)); self?.dropUnusedProcesses()   // V34: eerst rustig opstarten
+            #endif
             while !Task.isCancelled {
                 // Ruime speling: macOS mag dit samen met ander werk doen (zuiniger).
                 try? await Task.sleep(for: .seconds(60), tolerance: .seconds(20))
+                #if os(iOS)
+                self?.dropUnusedProcesses()
+                #endif
                 await self?.sweep()
             }
         }
@@ -36,6 +42,9 @@ final class TabSleeper: ObservableObject {
         }
         #endif
     }
+
+    /// V34: webprocessen van tabs die nog nooit een pagina toonden.
+    func dropUnusedProcesses() { for (ws, tab) in allTabs where !ws.isOnScreen(tab) { tab.session.dropUnusedProcess() } }
 
     private var allTabs: [(ws: BrowserWorkspace, tab: BrowserTab)] { BrowserWorkspace.registry.allObjects.flatMap { ws in ws.tabs.map { (ws, $0) } } }
     func candidate(_ tab: BrowserTab, in ws: BrowserWorkspace) -> SleepCandidate {

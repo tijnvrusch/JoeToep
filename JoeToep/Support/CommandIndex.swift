@@ -91,3 +91,26 @@ final class LibrarySearch {
         return CommandRanking.score(q, page) != nil
     }
 }
+
+/// V34 — tabs zoeken in het overzicht: dezelfde regels als de zoekbalk, beste treffer eerst, ook pas gesloten tabs.
+@MainActor
+enum TabSearch {
+    struct ClosedHit: Identifiable { let id: UUID, index: Int, title: String, host: String }
+    private static let blank = URL(string: "about:blank")!
+    static func tabs(_ query: String, in all: [BrowserTab]) -> [BrowserTab] {
+        all.compactMap { tab -> (BrowserTab, Double)? in
+            let title = [tab.customTitle, tab.fullTitle].compactMap { $0 }.joined(separator: " ")
+            return CommandRanking.score(query, RankedPage(title: title, url: tab.currentURL ?? blank)).map { (tab, $0) }
+        }
+        .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.lastActive > $1.0.lastActive }.map(\.0)
+    }
+    static func closed(_ query: String, in all: [SavedBrowserTab], limit: Int = 6) -> [ClosedHit] {
+        all.enumerated().compactMap { index, saved -> (ClosedHit, Double)? in
+            let title = saved.customTitle ?? saved.title ?? TabTitleSummarizer.fallbackTitle(for: saved.url)
+            return CommandRanking.score(query, RankedPage(title: title, url: saved.url ?? blank)).map {
+                (ClosedHit(id: saved.id, index: index, title: title, host: CommandRanking.bareHost(saved.url ?? blank)), $0)
+            }
+        }
+        .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.index < $1.0.index }.prefix(limit).map(\.0)
+    }
+}

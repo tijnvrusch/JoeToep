@@ -462,7 +462,10 @@ struct PinnedTile: View {
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundStyle(selected ? Color.white : theme.foreground)
                     .frame(maxWidth: .infinity).frame(height: 44)
-                if session.isPlaying { Circle().fill(theme.accent).frame(width: 7, height: 7).padding(4) }
+                // V34: ook op een tegel zie je of een tab slaapt of gedempt is.
+                if session.isAsleep || session.isTabMuted {
+                    Image(systemName: session.isAsleep ? "moon.zzz.fill" : "speaker.slash.fill").font(.system(size: 8)).foregroundStyle(selected ? Color.white : theme.secondary).padding(5)
+                } else if session.isPlaying { Circle().fill(theme.accent).frame(width: 7, height: 7).padding(4) }
             }
         }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? theme.accent : theme.foreground.opacity(0.06)))
@@ -476,16 +479,24 @@ struct PinnedTile: View {
 @MainActor
 final class PlayingTabs: ObservableObject {
     @Published private(set) var ids: Set<UUID> = []
+    /// V34: tabs met een (startend) PiP-venster; de minispeler op de iPhone is dan overbodig.
+    @Published private(set) var inPiP: Set<UUID> = []
     private var watch: AnyCancellable?
     init(_ workspace: BrowserWorkspace) {
         watch = workspace.$tabs
-            .map { tabs in Publishers.MergeMany(tabs.map { $0.session.$isPlaying.removeDuplicates().map { _ in () } }).prepend(()) }
+            .map { tabs in Publishers.MergeMany(tabs.map { tab in
+                Publishers.Merge3(tab.session.$isPlaying.removeDuplicates().map { _ in () },
+                                  tab.session.$pip.map { $0.isActive || $0.isRequesting }.removeDuplicates().map { _ in () },
+                                  tab.session.$nativePiPActive.removeDuplicates().map { _ in () })
+            }).prepend(()) }
             .switchToLatest()
             .receive(on: DispatchQueue.main)   // @Published meldt vóór de wijziging; hierna klopt de stand
             .sink { [weak self, weak workspace] in
                 guard let self, let workspace else { return }
                 let now = Set(workspace.tabs.filter { $0.session.isPlaying }.map(\.id))
                 if now != ids { ids = now }
+                let floating = Set(workspace.tabs.filter { $0.session.isInPictureInPicture || $0.session.isPiPRequesting }.map(\.id))
+                if floating != inPiP { inPiP = floating }
             }
     }
 }
@@ -533,58 +544,6 @@ struct SidebarNowPlaying: View {
             guard let id = playing?.id else { return }
             try? await Task.sleep(for: .seconds(1.5))
             if !Task.isCancelled { lastID = id }
-        }
-    }
-}
-
-private struct MediaCard: View {
-    @ObservedObject var tab: BrowserTab
-    @ObservedObject var session: WebSession
-    let hovering: Bool
-    let select: () -> Void, dismiss: () -> Void
-    @State private var fraction = 0.0
-    @State private var clock = ""
-    @Environment(\.joeToepTheme) private var theme
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: session.isPlaying ? "play.rectangle.fill" : "play.rectangle").foregroundStyle(theme.accent).frame(width: 18)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tab.title).font(.caption.weight(.semibold)).lineLimit(1)
-                Text(session.isPlaying ? (clock.isEmpty ? "Playing" : clock) : "Paused").font(.caption2).foregroundStyle(theme.secondary).lineLimit(1).monospacedDigit()
-            }
-            Spacer(minLength: 0)
-            if hovering && !session.isAsleep { Self.button("gobackward.10", "Back 10 seconds") { session.remoteSeek(by: -10) } }
-            Self.button(session.isPlaying ? "pause.fill" : "play.fill", session.isPlaying ? "Pause" : "Play") {
-                if session.isAsleep { session.wake(play: true) } else { session.releaseQuiet(); session.remoteToggle() }
-            }
-            if hovering && !session.isAsleep { Self.button("goforward.10", "Forward 10 seconds") { session.remoteSeek(by: 10) } }
-            if hovering && !session.isPlaying { Self.button("xmark", "Hide", dismiss) }
-        }
-        .modifier(Frame())
-        .overlay(alignment: .bottomLeading) {
-            if fraction > 0 {
-                GeometryReader { g in Capsule().fill(theme.accent.opacity(0.8)).frame(width: max(2, g.size.width * fraction), height: 2).frame(maxHeight: .infinity, alignment: .bottom) }
-                    .padding(.horizontal, 22).allowsHitTesting(false).accessibilityHidden(true)
-            }
-        }
-        .onTapGesture(perform: select)
-        .onReceive(session.resumePointPublisher) { p in
-            guard let p, let d = p.duration, d > 0 else { fraction = 0; clock = ""; return }
-            fraction = min(1, max(0, p.time / d)); clock = MediaClock.text(p.time) + " / " + MediaClock.text(d)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(tab.title).accessibilityAction(named: "Show tab", select)
-    }
-    static func button(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).font(.caption).frame(width: 24, height: 28).contentShape(Rectangle()) }
-            .buttonStyle(.plain).help(label).accessibilityLabel(label)
-    }
-    struct Frame: ViewModifier {
-        @Environment(\.joeToepTheme) private var theme
-        func body(content: Content) -> some View {
-            content.padding(.horizontal, 12).padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.foreground.opacity(0.05)))
-                .contentShape(Rectangle()).padding(.horizontal, 10)
         }
     }
 }

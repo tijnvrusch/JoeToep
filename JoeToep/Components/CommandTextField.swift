@@ -3,6 +3,7 @@
 // hertekenen een oude stand terug: het veld toonde "otter", JoeToep zocht op "otte", of de letter verdween helemaal.
 // Hier is het veld zelf de waarheid: elke wijziging gaat direct naar buiten, en alleen een wijziging van buiten
 // (wissen, aanvullen, ander adres) wordt teruggeschreven.
+// V34: ook een hertekening met oude tekst telt niet als wijziging van buiten (zie TextEcho).
 #if os(iOS)
 import SwiftUI
 import UIKit
@@ -35,7 +36,9 @@ struct CommandTextField: UIViewRepresentable {
         f.onKey = { [weak c] key in c?.parent.onKey(key) ?? false }
         if f.placeholder != placeholder { f.placeholder = placeholder }
         // Alleen terugschrijven wat echt van buiten kwam, en nooit midden in een half teken (Japans, dode toetsen).
-        if text != c.sent, f.markedTextRange == nil { c.sent = text; if f.text != text { f.text = text } }
+        guard f.markedTextRange == nil else { return }
+        if c.echo.shouldWrite(text) { if f.text != text { f.text = text } }
+        else if f.text != text { c.checkLater(f) }
     }
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Field, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 200, height: max(24, uiView.intrinsicContentSize.height))
@@ -43,14 +46,26 @@ struct CommandTextField: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: CommandTextField
-        /// Laatste stand die het veld zelf doorgaf of kreeg.
-        var sent: String
-        init(_ p: CommandTextField) { parent = p; sent = p.text }
+        /// Wat het veld zelf doorgaf of kreeg.
+        var echo: TextEcho
+        private var check: DispatchWorkItem?
+        init(_ p: CommandTextField) { parent = p; echo = TextEcho(p.text) }
         @objc func changed(_ f: UITextField) { push(f) }
         private func push(_ f: UITextField) {
             let now = f.text ?? ""
-            sent = now
+            echo.typed(now)
             if parent.text != now { parent.text = now }
+        }
+        /// Vangnet: staat er na een rustig moment buiten het veld toch iets anders, dan wint dat.
+        func checkLater(_ f: UITextField) {
+            check?.cancel()
+            let before = f.text
+            let work = DispatchWorkItem { [weak self, weak f] in
+                guard let self, let f, f.markedTextRange == nil, f.text == before, self.parent.text != f.text else { return }
+                self.echo.reset(self.parent.text); f.text = self.parent.text
+            }
+            check = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
         }
         func textFieldDidBeginEditing(_ f: UITextField) {
             if parent.selectAllOnBegin { DispatchQueue.main.async { f.selectAll(nil) } }

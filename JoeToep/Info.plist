@@ -95,6 +95,41 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<true/>
 	</dict>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>nl.tijn.JoeToep.search</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Search</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>magnifyingglass</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>nl.tijn.JoeToep.privateTab</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>New Private Tab</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>eyeglasses</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>nl.tijn.JoeToep.reopen</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Reopen Closed Tab</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>arrow.uturn.backward</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>nl.tijn.JoeToep.library</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Bookmarks &amp; History</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>books.vertical</string>
+		</dict>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>NSSupportsLiveActivities</key>

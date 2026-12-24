@@ -81,9 +81,24 @@ enum ByteText {
 
 /// V33 — "3:07", "1:02:09".
 enum MediaClock {
+    /// V34: deel van het geheel, altijd tussen 0 en 1.
+    static func fraction(_ part: Double, of whole: Double) -> Double {
+        guard whole.isFinite, whole > 0, part.isFinite else { return 0 }
+        return min(1, max(0, part / whole))
+    }
     static func text(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
         let s = Int(seconds), h = s / 3600, m = s / 60 % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s % 60) : String(format: "%d:%02d", m, s % 60)
+    }
+}
+
+/// V34 — welke tab de minispeler op de iPhone toont. De tab die je ziet nooit: die heeft zijn eigen speler.
+enum MiniPlayerRule {
+    static func pick(playing: [UUID], last: UUID?, selected: UUID) -> UUID? {
+        if let other = playing.first(where: { $0 != selected }) { return other }
+        // Speelt de tab die je ziet zelf, dan is een oude, gepauzeerde video niet interessant.
+        guard playing.isEmpty, let last, last != selected else { return nil }
+        return last
     }
 }

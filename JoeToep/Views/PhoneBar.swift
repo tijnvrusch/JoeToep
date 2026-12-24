@@ -34,6 +34,7 @@ struct PhoneBar: View {
 
     var body: some View {
         VStack(spacing: 4) {
+            PhoneNowPlaying(workspace: workspace)   // V34
             HStack(spacing: 10) {
                 circle("chevron.backward", "Back") { session.goBack() }
                     .disabled(!session.canGoBack && !settings.backClosesTab)
@@ -300,8 +301,15 @@ struct PhoneMenu: View {
                 if tab.leftPinnedPage { row("Back to Pinned Page", "arrow.uturn.left") { workspace.returnToPinnedPage(tab) } }
                 row("Rename", "pencil") { workspace.panel = .rename(tab.id) }
                 row("Duplicate", "plus.square.on.square") { workspace.duplicate(tab) }
+            }
+            // V34: wat de Mac in de menubalk heeft.
+            Section("All Tabs") {
                 row("Reopen Closed Tab", "arrow.uturn.backward", enabled: !workspace.closedTabs.isEmpty) { workspace.reopenClosedTab() }
                 row("Tidy Tabs by Site", "wand.and.sparkles") { workspace.tidyTabs() }
+                row("Close Duplicate Tabs", "square.on.square.dashed") { workspace.closeDuplicateTabs() }
+                row("Sleep Idle Tabs", "moon.zzz") { workspace.sleepIdleTabs() }
+                row("Task Manager", "gauge.with.dots.needle.33percent") { workspace.panel = .tasks }
+                row("Pause Everything", "pause.circle") { MediaHub.shared.scan(); MediaHub.shared.pauseAll() }
             }
             Section("JoeToep") {
                 row("Bookmarks & History", "books.vertical") { actions.showLibrary() }
