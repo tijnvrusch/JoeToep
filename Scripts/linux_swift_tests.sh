@@ -23,6 +23,10 @@ for source in Models/AdBlockLevel.swift Models/ExperimentalFilterParser.swift \
               Models/BrowserSpaces.swift Models/SplitLayout.swift Models/SiteBoosts.swift Models/PageDigest.swift Models/V26Prefs.swift Models/PowerProfile.swift Models/NewTabLogic.swift Models/YouTubeTheme.swift Models/V29Logic.swift Models/AudioPolicy.swift Models/BrowseForMe.swift Models/CommandRanking.swift Models/TabSleep.swift Models/TakeoverRules.swift Models/TextEcho.swift; do
   [ -f "$ROOT/JoeToep/$source" ] && cp "$ROOT/JoeToep/$source" "$WORK/pkg/Sources/JoeToep/"
 done
+# V34: ook op de Mac te draaien; daar komt CGRect uit CoreGraphics (op Linux uit Foundation).
+if [ "$(uname)" = Darwin ]; then
+  f="$WORK/pkg/Sources/JoeToep/SplitLayout.swift"; { echo "import CoreGraphics"; cat "$f"; } > "$f.tmp" && mv "$f.tmp" "$f"
+fi
 # Tests die alleen deze bestanden gebruiken (lijst bijhouden bij nieuwe pure tests).
 for test in ForegroundReturnGateTests PiPStateMachineTests \
             ExperimentalFilterParserTests WebBridgeEventTests LinuxV26Tests PowerProfileTests V29LogicTests V31LogicTests V32LogicTests V33LogicTests V34LogicTests V34FuzzTests; do
