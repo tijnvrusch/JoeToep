@@ -49,6 +49,8 @@ struct JoeToepApp: App {
         PrivacyCleaner.clearPendingAtLaunch()
         // V27: batterij-/prestatieprofiel meteen toepassen.
         MainActor.assumeIsolated { PowerManager.shared.start() }
+        // V34.1: het webproces voor de eerste pagina start al terwijl het venster nog wordt opgebouwd.
+        if !ProcessInfo.processInfo.isLowPowerModeEnabled { JTWarmWebProcess() }
         // V22.3: eenmalig de sync-"grafstenen" wissen. Een andere build (QA-kopie) kon via de sync
         // tabs sluiten; die grafstenen zouden anders verhinderen dat een apparaat dat ze nog heeft
         // (bijv. de iPhone) ze bij het volgende samenvoegen terugbrengt.

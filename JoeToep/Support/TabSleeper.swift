@@ -19,7 +19,7 @@ final class TabSleeper: ObservableObject {
         guard loop == nil else { return }
         loop = Task { @MainActor [weak self] in
             #if os(iOS)
-            try? await Task.sleep(for: .seconds(3)); self?.dropUnusedProcesses()   // V34: eerst rustig opstarten
+            try? await Task.sleep(for: .seconds(3)); self?.dropUnusedProcesses(); self?.keepOneWarm()   // V34: eerst rustig opstarten
             #endif
             while !Task.isCancelled {
                 // Ruime speling: macOS mag dit samen met ander werk doen (zuiniger).
@@ -33,18 +33,37 @@ final class TabSleeper: ObservableObject {
         let s = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
         s.setEventHandler { [weak s] in
             let critical = s?.data.contains(.critical) ?? false
-            Task { @MainActor in await TabSleeper.shared.sweep(critical ? .critical : .warning) }
+            Task { @MainActor in TabSleeper.shared.lastWarning = Date(); await TabSleeper.shared.sweep(critical ? .critical : .warning) }
         }
         s.resume(); source = s
         #if os(iOS)
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in await TabSleeper.shared.sweep(.critical) }
+            Task { @MainActor in TabSleeper.shared.lastWarning = Date(); await TabSleeper.shared.sweep(.critical) }
         }
         #endif
     }
 
     /// V34: webprocessen van tabs die nog nooit een pagina toonden.
     func dropUnusedProcesses() { for (ws, tab) in allTabs where !ws.isOnScreen(tab) { tab.session.dropUnusedProcess() } }
+
+    /// V34.1: een nieuwe tab begon altijd koud: eerst een webproces starten, dan pas laden. Safari heeft er steeds één
+    /// klaarstaan, wij nu ook. Pas als de pagina die je bekijkt klaar is, zodat die er geen last van heeft.
+    private var warming: Task<Void, Never>?
+    func keepOneWarm(after delay: Double = 0.7) {
+        warming?.cancel()
+        warming = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            #if os(iOS)
+            let background = UIApplication.shared.applicationState == .background
+            #else
+            let background = false
+            #endif
+            guard WarmProcessRule.allowed(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, background: background, sinceWarning: self.lastWarning.map { Date().timeIntervalSince($0) }) else { return }
+            JTWarmWebProcess()
+        }
+    }
+    private var lastWarning: Date?
 
     private var allTabs: [(ws: BrowserWorkspace, tab: BrowserTab)] { BrowserWorkspace.registry.allObjects.flatMap { ws in ws.tabs.map { (ws, $0) } } }
     func candidate(_ tab: BrowserTab, in ws: BrowserWorkspace) -> SleepCandidate {

@@ -21,6 +21,7 @@ final class ContentFilterController {
 
     /// V22.2: de meegeleverde filter-JSON één keer inlezen en parsen (gedeeld door alle tabs).
     private static var cachedDefinitions: [String: Any]?
+    private(set) static var definitionsID = ""   // V34.1: vingerafdruk van de meegeleverde filters
     private static func bundledDefinitions() -> [String: Any]? {
         if let cachedDefinitions { return cachedDefinitions }
         guard let url = Bundle.main.url(forResource: "contentFilters", withExtension: "json", subdirectory: "Resources")
@@ -40,6 +41,8 @@ final class ContentFilterController {
             definitions["strictCards"] = rules.filter { ($0["action"] as? [String: Any])?["type"] as? String == "css-display-none" }
         }
         cachedDefinitions = definitions
+        let canonical = (try? JSONSerialization.data(withJSONObject: definitions, options: .sortedKeys)) ?? Data()
+        definitionsID = SHA256.hash(data: canonical).prefix(6).map { String(format: "%02x", $0) }.joined()
         return definitions
     }
 
@@ -53,11 +56,14 @@ final class ContentFilterController {
         guard let definitions = Self.bundledDefinitions(),
               let store = WKContentRuleListStore.default() else { return ["Rules unavailable"] }
         var failures: [String] = []
+        // V34.1: de naam hangt af van de inhoud. Eerst stond er een vaste naam: een nieuwe filterlijst in een update werd dan
+        // nooit gebruikt, omdat WebKit de oude gecompileerde versie bleef teruggeven.
+        let prefix = "JoeToep.filters." + Self.definitionsID + "."
         // Voor elke filterlijst-naam (gesorteerd, voor voorspelbaarheid): probeer eerst een
         // eerder gecompileerde versie uit WebKit's eigen opslag te hergebruiken (sneller dan
         // opnieuw compileren). "identifier" is de unieke sleutel waaronder WebKit dit bewaart.
         for name in definitions.keys.sorted() {
-            let identifier = "JoeToepV8.filters.1." + name
+            let identifier = prefix + name
             // withCheckedContinuation bouwt een brug tussen een ouderwetse callback-API
             // (lookUpContentRuleList met een completion-closure) en Swifts moderne async/await:
             // de code "pauzeert" hier tot de closure continuation.resume(...) aanroept.
@@ -82,6 +88,12 @@ final class ContentFilterController {
                 }
             }
             if let compiled { lists[name] = compiled } else { failures.append(name) }
+        }
+        // V34.1: gecompileerde lijsten van een vorige versie opruimen.
+        store.getAvailableContentRuleListIdentifiers { found in
+            for old in found ?? [] where old.hasPrefix("JoeToep") && old.contains(".filters.") && !old.hasPrefix(prefix) {
+                store.removeContentRuleList(forIdentifier: old) { _ in }
+            }
         }
         // Als er eerder al experimentele regels gedownload en opgeslagen zijn, worden die
         // nu ook opnieuw gecompileerd, zodat ze meteen beschikbaar zijn.

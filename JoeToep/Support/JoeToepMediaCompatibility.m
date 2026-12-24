@@ -372,6 +372,33 @@ NSArray<NSDictionary<NSString *, id> *> *JTHelperProcesses(void) {
     }
     return result;
 }
+// V34.1: alle tabs delen één procespool, zoals Safari. Eerst had elke tab zijn eigen pool: een klaargezet proces was dan voor
+// andere tabs onzichtbaar en WebKit hield per tab een eigen voorraad oude pagina's vast.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+static WKProcessPool *JTSharedPool(void) {
+    static WKProcessPool *pool;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ pool = [WKProcessPool new]; });
+    return pool;
+}
+void JTUseSharedProcesses(WKWebViewConfiguration *configuration) {
+    configuration.processPool = JTSharedPool();
+    // Een tab die nog slaapt krijgt pas een webproces als hij echt iets gaat laden. Op de iPhone startte WebKit bij het
+    // openen van de app voor élke tab een proces.
+    SEL selector = NSSelectorFromString(@"_setDelaysWebProcessLaunchUntilFirstLoad:");
+    if ([configuration respondsToSelector:selector]) ((void (*)(id, SEL, BOOL))objc_msgSend)(configuration, selector, YES);
+}
+// Zet alvast één leeg webproces klaar. WebKit geeft dat aan de eerstvolgende tab die er een nodig heeft en ruimt het zelf op
+// als het geheugen krap wordt. Staat er al een klaar, dan gebeurt er niets.
+BOOL JTWarmWebProcess(void) {
+    WKProcessPool *pool = JTSharedPool();
+    SEL has = NSSelectorFromString(@"_hasPrewarmedWebProcess"), warm = NSSelectorFromString(@"_warmInitialProcess");
+    if (![pool respondsToSelector:has] || ![pool respondsToSelector:warm]) return NO;
+    if (!((BOOL (*)(id, SEL))objc_msgSend)(pool, has)) ((void (*)(id, SEL))objc_msgSend)(pool, warm);
+    return YES;
+}
+#pragma clang diagnostic pop
 int JTWebProcessIdentifier(WKWebView *webView) {
     SEL selector = NSSelectorFromString(@"_webProcessIdentifier");
     if (![webView respondsToSelector:selector]) return 0;

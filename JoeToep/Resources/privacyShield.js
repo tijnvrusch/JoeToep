@@ -59,11 +59,13 @@
     const blocked = /(^|\.)(google-analytics\.com|googletagmanager\.com|doubleclick\.net|facebook\.net|connect\.facebook\.net|hotjar\.com|clarity\.ms|scorecardresearch\.com|quantserve\.com|criteo\.(com|net)|taboola\.com|outbrain\.com|adnxs\.com|amazon-adsystem\.com|bat\.bing\.com|analytics\.tiktok\.com|snap\.licdn\.com|px\.ads\.linkedin\.com|mixpanel\.com|segment\.(io|com)|fullstory\.com|mouseflow\.com|newrelic\.com|nr-data\.net|chartbeat\.(com|net)|parsely\.com)$/i;
     const isBlocked = src => { try { return blocked.test(new URL(src, location.href).hostname); } catch (_) { return false; } };
     // Scripts en pixel-plaatjes die de pagina toevoegt, onderscheppen we vóór ze laden.
-    const originalAppend = Element.prototype.appendChild;
-    const originalInsert = Element.prototype.insertBefore;
+    // V34.1: op Node, waar deze functies horen. Ze stonden op Element, en dan ziet de pagina de eigen versie van de site niet
+    // meer: YouTube vulde daardoor bijvoorbeeld de video's op een hashtag-pagina nooit in.
+    const originalAppend = Node.prototype.appendChild;
+    const originalInsert = Node.prototype.insertBefore;
     const guard = node => (node?.tagName === "SCRIPT" || node?.tagName === "IMG" || node?.tagName === "IFRAME") && node.src && isBlocked(node.src);
-    Element.prototype.appendChild = function (node) { return guard(node) ? node : originalAppend.call(this, node); };
-    Element.prototype.insertBefore = function (node, ref) { return guard(node) ? node : originalInsert.call(this, node, ref); };
+    Node.prototype.appendChild = function (node) { return guard(node) ? node : originalAppend.call(this, node); };
+    Node.prototype.insertBefore = function (node, ref) { return guard(node) ? node : originalInsert.call(this, node, ref); };
     // "Beacons" (stille meldingen bij het verlaten van een pagina) naar trackers: negeren.
     const originalBeacon = navigator.sendBeacon?.bind(navigator);
     if (originalBeacon) navigator.sendBeacon = (url, data) => isBlocked(url) ? true : originalBeacon(url, data);

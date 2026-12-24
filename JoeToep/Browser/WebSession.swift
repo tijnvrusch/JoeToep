@@ -227,6 +227,7 @@ final class WebSession: NSObject, ObservableObject {
         let controller = WKUserContentController()
         contentController = controller
         let configuration = WKWebViewConfiguration()
+        JTUseSharedProcesses(configuration)   // V34.1
         configuration.userContentController = controller
         // V30.2: Space met eigen profiel → eigen, blijvende opslag (cookies, logins) per Space.
         configuration.websiteDataStore = privateMode ? .nonPersistent() : (profile.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .default())
@@ -1348,6 +1349,7 @@ final class WebSession: NSObject, ObservableObject {
         if Date().timeIntervalSince(tabSwitchPiPAt) < 8 {
             tabSwitchPiPAt = .distantPast
             if !isVisibleTab {
+                uncoverNewTab()   // V34.1
                 #if os(iOS)
                 // V34: de minispeler laat zien wat er speelt, dus het geluid mag gewoon doorgaan.
                 if PhoneNowPlaying.isAvailable { recordLifecycle("tab-switch PiP failed: keep playing in mini player"); return }
@@ -1744,13 +1746,15 @@ final class WebSession: NSObject, ObservableObject {
     /// V34 (iPhone/iPad): iOS start voor elke webweergave meteen een webproces van ±23 MB, ook voor tabs die je nog niet
     /// opende (de Mac wacht daarmee tot de eerste pagina). Bij twintig bewaarde tabs scheelt dat honderden MB, en daarmee
     /// blijft muziek op de achtergrond langer leven. De eerste pagina start gewoon een nieuw proces.
+    /// V34.1: slapende tabs starten er geen meer (JTUseSharedProcesses); dit ruimt op als er toch een ontstond.
     @discardableResult func dropUnusedProcess() -> Bool {
         guard !hasStarted, !isVisibleTab, (webView as? QuietWebView)?.hasNoPage == true, JTWebProcessIdentifier(webView) > 0 else { return false }
         return JTRestartWebContent(webView)
     }
+    private var processIsYouTube = false   // V34.1: draait deze tab al in een proces met een YouTube-pagina?
     private func fallAsleep() {
         guard goingToSleep else { return }
-        goingToSleep = false
+        goingToSleep = false; processIsYouTube = false
         automaticHandoffTask?.cancel(); exitTask?.cancel(); qualityTask?.cancel(); pipWatchdog?.cancel(); positionTask?.cancel(); positionTask = nil
         endHandoff(); pip.reset(); isPlaying = false; isBuffering = false; isFullscreen = false
         documentID = nil; videoID = 0; needsProcessRecovery = false
@@ -2688,6 +2692,17 @@ final class WebSession: NSObject, ObservableObject {
         recordLifecycle("tab switch: continue in PiP")
         tabSwitchPiPAt = Date()
         requestPictureInPicture(reason: .manual)
+        if isFullscreen || isVideoStage {
+            Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(2)); self?.uncoverNewTab() }   // V34.1
+        }
+    }
+    /// V34.1: je opent een andere tab (bijvoorbeeld via een link in WhatsApp) terwijl hier een video in volledig scherm speelt.
+    /// Normaal gaat die verder in PiP; lukt dat niet, dan bleef hij stilstaand over de nieuwe tab heen staan.
+    private func uncoverNewTab() {
+        guard isFullscreen || isVideoStage, !isVisibleTab, !isInPictureInPicture else { return }
+        recordLifecycle("tab switch: no PiP, leave fullscreen")
+        suppressExitPiP = true
+        leaveFullscreenForTabSwitch()
     }
     /// Another tab started a video: pause this one and close its PiP window (inline, no fullscreen).
     func stopPiPAndPause() {
@@ -3257,10 +3272,14 @@ extension WebSession: WKNavigationDelegate {
         guard webView === self.webView else { return }
         isLoading = true; exitTask?.cancel(); qualityTask?.cancel()
         refreshNavigationState()
+        // V34.1: YouTube laat elke eerste pagina van een tab in een nieuw proces beginnen (een beveiligingsinstelling van hun
+        // site). Dat tweede proces start nu alvast, in plaats van pas als hun antwoord binnen is.
+        if !processIsYouTube, let host = webView.url?.host, NavigationPolicy.isYouTubeHost(host) { TabSleeper.shared.keepOneWarm(after: 0) }
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
         guard webView === self.webView else { return }
         defer { applySiteZoom() }      // V19.2: zoom per website
+        processIsYouTube = webView.url?.host.map(NavigationPolicy.isYouTubeHost) ?? false   // V34.1
         uncover(after: 0.35)           // V33: de eerste tekening volgt vlak na het vastleggen van de pagina
         navigatingAway = false
         fullscreenReturnTask?.cancel(); fullscreenReturnDeadline = nil
@@ -3297,6 +3316,16 @@ extension WebSession: WKNavigationDelegate {
             else { quietUntilGestureURL = nil; installUserScripts() }
         }
         MediaExtras.shared.reapply(to: self)      // V21: boost / alleen audio / herhalen blijven aan
+        TabSleeper.shared.keepOneWarm()   // V34.1: de volgende nieuwe tab opent meteen
+        #if DEBUG && targetEnvironment(simulator)
+        // V34.1, alleen testen: SIMCTL_CHILD_JT_EVAL=<bestand.js> → draait na elke pagina en zet het antwoord in het logboek.
+        if let path = ProcessInfo.processInfo.environment["JT_EVAL"], let js = try? String(contentsOfFile: path, encoding: .utf8) {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(4))
+                NSLog("JT_EVAL %@", String(describing: (try? await webView.callAsyncJavaScript("return (\(js)\n)", contentWorld: .page)) ?? "-"))
+            }
+        }
+        #endif
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: Error) {
         guard webView === self.webView else { return }
@@ -3350,6 +3379,7 @@ extension WebSession: WKNavigationDelegate {
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if goingToSleep { fallAsleep(); return }   // V33: zelf gestopt, geen crash
+        processIsYouTube = false
         guard hasStarted else { return }   // V34: er stond nog niets in
         if forceRefreshing {
             forceRefreshing = false

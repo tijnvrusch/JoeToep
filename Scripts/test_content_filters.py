@@ -44,6 +44,12 @@ fixture = ET.fromstring('''<html><body>
   <ytd-ad-slot-renderer id="ad" />
   <ytd-reel-shelf-renderer id="shelf" />
   <ytd-rich-item-renderer id="short"><a href="/shorts/fixture" /></ytd-rich-item-renderer>
+  <yt-tab-shape id="tabshorts" tab-title="Shorts" /><yt-tab-shape id="tabvideos" tab-title="Videos" />
+  <ytd-guide-entry-renderer id="guideshorts"><a title="Shorts" /></ytd-guide-entry-renderer>
+  <ytd-guide-entry-renderer id="guidehome"><a title="Home" /></ytd-guide-entry-renderer>
+  <ytd-mini-guide-entry-renderer id="minishorts" aria-label="Shorts" />
+  <ytm-pivot-bar-item-renderer id="pivotshorts"><div class="pivot-shorts" /></ytm-pivot-bar-item-renderer>
+  <ytm-pivot-bar-item-renderer id="pivothome"><div class="pivot-w2w" /></ytm-pivot-bar-item-renderer>
   <ytd-backstage-post-thread-renderer id="post" />
   <ytd-video-renderer id="member"><span class="badge-style-type-members-only" /></ytd-video-renderer>
   <ytd-video-renderer id="paid"><span class="badge-style-type-ypc" /></ytd-video-renderer>
@@ -52,7 +58,7 @@ fixture = ET.fromstring('''<html><body>
   <form id="consent" /><button id="skip" class="ytp-ad-skip-button" />
 </body></html>''')
 root = cssselect2.ElementWrapper.from_html_root(fixture)
-expected = {'ads': {'ad'}, 'shorts': {'short', 'shelf'}, 'posts': {'post'}, 'premium': {'member', 'paid'}}
+expected = {'ads': {'ad'}, 'shorts': {'short', 'shelf', 'tabshorts', 'guideshorts', 'minishorts', 'pivotshorts'}, 'posts': {'post'}, 'premium': {'member', 'paid'}}
 for name, rules in RULES.items():
     selectors = [selector for rule in rules if rule['action']['type'] == 'css-display-none'
                  for selector in cssselect2.compile_selector_list(rule['action']['selector'])]

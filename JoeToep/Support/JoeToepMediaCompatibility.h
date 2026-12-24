@@ -43,6 +43,10 @@ FOUNDATION_EXPORT NSArray<NSDictionary<NSString *, id> *> *JTWebProcesses(void);
 FOUNDATION_EXPORT NSArray<NSDictionary<NSString *, id> *> *JTHelperProcesses(void);
 /// V33: pid van het webproces van deze pagina (0 = geen).
 FOUNDATION_EXPORT int JTWebProcessIdentifier(WKWebView *webView);
+/// V34.1: alle tabs delen één procespool; een slapende tab start nog geen webproces.
+FOUNDATION_EXPORT void JTUseSharedProcesses(WKWebViewConfiguration *configuration);
+/// V34.1: zet één webproces klaar voor de volgende tab (hooguit één tegelijk). NO = niet ondersteund.
+FOUNDATION_EXPORT BOOL JTWarmWebProcess(void);
 /// V33: staat het geluid van de hele pagina uit?
 FOUNDATION_EXPORT BOOL JTIsPageMuted(WKWebView *webView);
 NS_ASSUME_NONNULL_END

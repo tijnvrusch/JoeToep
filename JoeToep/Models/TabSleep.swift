@@ -102,3 +102,10 @@ enum MiniPlayerRule {
         return last
     }
 }
+
+/// V34.1 — mag er een leeg webproces (±20 MB) klaarstaan voor de volgende tab?
+enum WarmProcessRule {
+    static func allowed(lowPower: Bool, background: Bool, sinceWarning: Double?) -> Bool {
+        !lowPower && !background && (sinceWarning ?? .infinity) > 120
+    }
+}
