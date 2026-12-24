@@ -239,6 +239,7 @@ private struct TabCard: View {
                 }
             HStack(spacing: 5) {
                 if session.isPlaying { Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(theme.accent) }
+                if session.isAsleep { Image(systemName: "moon.zzz.fill").font(.caption2).foregroundStyle(theme.secondary).accessibilityLabel("Asleep") }   // V33
                 if tab.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(theme.secondary) }
                 Text(tab.title).font(.footnote.weight(selected ? .semibold : .regular)).lineLimit(1)
             }
