@@ -143,7 +143,8 @@ test('Mac: theater without automatic fullscreen still turns on immediately', asy
 test('Mac: page fullscreen while YouTube shows theater (stuck) → resync, then leave fullscreen', async () => {
   const t = page({ mobile: false, prefs: { theater: true } });
   t.enterPageFullscreen();                  // fullscreen-element, maar YouTube zet geen [fullscreen]
-  await sleep(1600);
+  // V33: wachten tot het gebeurt (max. 8 s) in plaats van een vaste tijd; op een drukke computer was 1,6 s te krap.
+  for (let i = 0; i < 160 && !t.calls.exitFullscreen; i++) await sleep(50);
   assert.equal(t.calls.exitFullscreen, 1, 'never left as a fullscreen window with an inline video');
 });
 test('Mac: a healthy fullscreen (YouTube agrees) is never touched', async () => {
