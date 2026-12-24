@@ -17,7 +17,7 @@ final class ActivationTracker {
     /// Bij elke activering: mag dit een video van een ander apparaat overnemen?
     func activated(now: Date = Date()) -> Bool {
         defer { wasInBackground = false }
-        return SyncRules.activationMayTakeOver(wasInBackground: wasInBackground, sinceUnlock: unlockedAt.map { now.timeIntervalSince($0) },
+        return TakeoverRules.activationMayTakeOver(wasInBackground: wasInBackground, sinceUnlock: unlockedAt.map { now.timeIntervalSince($0) },
                                                sinceInterruption: PlaybackSessionController.lastInterruption.map { now.timeIntervalSince($0) })
     }
 }

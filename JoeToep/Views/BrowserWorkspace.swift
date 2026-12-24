@@ -836,7 +836,7 @@ final class BrowserWorkspace: ObservableObject {
             if playing {                              // this tab's video just STARTED playing
                 tab.lastActive = Date()               // for "close inactive tabs" and Ctrl+Tab order
                 // V22.2: voorrang bij gelijktijdig spelen. V33: na een alarm vanzelf verder = geen nieuwe keuze, oude stempel.
-                self.localPlayStamp = SyncRules.playStamp(previous: self.localPlayStamp, fresh: TabSyncService.shared.playStamp(),
+                self.localPlayStamp = TakeoverRules.playStamp(previous: self.localPlayStamp, fresh: TabSyncService.shared.playStamp(),
                                                           resumedAfterInterruption: tab.session.consumeInterruptionResume())
                 self.handOver(to: tab)                // pause / close PiP of every other tab
                 self.pauseOtherWindows(for: tab)      // V22.2: ook in andere vensters + vanuit een extra venster

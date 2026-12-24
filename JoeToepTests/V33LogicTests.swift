@@ -44,17 +44,18 @@ final class V33LogicTests: XCTestCase {
     func testClock() { for (s, t) in [(0.0, "0:00"), (187.9, "3:07"), (3729, "1:02:09"), (.nan, "0:00"), (-4, "0:00")] { XCTAssertEqual(MediaClock.text(s), t) } }
     /// Een alarm mag nooit een video laten overspringen.
     func testAlarmNeverTakesAVideoOver() {
-        func may(_ bg: Bool, _ unlock: Double? = nil, _ interruption: Double? = nil) -> Bool { SyncRules.activationMayTakeOver(wasInBackground: bg, sinceUnlock: unlock, sinceInterruption: interruption) }
+        func may(_ bg: Bool, _ unlock: Double? = nil, _ interruption: Double? = nil) -> Bool { TakeoverRules.activationMayTakeOver(wasInBackground: bg, sinceUnlock: unlock, sinceInterruption: interruption) }
         XCTAssertTrue(may(true), "jij opent de app"); XCTAssertTrue(may(true, 30)); XCTAssertTrue(may(true, nil, 600))
         XCTAssertFalse(may(false), "alarmmelding, Siri, bedieningspaneel: app was alleen inactief")
         XCTAssertFalse(may(true, 0.5), "telefoon ontgrendeld om het alarm uit te zetten, JoeToep stond nog open")
         XCTAssertFalse(may(true, nil, 5), "net een alarm of telefoontje gehad")
     }
     func testResumeAfterAlarmIsNotANewChoice() {
-        XCTAssertEqual(SyncRules.playStamp(previous: 100, fresh: 900, resumedAfterInterruption: true), 100)
-        XCTAssertEqual(SyncRules.playStamp(previous: 100, fresh: 900, resumedAfterInterruption: false), 900)
-        XCTAssertEqual(SyncRules.playStamp(previous: 0, fresh: 900, resumedAfterInterruption: true), 900)
+        XCTAssertEqual(TakeoverRules.playStamp(previous: 100, fresh: 900, resumedAfterInterruption: true), 100)
+        XCTAssertEqual(TakeoverRules.playStamp(previous: 100, fresh: 900, resumedAfterInterruption: false), 900)
+        XCTAssertEqual(TakeoverRules.playStamp(previous: 0, fresh: 900, resumedAfterInterruption: true), 900)
         // iPhone speelde sinds 100, alarm; jij begon om 500 op de Mac. De iPhone gaat om 900 vanzelf verder: de Mac mag niet stoppen.
-        XCTAssertFalse(SyncRules.remotePlayWins(remote: SyncRules.playStamp(previous: 100, fresh: 900, resumedAfterInterruption: true), local: 500))
+        // De oude stempel (100) verliest van het apparaat waar je intussen keek (500).
+        XCTAssertLessThan(TakeoverRules.playStamp(previous: 100, fresh: 900, resumedAfterInterruption: true), 500)
     }
 }

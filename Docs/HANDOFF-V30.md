@@ -56,7 +56,7 @@
 ## V33.0 (24 december 2026)
 - **Slapende tabs**: regels in `Models/TabSleep.swift` (puur), lus in `Support/TabSleeper.swift`, `WebSession.sleep/wake`. Het webproces wordt echt beëindigd (`_killWebContentProcessAndResetState`); `interactionState` bewaart geschiedenis en scrollpositie. Videotabs gaan terug via `resumeURL`.
 - **Taakbeheer**: `Support/TaskMonitor.swift` + `Views/TaskManagerView.swift`; cijfers via `JTWebProcesses()` / `JTHelperProcesses()`.
-- **Overnemen**: `Support/ActivationTracker.swift` en `SyncRules.activationMayTakeOver` / `playStamp`. De hand-over gaat bij `didEnterBackground`, niet meer bij `willResignActive`.
+- **Overnemen**: `Support/ActivationTracker.swift` en `Models/TakeoverRules.swift`. De hand-over gaat bij `didEnterBackground`, niet meer bij `willResignActive`.
 - **AirPods-wissel na een alarm**: de Mac-log (`log show --predicate 'process == "audioaccessoryd"'`) toonde op 23 en 24 december elke ±21 s een geluidspuls van de iPhone, afkomstig van de app Dick Tate (herstart zijn microfoon na een onderbreking). Dat wordt in dát project opgelost. In JoeToep is bewust geen "AirPods terugpakken" gebouwd: niet te testen zonder iPhone, met kans op heen-en-weer springen.
 - **Dempen**: `applyPageMute()` combineert "tab gedempt" en "wachten op AirPods" (`holdsPageAudio`). Nooit `video.muted` zetten: YouTube bewaart dat voor alle tabs.
 - **Speler in de zijbalk**: `PlayingTabs` volgt `isPlaying` van alle tabs buiten de view om. Een `onReceive`/`onDisappear` op een `Group` met wisselende inhoud gaf een eindeloze lus (app hing); `V33NowPlayingTests` bewaakt dat.
