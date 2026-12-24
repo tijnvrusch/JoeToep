@@ -1,9 +1,6 @@
 // V26 — Split View (zoals Arc en Dia): twee tabs naast (of onder) elkaar in één venster. Beide pagina's
 // zijn live; de tab met de focus krijgt de knoppen en sneltoetsen. Alleen Foundation (testbaar op Linux).
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics   // V34: zo draaien de losse tests ook op de Mac
-#endif
 
 struct SplitPair: Codable, Equatable, Sendable {
     /// Linker (of bovenste) paneel.
