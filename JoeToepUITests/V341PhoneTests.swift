@@ -163,7 +163,7 @@ class V341Robot: XCTestCase {
     @MainActor fileprivate func kop(_ naam: String) -> XCUIElement { app.staticTexts["Dit is " + naam].firstMatch }
 
     /// Start de app met deze tabs in de losse testopslag en wacht tot de gekozen tab er staat.
-    @MainActor fileprivate func start(_ namen: [String], gekozen: Int = 0, file: StaticString = #filePath, line: UInt = #line) throws {
+    @MainActor fileprivate func start(_ namen: [String], gekozen: Int = 0, extra: [String] = [], file: StaticString = #filePath, line: UInt = #line) throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Alleen voor de balk van de iPhone")
         continueAfterFailure = false; executionTimeAllowance = 180
         let server = try Proefserver()
@@ -176,7 +176,7 @@ class V341Robot: XCTestCase {
         let tabs = namen.map { Tab(url: server.url($0), title: $0) }
         let opslag = try JSONEncoder().encode(Tabs(tabs: tabs, selectedID: tabs[gekozen].id)).base64EncodedString()
         app.launchArguments = ["--uitesting", "--live-pages", "--skip-onboarding", "-phoneSimpleBarV29", "YES", "-phoneMediaStripV29", "NO",
-                               "-animationSpeedV16", "1.6", "-powerAnimationsOffV27", "NO", "-browserTabsV10", "<data>\(opslag)</data>"]
+                               "-animationSpeedV16", "1.6", "-powerAnimationsOffV27", "NO", "-browserTabsV10", "<data>\(opslag)</data>"] + extra
         // De laadbalk beweegt zolang er iets laadt; daar hoeft XCUITest niet op te wachten (dat duurt anders tot een minuut per tik).
         let geduld = NSSelectorFromString("setIdleAnimationWaitEnabled:")
         if app.responds(to: geduld) {
@@ -325,6 +325,22 @@ final class V341PhoneTests: V341Robot {
         tabsknop.tap(); verwacht(.overzicht, "Na een tik op de tabsknop")
         klaarknop.tap(); staatVoor("Appel", "Na Done"); zelfdeBeeld(appel, "Na Done")
         try opzij(-130, naar: "Banaan"); zelfdeBeeld(banaan, "Na Done en een andere tab")
+    }
+    /// Draaien terwijl het overzicht open staat, liggend open en dicht, en weer terug: alles blijft op zijn plek.
+    /// Standaard blijft het venster op de iPhone rechtop; dit is voor wie dat slot in de instellingen uitzet.
+    @MainActor func testDraaienMetHetOverzichtOpen() throws {
+        try start(["Appel", "Banaan"], extra: ["-portraitLockForRotationV15", "NO"])
+        let voor = rustigeFoto()
+        func houding(_ stand: UIDeviceOrientation, breed: Bool) {
+            XCUIDevice.shared.orientation = stand
+            wacht("Het scherm hoort mee te draaien") { (app.frame.width > app.frame.height) == breed }
+        }
+        tabsknop.tap(); verwacht(.overzicht, "Na een tik op de tabsknop")
+        houding(.landscapeLeft, breed: true); verwacht(.overzicht, "Na het draaien")
+        let plaat = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); plaat.name = "overzicht-liggend"; plaat.lifetime = .keepAlways; add(plaat)
+        klaarknop.tap(); reageert("Appel", "Liggend, na Done")
+        houding(.portrait, breed: false); staatVoor("Appel", "Weer rechtop")
+        zelfdeBeeld(voor, "Weer rechtop")
     }
     /// Tien keer open en dicht zonder ergens op te wachten. Daarna staat de goede tab er en reageert alles.
     @MainActor func testTienKeerSnelOpenEnDicht() throws {

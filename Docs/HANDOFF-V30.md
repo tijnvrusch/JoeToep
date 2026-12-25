@@ -84,3 +84,5 @@
 - **Meten in de simulator**: `SIMCTL_CHILD_JT_EVAL=<bestand.js>` draait een script na elke pagina (alleen DEBUG).
 - **UI-tests op deze Mac**: runner en testapp starten opgeschort en worden niet hervat; stuur ze `kill -CONT`. Oorzaak onbekend.
 - **Overzicht (iPhone)**: `Models/OverviewMath.swift` (formules) en `Views/PhoneOverview.swift`. De pagina is een losse laag ("held") met een live spiegel (`_UIPortalView`, terugval op een foto). `finish()` ruimt altijd alles op. Alleen `showTabGrid` veranderen is genoeg; `gridChanged` start de vlucht. Weggelaten: vaag raster en buurtabs tijdens het vegen.
+- **Robottests**: `JoeToepUITests/V341PhoneTests.swift` (eigen webserver, vergelijkt ook echte beeldpunten). Op Tijns Mac startten de testrunner en de app in stand "T" (gepauzeerd); `kill -CONT` op beide hielp. Op GitHub speelt dat niet.
+- **Les**: `end(after:)` in `PhoneOverview` hoogt `serial` op. Vergelijk in zo'n blok dus nooit met een eerder bewaard nummer; daardoor bleef de zwevende laag eens over de pagina liggen.
