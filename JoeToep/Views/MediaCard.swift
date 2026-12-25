@@ -125,6 +125,7 @@ struct PhoneNowPlaying: View {
     @ObservedObject var workspace: BrowserWorkspace
     @StateObject private var playingTabs: PlayingTabs
     @State private var lastID: UUID?
+    @State private var slowPiP: UUID?
     @AppStorage(PhoneNowPlaying.key) private var enabled = true
     @Environment(\.verticalSizeClass) private var height
     init(workspace: BrowserWorkspace) {
@@ -135,9 +136,16 @@ struct PhoneNowPlaying: View {
     private var shown: BrowserTab? {
         guard enabled, height != .compact else { return nil }   // liggend is er geen ruimte over
         return MiniPlayerRule.pick(playing: workspace.tabs.filter { playingTabs.ids.contains($0.id) }.map(\.id), last: lastID, selected: workspace.selectedID)
-            .flatMap { playingTabs.inPiP.contains($0) ? nil : $0 }   // het PiP-venster heeft zelf al knoppen
+            .flatMap { floats($0) ? nil : $0 }   // het PiP-venster heeft zelf al knoppen
             .flatMap { id in workspace.tabs.first { $0.id == id && NavigationPolicy.isPlaybackPage($0.currentURL) || $0.id == id && playingTabs.ids.contains(id) } }
     }
+    /// V34.2: rechtstreeks bij de tab gevraagd. `inPiP` loopt één beeld achter: bij elke tabwissel schoot de minispeler even in beeld en
+    /// weer weg. Start PiP niet binnen een tel, dan staan de knoppen er alvast; je wachtte anders vijf seconden zonder iets.
+    private func floats(_ id: UUID) -> Bool {
+        guard let session = workspace.tabs.first(where: { $0.id == id })?.session else { return false }
+        return session.isInPictureInPicture || session.isPiPRequesting && slowPiP != id
+    }
+    private var startingPiP: UUID? { workspace.tabs.first { playingTabs.inPiP.contains($0.id) && !$0.session.isInPictureInPicture }?.id }
     var body: some View {
         VStack(spacing: 0) {
             if let tab = shown {
@@ -148,6 +156,12 @@ struct PhoneNowPlaying: View {
             }
         }
         .animation(Motion.spring(0.34), value: shown?.id)
+        .task(id: startingPiP) {
+            slowPiP = nil
+            guard let id = startingPiP else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { slowPiP = id }
+        }
         .task(id: playing?.id) {
             if let id = playing?.id {
                 // Pas onthouden als er echt even gespeeld is (zie SidebarNowPlaying).

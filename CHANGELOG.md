@@ -16,6 +16,7 @@ Een versie zonder nieuwe knoppen: de hele app is nagelopen met honderden nieuwe 
 **Privétabs**
 - De titel van een privévideo stond op de widget en de Apple Watch. Nu niet meer.
 - Een link uit een privétab die je in een nieuw venster opent, blijft privé.
+- Een download uit een privétab staat na het afsluiten niet meer in de lijst.
 - Zoomen in een privétab bewaart de naam van de site niet meer. "Alles wissen" ruimt ook de bewaarde zoomstanden op.
 
 **Tabs, Spaces en vensters**
@@ -30,6 +31,8 @@ Een versie zonder nieuwe knoppen: de hele app is nagelopen met honderden nieuwe 
 - Mac: ⌘W sluit eerst Peek en dan pas de tab eronder, en ⌥⌘W sluit weer de andere tabs in plaats van al je vensters.
 
 **iPhone**
+- Een korte, snelle veeg omhoog over de adresbalk veerde soms terug in plaats van het overzicht te openen, vooral vlak na het openen van de app. Oorzaak: was de app even druk, dan dacht hij dat je je vinger had stilgehouden. Hij kijkt nu naar de echte beweging van je vinger.
+- De minispeler schoot bij elke tabwissel even in beeld en weer weg, en bleef vijf seconden weg als beeld-in-beeld niet lukte. Hij verschijnt nu één keer en blijft staan.
 - Verdwijnt de balk terwijl je de pagina vasthoudt, dan bleef de pagina verkleind of half opzij staan. Hij gaat nu terug naar zijn plek.
 - Vang je de pagina halverwege een vlucht, dan ziet dat er net zo uit als gewoon slepen.
 - De nieuwe-tab-pagina was breder dan het scherm; de rij knoppen past nu.
@@ -44,11 +47,14 @@ Een versie zonder nieuwe knoppen: de hele app is nagelopen met honderden nieuwe 
 - Cookies weigeren klikt nooit meer op "Afwijzen" bij een betaling of inlogverzoek.
 - "Inloggen met Facebook" werkt weer op andere sites, ook met het blokkeren van volgers aan.
 - Een eigen Boost kan een tab niet meer laten vastlopen.
+- De balk van Zap verdwijnt zodra je naar een andere pagina gaat.
+- Een adres dat een browser niet mag openen, geeft op oudere systemen (zoals de iPad met iPadOS 17) nu uitleg in plaats van een lege tab.
 
 **Opslag**
 - Eén onleesbaar onderdeel kostte je al je tabs, Spaces, Boosts, notities of regels. Nu raak je hooguit dat ene kwijt.
 - Een bladwijzer die je vlak voor het afsluiten maakt, wordt altijd bewaard.
 - Downloads met een lange naam vol accenten of emoji mislukken niet meer.
+- Een mislukte download laat geen half bestand meer achter, en "opnieuw proberen" zonder verbinding haalt hem niet meer uit de lijst.
 - Een kapot bericht van een ander apparaat kan de app niet meer laten crashen.
 
 # 34.1.0 (60)

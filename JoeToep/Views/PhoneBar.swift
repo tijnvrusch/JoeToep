@@ -14,6 +14,8 @@ enum PhoneLayout {
 /// V34.1: wat dit veeggebaar is; een klasse, zodat bijhouden de balk niet opnieuw tekent.
 @MainActor private final class BarGrip {
     var axis = OverviewMath.Axis.undecided, follows = false
+    /// V34.2: wanneer de vinger voor het laatst bewoog, op de klok van de aanraking zelf.
+    var movedAt = Date.distantPast
     func reset() { axis = .undecided; follows = false }
 }
 
@@ -148,7 +150,7 @@ struct PhoneBar: View {
         .simultaneousGesture(DragGesture(minimumDistance: 12)
             .updating($touching) { _, state, _ in state = true }
             .onChanged { value in
-                lastDrag = Date()
+                lastDrag = Date(); grip.movedAt = value.time
                 if grip.axis == .undecided {
                     grip.axis = OverviewMath.axis(dx: value.translation.width, dy: value.translation.height)
                     guard grip.axis != .undecided else { return }
@@ -163,12 +165,16 @@ struct PhoneBar: View {
             }
             .onEnded { value in
                 // Stilgehouden voor het loslaten: iOS meldt dan nog de vaart van de laatste beweging.
-                let still = Date().timeIntervalSince(lastDrag) > 0.1
+                // V34.2: gemeten op de klok van de aanraking. Was de app even druk (net geopend, of het voorbeeldplaatje maken), dan leek
+                // een snelle veeg stilgehouden en veerde de pagina terug in plaats van het overzicht te openen.
+                let still = value.time.timeIntervalSince(grip.movedAt) > 0.1
                 lastDrag = Date()
                 let speed = still ? 0 : -value.velocity.height, side = still ? 0 : value.velocity.width
                 let axis = grip.axis, follows = grip.follows
                 grip.reset()
                 if axis == .up {
+                    // V34.2: eerst de laatste stand van je vinger; die komt bij een korte veeg niet altijd nog via onChanged.
+                    if follows { PhoneOverview.shared.drag(up: -value.translation.height, dx: value.translation.width) }
                     if follows { if PhoneOverview.shared.release(speed: speed, side: side) { feedback += 1 } }
                     else if OverviewMath.opens(up: -value.translation.height, speed: speed) { workspace.toggleTabOverview(); feedback += 1 }
                     return

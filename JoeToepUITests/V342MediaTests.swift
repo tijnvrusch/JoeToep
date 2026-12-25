@@ -178,7 +178,7 @@ final class V342MediaTests: V341Robot {
         let opslag = try JSONEncoder().encode(Tabs(tabs: lijst, selectedID: lijst[0].id)).base64EncodedString()
         app.launchArguments = ["--uitesting", "--skip-onboarding", "-phoneSimpleBarV29", "YES", "-phoneMediaStripV29", "NO",
                                "-powerAnimationsOffV27", "NO", "-browserTabsV10", "<data>\(opslag)</data>"] + extra
-        app.launch()
+        app.launch(); nogEensAlsDatMoet(tabs)
         let speel = app.webViews.buttons["Play test video"].firstMatch
         XCTAssertTrue(speel.waitForExistence(timeout: 25), "de proefspeler hoort te laden", file: file, line: line); speel.tap()
         let eind = Date().addingTimeInterval(10)
@@ -235,6 +235,9 @@ final class V342MediaTests: V341Robot {
         try startProefspeler(tabs: 2)
         try opzij(-150)
         wacht("De minispeler hoort te verschijnen", tot: 12) { minispeler.exists && minispeler.buttons["Pause"].exists }
+        // Eenmaal in beeld blijft hij staan. (Hij verscheen, verdwijnt terwijl beeld-in-beeld start, en kwam na vijf seconden terug.)
+        let tot = Date().addingTimeInterval(4)
+        while Date() < tot { XCTAssertTrue(minispeler.exists, "de minispeler verdween weer"); RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
         tabsknop.tap(); verwacht(.overzicht, "Met de minispeler"); klaarknop.tap(); rust("Na Done")
         wacht("Na het overzicht hoort hij nog te spelen") { minispeler.exists && minispeler.buttons["Pause"].exists }
         try opzij(150)

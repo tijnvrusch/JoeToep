@@ -268,10 +268,15 @@ class V341Robot: XCTestCase {
             typealias Zet = @convention(c) (NSObject, Selector, Bool) -> Void
             unsafeBitCast(app.method(for: geduld), to: Zet.self)(app, geduld, false)
         }
-        app.launch()
+        app.launch(); if balkBlijft { nogEensAlsDatMoet(aantal) }
         guard balkBlijft else { wacht("De pagina hoort te openen", tot: 30, file: file, line: line) { kop(namen[gekozen]).exists }; return }
         staatVoor(namen[gekozen], "na het starten", tot: 30, file: file, line: line)
         XCTAssertEqual(tabsknop.label, "\(aantal) tabs", file: file, line: line)
+    }
+
+    /// V34.2: de eerste start na het installeren krijgt van de simulator soms de testinstellingen niet mee (dan staan er andere tabs).
+    @MainActor func nogEensAlsDatMoet(_ aantal: Int) {
+        if tabsknop.waitForExistence(timeout: 10), tabsknop.label != "\(aantal) tabs" { app.terminate(); app.launch() }
     }
 
     /// Kijkt steeds opnieuw tot het klopt. Zo niet, dan staat in de melding wat er wél te zien was.

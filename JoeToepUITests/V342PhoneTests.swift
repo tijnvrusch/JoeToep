@@ -80,6 +80,17 @@ final class V342PhoneTests: V341Robot {
         XCTAssertTrue(veld.waitForExistence(timeout: 5), "een tik op het adres hoort daarna gewoon te werken", file: file, line: line)
     }
 
+    /// Een heel korte, snelle veeg omhoog opent het overzicht altijd, ook als de app net druk is met de vorige overgang.
+    /// (Hij veerde soms terug: de app dacht dat je je vinger had stilgehouden.)
+    @MainActor func testKorteSnelleVeegOpentAltijd() throws {
+        try start(["Appel", "Banaan", "Citroen"])
+        for keer in 1...12 {
+            try omhoog(66, in: keer.isMultiple(of: 2) ? 0.05 : 0.07); even(0.7)
+            XCTAssertEqual(scherm(), .overzicht, "keer \(keer): de veeg veerde terug")
+            klaarknop.tap(); verwacht(.pagina, "Keer \(keer): na Done")
+        }
+    }
+
     // MARK: Het overzicht met bijzondere tabs
 
     /// De nieuwe-tab-pagina past in de breedte op het scherm: niets valt links of rechts weg.
