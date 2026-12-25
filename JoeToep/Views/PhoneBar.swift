@@ -22,7 +22,6 @@ struct PhoneBar: View {
     @AppStorage("phoneMediaStripV29") private var mediaStrip = false
     @State private var drag: CGSize = .zero
     @State private var lastDrag = Date.distantPast
-    @State private var progress = 0.0
     @State private var feedback = 0
     @State private var tabsNudge: CGFloat = 0   // V29.3
     @State private var showingMedia = false     // V30
@@ -82,7 +81,6 @@ struct PhoneBar: View {
         .animation(Motion.quick(), value: hasMedia)
         .animation(Motion.spring(), value: DownloadsButton.visible(fileDownloads))
         .sensoryFeedback(.selection, trigger: feedback)
-        .onReceive(session.webView.publisher(for: \.estimatedProgress)) { progress = $0 }
         .onReceive(NotificationCenter.default.publisher(for: .joeToepClearTheWay)) { _ in pendingAction = nil; showingMenu = false; showingMedia = false }   // V34.1
         .sheet(isPresented: $showingMenu, onDismiss: { let run = pendingAction; pendingAction = nil; run?() }) {
             PhoneMenu(workspace: workspace, session: session, settings: settings, actions: actions) { action in pendingAction = action; showingMenu = false }
@@ -118,7 +116,7 @@ struct PhoneBar: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Address, \(siteName)").accessibilityAddTraits(.isButton).accessibilityIdentifier("phone.address")
             .accessibilityAction { workspace.requestEditAddress() }
-            Button { if session.isLoading { session.webView.stopLoading() } else { session.reload() } } label: {
+            Button { if session.isLoading { session.stopLoading() } else { session.reload() } } label: {
                 Image(systemName: session.isLoading ? "xmark" : "arrow.clockwise").font(.system(size: 13, weight: .medium)).frame(width: 40, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain).foregroundStyle(theme.secondary)
@@ -126,12 +124,7 @@ struct PhoneBar: View {
         }
         .background(Capsule().fill(theme.foreground.opacity(0.08)))
         .modifier(AddressMorph(namespace: addressNamespace))
-        .overlay(alignment: .bottomLeading) {
-            if session.isLoading && progress < 1 {
-                GeometryReader { g in Capsule().fill(theme.accent).frame(width: g.size.width * progress, height: 2).frame(maxHeight: .infinity, alignment: .bottom) }
-                    .allowsHitTesting(false).transition(.opacity)
-            }
-        }
+        .overlay { FluidProgressBar(session: session, color: theme.accent).allowsHitTesting(false).accessibilityHidden(true) }   // V34.1
         .clipShape(Capsule())
         .contentShape(Capsule())
         // Tik en veeg samen op de hele pil: de knoppen links en rechts houden voorrang op hun eigen tik.
