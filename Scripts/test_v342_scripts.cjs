@@ -290,6 +290,21 @@ test('sponsor: a segment that runs past the end of the video is skipped once, no
   assert.equal(skipped.length, 1, `${skipped.length}x overgeslagen`); assert.equal(m.s(v).ended, true, 'de video loopt gewoon af'); p.clean();
 });
 
+// ── creatorTools ────────────────────────────────────────────────────────────────────────────────────────
+/// Geen NaN of oneindig in wat naar Swift gaat: Int(Double.infinity) laat de app crashen.
+const finiteDeep = (value, where = 'waarde') => {
+  if (typeof value === 'number') assert.ok(Number.isFinite(value) && Math.abs(value) < 1e9, `${where} = ${value}`);
+  else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) finiteDeep(v, `${where}.${k}`);
+};
+test('creator: a loop on a livestream never sends an infinite time to the app', () => {
+  const p = page('<video></video>', { url: 'https://www.twitch.tv/x' }), m = media(p, { duration: Infinity, time: 42 }); p.install('creatorTools');
+  const c = p.w.JoeToepCreator;
+  c.setLoopPoint('a'); finiteDeep(c.state(), 'state'); assert.equal(c.state().loop.a, 42); assert.equal(c.state().loop.b, null, 'er is nog geen einde');
+  m.s(p.$('video')).time = 50; c.setLoopPoint('b'); finiteDeep(c.state(), 'state'); assert.deepEqual({ ...c.state().loop }, { a: 42, b: 50 });
+  Object.defineProperty(p.w.HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: () => 1e300, set() {} });   // kwaadwillige pagina
+  finiteDeep(c.state(), 'state'); p.clean();
+});
+
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
   let failed = 0;

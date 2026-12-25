@@ -36,3 +36,12 @@ struct WebBridgeEvent {
         seconds = rawSeconds.isFinite ? min(max(rawSeconds, 0), 36_000) : 0
     }
 }
+
+/// V34.2: een tijd die uit een webpagina komt. Een livestream duurt oneindig en een rare pagina kan elk getal geven;
+/// `Int(...)` van zo'n getal laat de app crashen. Een bewaarde positie zou dat zelfs bij elke start opnieuw doen.
+enum PageNumber {
+    static func seconds(_ value: Any?) -> Double {
+        guard let time = value as? Double, time.isFinite else { return 0 }
+        return min(max(time, 0), 1_000_000_000)   // past ook in de kleine Int van de Apple Watch
+    }
+}

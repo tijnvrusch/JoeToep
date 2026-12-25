@@ -14,6 +14,8 @@
     const all = [...document.querySelectorAll("video, audio")];
     return all.find(m => !m.paused) || all.sort((a, b) => (b.clientWidth * b.clientHeight) - (a.clientWidth * a.clientHeight))[0] || null;
   };
+  // V34.2: alleen gewone getallen naar de app. Een livestream duurt oneindig, en daar crashte het paneel op bij "Set A".
+  const finite = (n, other = 0) => typeof n === "number" && Math.abs(n) <= 1e9 ? n : other;
   let loop = null;                 // {a: seconden, b: seconden} of null
   // Bij elke tijd-update: voorbij punt B? Terug naar A. (timeupdate komt ~4× per seconde.)
   const onTime = e => {
@@ -54,8 +56,8 @@
     mute(on) { document.querySelectorAll("video, audio").forEach(m => { m.muted = Boolean(on); }); return Boolean(on); },
     state() {
       const m = media();
-      return m ? { time: m.currentTime, duration: m.duration || 0, rate: m.playbackRate,
-        keepPitch: m.preservesPitch !== false, loop, paused: m.paused, muted: m.muted } : { none: true };
+      return m ? { time: finite(m.currentTime), duration: finite(m.duration), rate: finite(m.playbackRate, 1),
+        keepPitch: m.preservesPitch !== false, loop: loop && { a: finite(loop.a), b: finite(loop.b, null) }, paused: m.paused, muted: m.muted } : { none: true };
     }
   });
 })();
