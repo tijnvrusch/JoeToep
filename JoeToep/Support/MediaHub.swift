@@ -97,7 +97,7 @@ final class MediaHub: ObservableObject {
                                 subtitle: (o["a"] as? String) ?? "",
                                 site: Self.siteName(host), playing: (o["p"] as? Bool) ?? false,
                                 volume: (o["v"] as? Double) ?? 1, muted: (o["m"] as? Bool) ?? false,
-                                position: (o["c"] as? Double) ?? 0, duration: (o["d"] as? Double) ?? 0,
+                                position: PageNumber.seconds(o["c"]), duration: PageNumber.seconds(o["d"]),   // V34.2
                                 artworkURL: (o["i"] as? String).flatMap(URL.init(string:)), isSelectedTab: selected)
                         } else {
                             self.tabStates[tab.id] = nil

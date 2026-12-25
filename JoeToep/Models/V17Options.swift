@@ -37,18 +37,23 @@ enum TrackingParameters {
     static let exact: Set<String> = [
         "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "twclid", "ttclid",
         "igshid", "igsh", "mc_eid", "mc_cid", "_hsenc", "_hsmi", "mkt_tok", "ref_src", "ref_url",
-        "si", "pp", "feature", "spm", "vero_id", "oly_enc_id", "oly_anon_id", "__s", "s_cid"
+        "spm", "vero_id", "oly_enc_id", "oly_anon_id", "__s", "s_cid"
     ]
+    // V34.2: deze zijn alleen op YouTube en Spotify een volgcode. Op andere sites betekenen ze iets ("pp" = berichten per pagina).
+    static let shareCodes: Set<String> = ["si", "pp", "feature"]
+    static let shareHosts = ["youtube.com", "youtu.be", "spotify.com"]
     // Alles wat met deze letters begint (bijv. utm_source, utm_medium, utm_campaign …).
     static let prefixes = ["utm_", "hsa_", "pk_", "mtm_", "at_"]
 
     /// Geeft een schone versie van `url` terug (of dezelfde als er niets te halen viel).
     /// - YouTube's `si` en `pp` zijn volg-codes bij gedeelde links; `v`, `t`, `list` blijven staan.
     static func clean(_ url: URL) -> URL {
-        // V34.2: de parameters die blijven, blijven letterlijk zoals ze waren (zie AddressRules.removing).
-        AddressRules.removing(from: url) { raw in
+        // V34.2: de parameters die blijven, blijven letterlijk zoals ze waren (zie AddressRules.removing). `queryItems` maakte van %2B
+        // een kale +, en die leest een site als spatie: een bevestigingslink uit een mail werd zo ongeldig.
+        let host = (url.host ?? "").lowercased(), shares = shareHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+        return AddressRules.removing(from: url) { raw in
             let name = raw.lowercased()
-            return exact.contains(name) || prefixes.contains { name.hasPrefix($0) }
+            return exact.contains(name) || prefixes.contains { name.hasPrefix($0) } || (shares && shareCodes.contains(name))
         }
     }
 }

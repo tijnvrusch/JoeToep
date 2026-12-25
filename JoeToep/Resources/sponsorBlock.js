@@ -92,25 +92,29 @@
     const v = video();
     if (!v || !active()) { restoreMute(); return; }
     const t = v.currentTime || 0;
-    let inside = null;
-    for (const s of state.segments) {
-      if (t >= s.start && t < s.end - 0.2) { inside = s; break; }
+    // V34.2: alle stukken waar we nu in zitten, niet alleen het eerste. Een sponsor binnen een langer stuk dat alleen
+    // getoond wordt ("Hook", "Filler") werd anders nooit overgeslagen.
+    // V34.2: loopt een stuk door tot na het einde van de video, dan sprong hij eindeloos opnieuw naar dat einde.
+    const last = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : Infinity;
+    const here = state.segments.filter(s => t >= s.start && t < Math.min(s.end, last) - 0.2
+      && s.end - s.start >= (state.options.minimum || 0) && !allowed.has(s.uuid));
+    const mutes = s => modeOf(s) === 'mute' || (modeOf(s) === 'skip' && s.action === 'mute');
+    const jump = here.find(s => modeOf(s) === 'skip' && s.action !== 'mute' && !(state.options.once && skipped.has(s.uuid)));
+    if (jump) {
+      // V34.2: springen we ook uit het stuk met de vraag, dan is die vraag klaar. Anders sloot hij zo meteen de melding
+      // "Skipped" met de Undo-knop, voor je die kon lezen.
+      if (askSegment && jump.end >= askSegment.end - 0.2) askSegment = null;
+      skip(jump, true); return;
     }
-    if (!inside) { restoreMute(); if (askSegment) { askSegment = null; hideToast(); } return; }
-    const mode = modeOf(inside);
-    if (inside.end - inside.start < (state.options.minimum || 0) || allowed.has(inside.uuid)) return;
-    if (mode === 'skip' && inside.action !== 'mute') {
-      if (state.options.once && skipped.has(inside.uuid)) return;
-      skip(inside, true);
-    } else if (mode === 'mute' || (mode === 'skip' && inside.action === 'mute')) {
-      if (!muting) { muting = { uuid: inside.uuid, wasMuted: v.muted }; v.muted = true; }
-    } else if (mode === 'ask') {
-      if (askSegment?.uuid !== inside.uuid) {
-        askSegment = inside;
-        const title = state.options.titles[inside.category] || inside.category;
-        showToast(title, state.options.colors[inside.category], 'Skip ▸', () => { skip(inside, false); askSegment = null; },
-          Math.max(1500, (inside.end - t) * 1000));
-      }
+    if (!here.some(mutes)) restoreMute();
+    else if (!muting) { muting = { wasMuted: v.muted }; v.muted = true; }
+    const ask = here.find(s => modeOf(s) === 'ask');
+    if (!ask) { if (askSegment) { askSegment = null; hideToast(); } return; }
+    if (askSegment?.uuid !== ask.uuid) {
+      askSegment = ask;
+      const title = state.options.titles[ask.category] || ask.category;
+      showToast(title, state.options.colors[ask.category], 'Skip ▸', () => { skip(ask, false); askSegment = null; },
+        Math.max(1500, (ask.end - t) * 1000));
     }
   }
   function restoreMute() {

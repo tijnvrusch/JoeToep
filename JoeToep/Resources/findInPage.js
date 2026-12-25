@@ -23,17 +23,17 @@
       'mark.joetoep-find.joetoep-find-active{background:#ff9632;box-shadow:0 0 0 2px #ff9632}';
     (document.head || document.documentElement).appendChild(s);
   }
-  // Verwijdert alle markeringen weer en herstelt de originele tekst. Voor elke <mark>
-  // zetten we op zijn plek weer gewone tekst terug (createTextNode), en normalize()
-  // voegt aangrenzende tekst-stukjes weer samen tot één stuk.
+  // V34.2: per doorgeknipt stuk tekst: het knooppunt van de pagina zelf, wat erin stond, wat wij erin lieten, en wat wij erbij zetten.
+  let cuts = [];
+  // Verwijdert alle markeringen weer en herstelt de originele tekst.
+  // V34.2: hetzelfde knooppunt krijgt zijn tekst terug. Eerst kwam er een nieuw knooppunt en werden buren samengevoegd
+  // (normalize). Sites als die met React onthouden hun eigen knooppunten: tellers bleven daarna staan of de pagina gaf een fout.
   function clear() {
-    for (const m of marks) {
-      const parent = m.parentNode;
-      if (!parent) continue;
-      parent.replaceChild(document.createTextNode(m.textContent), m);
-      parent.normalize();
+    for (const { node, text, left, added } of cuts) {
+      for (const n of added) n.remove();
+      if (node.nodeValue === left) node.nodeValue = text;   // anders heeft de pagina er intussen iets nieuws neergezet
     }
-    marks = []; index = -1;
+    cuts = []; marks = []; index = -1;
   }
   // Checkt of een element (en al zijn voorouders tot aan <body>) zichtbaar is, door
   // getComputedStyle te vragen naar de uiteindelijke, berekende CSS-stijl van dat element.
@@ -44,13 +44,20 @@
     }
     return true;
   }
+  // V34.2: kleine letters, maar altijd even lang als het origineel. "İ" wordt er anders twee; dan zat de markering ernaast
+  // of stopte het zoeken met een fout.
+  function fold(text) {
+    const lower = text.toLocaleLowerCase();
+    if (lower.length === text.length) return lower;
+    return text.replace(/[^]/g, c => { const l = c.toLowerCase(); return l.length === 1 ? l : c; });
+  }
   // Zoekt naar "text" in de hele pagina en markeert elke gevonden plek.
   function find(text) {
     clear(); query = String(text || '');
     if (!query || !document.body) return state();
     ensureStyle();
-    // toLocaleLowerCase: alles kleine letters maken zodat het zoeken niet hoofdlettergevoelig is.
-    const needle = query.toLocaleLowerCase();
+    // fold: alles kleine letters maken zodat het zoeken niet hoofdlettergevoelig is.
+    const needle = fold(query);
     // Een TreeWalker loopt door de HTML-boom en levert alleen de knooppunten die je vraagt
     // (hier: tekst-knooppunten, SHOW_TEXT). acceptNode filtert welke tekst-stukjes we
     // meenemen: we slaan scripts, stijlen en invoervelden over, en houden alleen stukjes
@@ -58,8 +65,12 @@
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
         const p = node.parentElement;
-        if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|MARK)$/.test(p.tagName)) return NodeFilter.FILTER_REJECT;
-        return node.nodeValue.toLocaleLowerCase().includes(needle) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT)$/.test(p.tagName)) return NodeFilter.FILTER_REJECT;
+        // V34.2: in een tekening (SVG) maakt een <mark> de tekst onzichtbaar, en een editor slaat hem op in je document.
+        if (p.namespaceURI !== 'http://www.w3.org/1999/xhtml') return NodeFilter.FILTER_REJECT;
+        if (!fold(node.nodeValue).includes(needle)) return NodeFilter.FILTER_REJECT;
+        const editor = p.closest('[contenteditable]');
+        return editor && editor.getAttribute('contenteditable') !== 'false' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
       }
     });
     // Eerst alle passende tekst-knooppunten verzamelen in een gewone array (tot MAX stuks),
@@ -69,10 +80,11 @@
     for (const node of nodes) {
       if (!visible(node.parentElement)) continue;
       let current = node;
+      const cut = { node, text: node.nodeValue, left: '', added: [] };
       // Eén tekst-knooppunt kan de zoekterm meerdere keren bevatten, dus we blijven
       // splitsen tot er geen match meer is.
       while (current && marks.length < MAX) {
-        const pos = current.nodeValue.toLocaleLowerCase().indexOf(needle);
+        const pos = fold(current.nodeValue).indexOf(needle);
         if (pos < 0) break;
         // splitText knipt een tekst-knooppunt in tweeën op positie "pos". "match" is het
         // stuk vanaf de gevonden tekst; daarna knippen we "match" opnieuw af op de lengte
@@ -84,9 +96,10 @@
         mark.className = 'joetoep-find';
         match.parentNode.replaceChild(mark, match);
         mark.appendChild(match);
-        marks.push(mark);
+        marks.push(mark); cut.added.push(mark, rest);
         current = rest;
       }
+      if (cut.added.length) { cut.left = node.nodeValue; cuts.push(cut); }
     }
     // Als er iets gevonden is, selecteren we meteen de eerste match.
     if (marks.length) select(0);

@@ -704,7 +704,7 @@ final class WebSession: NSObject, ObservableObject {
     static func url(_ url: URL, at time: Double) -> URL {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         var items = (parts.queryItems ?? []).filter { $0.name != "t" && $0.name != "start" }
-        if time >= 1, let time = SafeDecode.seconds(time) { items.append(URLQueryItem(name: "t", value: "\(Int(time.rounded(.down)))s")) }
+        if time >= 1 { items.append(URLQueryItem(name: "t", value: "\(Int(PageNumber.seconds(time).rounded(.down)))s")) }
         parts.queryItems = items.isEmpty ? nil : items
         return parts.url ?? url
     }
@@ -722,7 +722,7 @@ final class WebSession: NSObject, ObservableObject {
             guard let self, let info = value as? [String: Any], let time = info["time"] as? Double,
                   time.isFinite, time >= 0, (info["media"] as? Bool) == true else { return }
             let duration = (info["duration"] as? Double).flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
-            let start = ResumeRule.start(time: time, duration: duration, ended: (info["ended"] as? Bool) ?? false)   // V31.2
+            let start = ResumeRule.start(time: PageNumber.seconds(time), duration: duration, ended: (info["ended"] as? Bool) ?? false)   // V31.2
             let point = ResumePoint(url: url, time: start, playing: (info["playing"] as? Bool) ?? false, duration: duration)
             if self.resumePoint != point { self.resumePoint = point }
         }

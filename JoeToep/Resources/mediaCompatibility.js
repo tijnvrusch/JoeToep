@@ -79,13 +79,15 @@
   let fullscreenLeftAt = 0, fullscreenExitRecovered = false;
   window.addEventListener("webkitendfullscreen", () => {
     if (Date.now() - fullscreenLeftAt > 600) fullscreenExitRecovered = false;
-    fullscreenLeftAt = Date.now(); nativeFullscreenOpen = false;
+    fullscreenLeftAt = Date.now(); nativeFullscreenVideo = null;
   }, true);
   // V31.2: ✕ in Apple's speler = "pauzeer" + "sluit" in dezelfde tel. iOS 27 zet de video al op inline vóór
   // die pauze binnenkomt, maar meldt het sluiten pas erna. Daarom zelf bijhouden of de speler nog open is.
-  let nativeFullscreenOpen = false;
-  window.addEventListener("webkitbeginfullscreen", () => { nativeFullscreenOpen = true; }, true);
-  const closingNativeFullscreen = v => platform && nativeFullscreenOpen && !v.webkitDisplayingFullscreen &&
+  // V34.2: en van WELKE video. Vervangt YouTube het element terwijl de speler open is, dan komt "gesloten" nooit binnen;
+  // elke latere pauze van een andere video (AirPods uit) werd dan voor dat sluiten aangezien en teruggedraaid.
+  let nativeFullscreenVideo = null;
+  window.addEventListener("webkitbeginfullscreen", e => { nativeFullscreenVideo = e.target; }, true);
+  const closingNativeFullscreen = v => platform && nativeFullscreenVideo === v && !v.webkitDisplayingFullscreen &&
     v.webkitPresentationMode === "inline";
   // Al deze "let"-variabelen zijn de gedeelde toestand van het script: ze onthouden wat er
   // op dit moment aan de hand is (welke video, of de gebruiker pauzeerde, tot wanneer we
@@ -352,6 +354,7 @@
     // Verlaat de video PiP net nu (was hij in PiP, en is hij dat nu niet meer)?
     const leavingPiP = !isPiP(v) && lastPiPVideo === v;
     if (isPiP(v) && lastPiPVideo !== v) {
+      pipSince = 0;   // V34.2: tijd van een vorige video die in PiP uit de pagina verdween; anders telt deze meteen als "al lang in PiP"
       pipOrigin = lastMode;
       if (!platform && (pageFullscreen() || pageFullscreenAt === Infinity || Date.now() - pageFullscreenAt < 2500)) pipOrigin = "fullscreen";
     }

@@ -128,11 +128,14 @@ struct CreatorToolsView: View {
     private func copyTimestampLink() {
         session.webView.evaluateJavaScript("window.JoeToepCreator ? JoeToepCreator.state().time : 0") { value, _ in
             guard let url = session.currentURL else { return }
-            let seconds = Int((value as? Double) ?? 0)
+            let seconds = Int(PageNumber.seconds(value))   // V34.2
             Clipboard.copy(WebSession.url(url, at: Double(seconds)))
         }
     }
 
     /// 83.5 seconden → "1:23.5"
-    private static func clock(_ t: Double) -> String { String(format: "%d:%04.1f", Int(t) / 60, t.truncatingRemainder(dividingBy: 60)) }
+    private static func clock(_ t: Double) -> String {
+        let t = PageNumber.seconds(t)   // V34.2
+        return String(format: "%d:%04.1f", Int(t) / 60, t.truncatingRemainder(dividingBy: 60))
+    }
 }
