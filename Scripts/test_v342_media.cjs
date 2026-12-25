@@ -83,6 +83,24 @@ test('tijdens een telefoontje start ▶ van buiten de video niet', () => {
   assert.equal(p.v.paused, true); p.media.setInterrupted(false, true); assert.equal(p.v.paused, false); p.sluit();
 });
 
+// De lijst "Now playing": het gedempte voorproefje op YouTube's startpagina is geen video die jij afspeelt.
+const zoek = read('Support/MediaHub.swift').match(/static let probeScript = #"""\n([\s\S]*?)\n    """#/)[1];
+function gezien(url, { gedempt, omhulsel = '' }) {
+  const p = pagina(url), d = p.v.ownerDocument; p.v.muted = gedempt;
+  if (omhulsel) { const o = d.createElement(omhulsel); d.body.append(o); o.append(p.v); }
+  const uit = d.defaultView.eval(zoek); p.sluit(); return uit ? JSON.parse(uit) : null;
+}
+test('een voorproefje in een YouTube-overzicht staat niet in Now playing', () => {
+  for (const url of ['https://m.youtube.com/', 'https://www.youtube.com/results?search_query=kat', 'https://www.youtube.com/@kanaal/videos'])
+    assert.equal(gezien(url, { gedempt: true }), null, url);
+});
+test('een echte video blijft in Now playing, ook als je hem dempt', () => {
+  for (const url of ['https://m.youtube.com/watch?v=fixture1234', 'https://www.youtube.com/shorts/abc', 'https://music.youtube.com/', 'https://vimeo.com/1'])
+    assert.equal(gezien(url, { gedempt: true })?.p, true, url);
+  assert.equal(gezien('https://www.youtube.com/', { gedempt: true, omhulsel: 'ytd-miniplayer' })?.p, true, 'minispeler van YouTube zelf');
+  assert.equal(gezien('https://m.youtube.com/', { gedempt: false })?.p, true, 'met geluid');
+});
+
 let fout = 0;
 for (const [naam, body] of tests) { try { body(); } catch (e) { fout++; console.error('FAIL ' + naam + '\n  ' + e.message.split('\n').slice(0, 3).join(' ')); } }
 console.log(`${fout ? 'FAIL' : 'PASS'} V34.2 mediapaneel en slaaptimer (${tests.length - fout}/${tests.length})`);

@@ -239,7 +239,11 @@ final class MediaHub: ObservableObject {
     /// Zoekt het belangrijkste media-element (spelend > langste). Geeft JSON of null.
     static let probeScript = #"""
     (()=>{try{
-    const m=[...document.querySelectorAll('video,audio')].filter(e=>e.currentSrc||e.src||e.readyState>0||e.srcObject);
+    // V34.2: het gedempte voorproefje in een YouTube-overzicht telt niet mee (net als in playerBridge.js). De nieuwe-tab-pagina, met YouTube
+    // er alvast achter, meldde anders een video die je nooit gestart had.
+    const feed=/(^|\.)youtube\.com$/i.test(location.hostname)&&!/^music\./i.test(location.hostname)&&!/^\/(watch|shorts\/|live\/|embed\/)/.test(location.pathname);
+    const preview=e=>feed&&e.muted&&e.webkitPresentationMode!=='picture-in-picture'&&!e.closest('ytd-miniplayer,ytm-miniplayer');
+    const m=[...document.querySelectorAll('video,audio')].filter(e=>(e.currentSrc||e.src||e.readyState>0||e.srcObject)&&!preview(e));
     if(!m.length)return null;
     const e=m.find(x=>!x.paused&&!x.ended)||m.slice().sort((a,b)=>(b.duration||0)-(a.duration||0))[0];
     const ms=navigator.mediaSession&&navigator.mediaSession.metadata;

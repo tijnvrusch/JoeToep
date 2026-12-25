@@ -36,6 +36,7 @@ Een versie zonder nieuwe knoppen: de hele app is nagelopen met honderden nieuwe 
 - Verdwijnt de balk terwijl je de pagina vasthoudt, dan bleef de pagina verkleind of half opzij staan. Hij gaat nu terug naar zijn plek.
 - Vang je de pagina halverwege een vlucht, dan ziet dat er net zo uit als gewoon slepen.
 - De nieuwe-tab-pagina was breder dan het scherm; de rij knoppen past nu.
+- "Now playing" op de nieuwe-tab-pagina toonde een video die je nooit gestart had: het gedempte voorproefje van YouTube's startpagina. Dat telt niet meer mee.
 
 **Zoeken en adressen**
 - Zoeken op "C++", "R&B" of "AC/DC" zocht maar op een deel. Nu op alles.
