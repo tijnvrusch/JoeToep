@@ -29,6 +29,7 @@ struct TabGroup: Codable, Identifiable, Equatable, Sendable {
 
 enum TabGroupStore {
     static let key = "tabGroupsV21"
+    static let didChange = Notification.Name("nl.tijn.JoeToep.tabGroups")   // V34.2
     static func load() -> [TabGroup] {
         guard let data = UserDefaults.standard.data(forKey: key),
               let groups = try? JSONDecoder().decode([TabGroup].self, from: data) else { return [] }

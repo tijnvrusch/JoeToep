@@ -18,6 +18,7 @@ enum PrivacyCleaner {
         // V31: ook de eigen profielen van Spaces (V30.2) — die werden overgeslagen, dus je bleef daar ingelogd.
         let stores = [WKWebsiteDataStore.default()] + SpaceProfiles.ids().compactMap(UUID.init).map { WKWebsiteDataStore(forIdentifier: $0) }
         TabPreviewDisk.prune(keeping: [])   // V34: ook de bewaarde tabplaatjes
+        UserDefaults.standard.removeObject(forKey: "siteZoomV192")   // V34.2: hier staan namen van bezochte sites in
         let group = DispatchGroup()
         for store in stores {
             group.enter()

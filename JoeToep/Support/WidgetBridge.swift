@@ -167,7 +167,7 @@ final class WidgetBridge {
         let workspaces = BrowserWorkspace.registry.allObjects
         let allTabs = workspaces.flatMap(\.tabs).filter { !$0.isPrivate }
         let playing = allTabs.first { $0.session.isPlaying || $0.session.isInPictureInPicture }
-        let focus = playing ?? BrowserWorkspace.active?.selected
+        let focus = playing ?? BrowserWorkspace.active.flatMap { $0.selected.isPrivate ? nil : $0.selected }   // V34.2: nooit een privétab
         var me = WidgetDevice(id: sync.deviceID, name: sync.deviceName, kind: Self.thisKind, isThisDevice: true)
         if let focus, let url = focus.currentURL, NavigationPolicy.isPlaybackPage(url) || playing != nil {
             me.title = focus.fullTitle; me.url = url

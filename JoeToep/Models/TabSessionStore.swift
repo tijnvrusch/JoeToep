@@ -80,7 +80,9 @@ final class TabSessionStore {
         // V22.3: de selectie van het EERSTE (hoofd)venster bewaren, niet van het venster dat toevallig als
         // laatste opsloeg (een extra venster zette anders na een herstart zijn eigen "Home"-tab voorop).
         let selection = windowOrder.first.flatMap { windows[$0]?.selectedID } ?? session.selectedID
-        guard !all.isEmpty, let data = try? JSONEncoder().encode(SavedTabSession(tabs: all, selectedID: selection)) else { return }
+        // V34.2: niets meer te bewaren (alleen privétabs open) → wissen; de oude lijst bleef anders staan.
+        guard !all.isEmpty else { defaults.removeObject(forKey: key); return }
+        guard let data = try? JSONEncoder().encode(SavedTabSession(tabs: all, selectedID: selection)) else { return }
         defaults.set(data, forKey: key)
     }
     /// V22.3: een (extra) venster is gesloten → zijn tabs niet meer bewaren (ze kwamen anders bij elke

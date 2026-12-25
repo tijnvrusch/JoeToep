@@ -68,7 +68,10 @@
     async enterIfPlaying() {
       const v = best();
       if (!v || v.paused || inPiP(v)) return "skipped";
-      return enter(v);
+      // V34.2: je ziet deze tab niet meer; lukt PiP niet, dan hoort de video te pauzeren (niet onzichtbaar doorspelen).
+      const result = await enter(v);
+      if (result !== "active") { try { v.pause(); } catch (_) {} }
+      return result;
     },
     // Pauzeert alle video's op de pagina (overdracht naar een andere tab) en sluit PiP.
     async pauseAll() {

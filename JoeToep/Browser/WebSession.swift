@@ -103,7 +103,16 @@ final class WebSession: NSObject, ObservableObject {
     private(set) var resumePoint: ResumePoint? {
         didSet { resumePointSubject.send(resumePoint) }
     }
+    /// V34.2: de bewaarde plek geldt alleen voor de video waar hij bij hoort. Na een video en dan een andere pagina
+    /// bracht vernieuwen je anders terug naar die oude video.
+    private func resumePoint(for url: URL?) -> ResumePoint? {
+        guard let point = resumePoint, let url, SyncDiff.sameDestination(point.url, url) else { return nil }
+        return point
+    }
     private let resumePointSubject = CurrentValueSubject<ResumePoint?, Never>(nil)
+    #if DEBUG
+    func setResumePointForTests(_ point: ResumePoint?) { resumePoint = point }   // V34.2
+    #endif
     var resumePointPublisher: AnyPublisher<ResumePoint?, Never> { resumePointSubject.eraseToAnyPublisher() }
     private var pendingResume: (time: Double, play: Bool)?
     private var positionTask: Task<Void, Never>?
@@ -142,7 +151,7 @@ final class WebSession: NSObject, ObservableObject {
     private var automaticHandoffTask: Task<Void, Never>?
     private var systemFullscreenHandoff = false
     private var visibilityProtectionApplied = false
-    private var navigatingAway = false
+    private(set) var navigatingAway = false
     private var navigationSerial = 0
     private var navigationTask: Task<Void, Never>?
     private var macReturnTask: Task<Void, Never>?
@@ -349,18 +358,22 @@ final class WebSession: NSObject, ObservableObject {
             }
             custom.openInNewTab = { [weak self] url, activate in self?.onOpenInNewTab?(url, activate) }
             custom.openInPeek = { [weak self] url in self?.onPeek?(url) }      // V26
-            custom.openInNewWindow = { url in WindowOpener.open(url) }      // V17.1
+            custom.openInNewWindow = { [isPrivate] url in WindowOpener.open(url, isPrivate: isPrivate) }      // V17.1, V34.2: privé blijft privé
         }
         #endif
         titleObservation = webView.observe(\.title, options: [.new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.titleChanged() }
         }
         navObservation = webView.observe(\.url, options: [.new]) { [weak self] _, _ in
-            Task { @MainActor [weak self] in self?.refreshNavigationState() }
+            Task { @MainActor [weak self] in self?.refreshNavigationState(); self?.stayedOnPage() }
         }
         // V34.1: WebKit weet het altijd; zo blijven ✕ en laadbalk nooit hangen (stop, tegengehouden adres, download, anker).
         loadingObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] web, _ in
-            Task { @MainActor in if let self, !web.isLoading, self.isLoading, !self.loadRequested { self.isLoading = false } }
+            Task { @MainActor in
+                guard let self, !web.isLoading else { return }
+                if self.isLoading, !self.loadRequested { self.isLoading = false }
+                self.stayedOnPage()
+            }
         }
         historyObservation = webView.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.refreshNavigationState() }
@@ -515,6 +528,8 @@ final class WebSession: NSObject, ObservableObject {
         if settings.stripTrackingParameters { url = TrackingParameters.clean(url) }
         lastRequestedURL = url; failedNavigationURL = nil; networkRetryCount = 0
         networkRetryTask?.cancel()
+        // V34.2: een slapende tab wordt hiermee wakker; anders laadde `wake()` er daarna de oude pagina overheen.
+        if isAsleep { isAsleep = false; sleepState = nil }
         if webView.url == nil { coverBlankPage() }   // V33: eerste pagina van deze tab
         loadingSoon()
         navigate { [weak self] in self?.webView.load(URLRequest(url: url, timeoutInterval: 30)) }
@@ -541,12 +556,30 @@ final class WebSession: NSObject, ObservableObject {
     /// De ✕-knop. Ook in het korte moment vóór de lading echt begint.
     func stopLoading() {
         navigationSerial += 1; navigationTask?.cancel(); networkRetryTask?.cancel()
-        loadRequested = false; navigatingAway = false; webView.stopLoading()
+        loadRequested = false; leavePending = false; navigatingAway = false; webView.stopLoading()
         if isLoading { isLoading = false }
         uncover(after: 0)
     }
+    /// V34.2: we zouden de pagina verlaten, maar hij bleef: terug/vooruit binnen YouTube, of een tegengehouden adres.
+    /// Er komt dan geen nieuwe pagina die `navigatingAway` uitzet, en alles wat de video daarna meldde werd weggegooid
+    /// (geen fullscreen, geen PiP bij tabwissel, geen bewaarde positie) tot je de pagina vernieuwde.
+    private func stayedOnPage() {
+        guard navigatingAway, !leavePending, !webView.isLoading else { return }
+        navigatingAway = false
+        refreshBridgeState()
+    }
+    /// De pagina krijgt nog even de tijd om volledig scherm netjes te sluiten; daarna begint de navigatie pas echt.
+    private var leavePending = false
+    /// Vraagt de pagina hoe het met de video staat (de brug meldt uit zichzelf alleen veranderingen).
+    private func refreshBridgeState() {
+        bridge("window.JoeToepBridge?.state()") { [weak self] result in
+            guard case let .success(value) = result, var dictionary = value as? [String: Any] else { return }
+            dictionary["event"] = "state"
+            if let event = WebBridgeEvent(body: dictionary) { self?.handle(event) }
+        }
+    }
     private func navigate(_ action: @escaping @MainActor () -> Void) {
-        prepareNavigation()
+        prepareNavigation(); leavePending = true
         navigationSerial += 1
         let ticket = navigationSerial
         navigationTask?.cancel()
@@ -555,7 +588,7 @@ final class WebSession: NSObject, ObservableObject {
             self.navigationSerial += 1
             self.navigationTask?.cancel()
             let asked = self.loadRequested
-            self.loadRequested = false
+            self.loadRequested = false; self.leavePending = false
             action()
             if asked, !self.webView.isLoading { self.isLoading = false }   // V34.1: er viel niets te laden (bijv. zelfde pagina)
         }
@@ -596,7 +629,7 @@ final class WebSession: NSObject, ObservableObject {
             let go: @MainActor ([String: Any]) -> Void = { [weak self] info in
                 // V34.1: al beantwoord, op ✕ getikt of intussen iets anders geopend = niet (nog eens) herladen.
                 guard let self, self.navigationSerial == ticket else { return }
-                let time = (info["time"] as? Double) ?? self.resumePoint?.time ?? 0
+                let time = (info["time"] as? Double) ?? self.resumePoint(for: self.currentURL)?.time ?? 0
                 let playing = (info["playing"] as? Bool) ?? self.isPlaying
                 if time >= 1 {
                     self.pendingResume = (time, playing)
@@ -753,6 +786,8 @@ final class WebSession: NSObject, ObservableObject {
 
     /// Is de huidige pagina YouTube? (Dan regelt mediaCompatibility.js de PiP, anders webPiP.js.)
     var isOnYouTube: Bool { NavigationPolicy.isYouTubeHost((currentURL?.host ?? "").lowercased()) }
+    /// V34.2: een andere site dan YouTube, met "Picture in Picture on all websites" aan.
+    var offersWebPiP: Bool { hasPage && !isOnYouTube && settings.pipOnAllSites && !isTestMode }
     func togglePictureInPicture() {
         // V17: andere websites → het algemene PiP-script kiest de beste video en start/stopt PiP.
         // evaluateJavaScript telt in WebKit als gebruikersactie, dus de site mag PiP starten.
@@ -1051,11 +1086,9 @@ final class WebSession: NSObject, ObservableObject {
         }
         restoreFullscreenAfterPiPIfNeeded()
         if settings.pipFallbackEnabled && pip.lastFailure != nil && videoID != 0 { showPiPFallback() }
-        bridge("window.JoeToepBridge?.state()") { [weak self] result in
-            guard case let .success(value) = result, var dictionary = value as? [String: Any] else { return }
-            dictionary["event"] = "state"
-            if let event = WebBridgeEvent(body: dictionary) { self?.handle(event) }
-        }
+        refreshBridgeState()
+        // V34.2: mislukte een pagina terwijl JoeToep niet in beeld was, dan nu alsnog proberen (de tab bleef zwart).
+        if failedNavigationURL != nil, !webView.isLoading { retryFailedNavigationIfEligible() }
     }
 
     var recentLifecycle: String { lifecycleEvents.suffix(10).map { String($0.dropFirst(8)) }.joined(separator: "\n") }
@@ -1645,7 +1678,7 @@ final class WebSession: NSObject, ObservableObject {
     func takeOverPlayback(url: URL, time: Double) {
         releaseQuiet()
         let t = max(0, time)
-        if hasStarted, let current = currentURL, SyncDiff.sameDestination(current, url) {
+        if hasStarted, !isAsleep, let current = currentURL, SyncDiff.sameDestination(current, url) {   // V34.2: slapend = opnieuw laden
             let s = String(format: "%.3f", t)
             webView.evaluateJavaScript("""
             (()=>{const p=document.getElementById('movie_player');const v=document.querySelector('video.html5-main-video')||document.querySelector('video');
@@ -1801,7 +1834,7 @@ final class WebSession: NSObject, ObservableObject {
         recordLifecycle("awake")
         suppressAutoFullscreenOnce = true
         if let url = currentURL, NavigationPolicy.isPlaybackPage(url) {
-            let time = resumePoint.flatMap { SyncDiff.sameDestination($0.url, url) ? $0.time : nil } ?? 0
+            let time = resumePoint(for: url)?.time ?? 0
             pendingResume = (time, play)
             if !play { holdQuiet(8); holdQuietUntilGesture(for: url) }
             load(Self.resumeURL(url, at: time))
@@ -1847,10 +1880,12 @@ final class WebSession: NSObject, ObservableObject {
     }
     func remoteToggleIfPaused() {
         releaseQuiet()   // V22.2: een opdracht van JoeToep zelf mag altijd spelen
+        if isAsleep { wake(play: true); return }   // V34.2
         webView.evaluateJavaScript("(()=>{const v=document.querySelector('video');if(v&&v.paused&&window.JoeToepControls)window.JoeToepControls.toggle();return 0})()", completionHandler: nil)
     }
     func remoteToggle() {
         releaseQuiet()
+        if isAsleep { wake(play: true); return }   // V34.2
         webView.evaluateJavaScript("window.JoeToepControls && window.JoeToepControls.toggle(); 0", completionHandler: nil)
     }
 
@@ -2616,17 +2651,17 @@ final class WebSession: NSObject, ObservableObject {
             if effectivePresentation == .desktop && parts.host == "m.youtube.com" { parts.host = "www.youtube.com" }
             url = parts.url ?? url
         }
-        if NavigationPolicy.isPlaybackPage(url), let point = resumePoint, point.time >= 3 {
+        if NavigationPolicy.isPlaybackPage(url), let point = resumePoint(for: url), point.time >= 3 {
             pendingResume = (point.time, point.playing); load(Self.url(url, at: point.time))
         } else { load(url) }
     }
     func zoom(by step: Double) {
         let current = zoomOverride ?? settings.pageZoom
         zoomOverride = min(max((current + step) * 100, 50), 300).rounded() / 100
-        Self.storeSiteZoom(zoomOverride, host: currentURL?.host)
+        if !isPrivate { Self.storeSiteZoom(zoomOverride, host: currentURL?.host) }   // V34.2: privé laat geen sitenaam achter
         applyNativeSettings()
     }
-    func resetZoom() { zoomOverride = nil; Self.storeSiteZoom(nil, host: currentURL?.host); applyNativeSettings() }
+    func resetZoom() { zoomOverride = nil; if !isPrivate { Self.storeSiteZoom(nil, host: currentURL?.host) }; applyNativeSettings() }
 
     // MARK: V19.2 — browserfuncties
     /// Zoom per website: onthouden per domein en bij het openen van die site weer toepassen.
@@ -2766,7 +2801,7 @@ final class WebSession: NSObject, ObservableObject {
     /// then continue the same video at the same moment. No need to force-quit the app.
     func forceRefresh() {
         recordLifecycle("force refresh")
-        let point = resumePoint
+        let point = resumePoint(for: currentURL)
         pipWatchdog?.cancel(); automaticHandoffTask?.cancel(); exitTask?.cancel(); fullscreenReturnTask?.cancel()
         returnFromPiPTask?.cancel(); resetPiPTask?.cancel(); reconcileTask?.cancel()
         systemFullscreenHandoff = false; endHandoff(); pip.reset()
@@ -3411,10 +3446,10 @@ extension WebSession: WKNavigationDelegate {
         if cancelled, webView.isLoading { return }
         navigatingAway = false
         isLoading = false
-        uncover(after: 0)   // V33
+        if cancelled || hasPage { uncover(after: 0) }   // V33
         guard !cancelled else { return }
         // WebKit reports policy/download/frame cancellations as 102; these are not offline errors.
-        if error.domain == "WebKitErrorDomain" && error.code == 102 { return }
+        if error.domain == "WebKitErrorDomain" && error.code == 102 { uncover(after: 0); return }
         if error.domain == NSURLErrorDomain && Self.transientNetworkCodes.contains(error.code) {
             failedNavigationURL = (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? lastRequestedURL ?? currentURL
             if retryFailedNavigationIfEligible() { return }
@@ -3454,7 +3489,7 @@ extension WebSession: WKNavigationDelegate {
         if forceRefreshing {
             forceRefreshing = false
             documentID = nil; videoID = 0; isPlaying = false; isFullscreen = false; pip.reset()
-            let target = resumePoint.map { Self.url($0.url, at: $0.time) } ?? currentURL ?? lastRequestedURL ?? settings.startPage.url
+            let target = resumePoint(for: currentURL).map { Self.url($0.url, at: $0.time) } ?? currentURL ?? lastRequestedURL ?? settings.startPage.url
             load(target)
             return
         }
@@ -3570,7 +3605,7 @@ extension WebSession: WKUIDelegate {
             let peek = UIAction(title: "Open in Peek", image: UIImage(systemName: "eye")) { _ in self?.onPeek?(url) }
             // V17.1: op iPad (meerdere vensters mogelijk) ook "Open in nieuw venster".
             let window = UIAction(title: "Open in New Window", image: UIImage(systemName: "rectangle.badge.plus")) { _ in
-                WindowOpener.open(url)
+                WindowOpener.open(url, isPrivate: self?.isPrivate ?? false)   // V34.2
             }
             var openers: [UIMenuElement] = UIApplication.shared.supportsMultipleScenes && UIDevice.current.userInterfaceIdiom == .pad
                 ? [open, background, window] : [open, background]

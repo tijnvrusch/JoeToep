@@ -192,6 +192,7 @@ final class BrowserWorkspace: ObservableObject {
         }
         // V26: de Space van de herstelde tab is de actieve Space.
         activeSpaceID = SpaceLogic.resolve(tabs.first(where: { $0.id == selectedID })?.spaceID, in: spaces)
+        followGroups()   // V34.2
         tabs.forEach(observe)
         claimSync()
         persist()
@@ -230,7 +231,8 @@ final class BrowserWorkspace: ObservableObject {
         if batchDepth > 0 { batchNeedsPersist = true; return }
         resumePersistTask?.cancel(); resumePersistTask = nil   // V22.2: volledige opslag dekt de positie al
         let kept = tabs.filter { !$0.isPrivate }
-        guard !kept.isEmpty else { return }
+        // V34.2: alleen nog privétabs over → de gesloten gewone tabs ook echt vergeten (ze kwamen na een herstart terug).
+        guard !kept.isEmpty else { store.save(SavedTabSession(tabs: [], selectedID: selectedID), window: windowID); return }
         let selection = kept.contains(where: { $0.id == selectedID }) ? selectedID : kept[0].id
         store.save(SavedTabSession(tabs: kept.map { Self.saved($0) }, selectedID: selection), window: windowID)
         publishSync()
@@ -270,7 +272,7 @@ final class BrowserWorkspace: ObservableObject {
     /// (of daar net stopte), dan vragen we dat apparaat om te pauzeren en zijn EXACTE tijd te
     /// sturen; die springen we dan in (±0,1 s, zoals AirPods-overdracht).
     func requestDeviceHandoff(for tab: BrowserTab) {
-        guard let url = tab.currentURL, NavigationPolicy.isPlaybackPage(url) else { return }
+        guard !tab.isPrivate, let url = tab.currentURL, NavigationPolicy.isPlaybackPage(url) else { return }   // V34.2: privé vraagt niets aan andere apparaten
         // V21: net zelf overgenomen? Dan loopt die aanvraag al.
         if let deadline = awaitingHandoff[url.absoluteString], deadline > Date() { return }
         let sync = TabSyncService.shared
@@ -918,6 +920,12 @@ final class BrowserWorkspace: ObservableObject {
             session.enterPiPForTabSwitch()
             return
         }
+        // V34.2: op andere sites weet alleen de pagina of er iets speelt (`isPlaying` is daar altijd false), dus die vragen.
+        // Lukt PiP niet, dan pauzeert webPiP.js de video zelf.
+        if session.offersWebPiP, UserDefaults.standard.object(forKey: "pipOnTabSwitchV16") as? Bool ?? true {
+            session.enterPiPForTabSwitch()
+            return
+        }
         session.leaveFullscreenForTabSwitch()
         if !session.isInPictureInPicture { session.pauseForTabSwitch() }
     }
@@ -1137,7 +1145,8 @@ final class BrowserWorkspace: ObservableObject {
     func addTab() { addTab(url: nil) }
     func addPrivateTab() { addTab(url: nil, privateMode: true) }
     /// New tab; without a URL it opens the start page with the search field focused.
-    func addTab(url: URL?, privateMode: Bool = false, activate: Bool = true, after anchor: BrowserTab? = nil) {
+    @discardableResult
+    func addTab(url: URL?, privateMode: Bool = false, activate: Bool = true, after anchor: BrowserTab? = nil) -> BrowserTab {
         Self.active = self
         // V29: "deze site altijd in die Space" — alleen voor nieuwe bestemmingen, niet voor links binnen een pagina.
         let ruled = anchor == nil && !privateMode && V26Prefs.spacesEnabled() ? SiteRules.space(for: url, in: SiteRules.load()).flatMap { id in spaces.contains { $0.id == id } ? id : nil } : nil
@@ -1160,17 +1169,17 @@ final class BrowserWorkspace: ObservableObject {
         tabs.insert(tab, at: min(index, tabs.count)); observe(tab)
         if activate { selectedID = tab.id }
         persist()
+        return tab
     }
     func openInNewTab(_ url: URL, activate: Bool, from source: BrowserTab?) {
         // V17: met "Nieuwe tabs meteen tonen" aan (standaard) schakelt JoeToep altijd naar de
         // nieuwe tab, ook bij middelklik of rechtsklik › Open in nieuwe tab.
         let switchTo = activate || (UserDefaults.standard.object(forKey: "switchToNewTabsV17") as? Bool ?? true)
         let opener = source ?? selected
-        addTab(url: url, privateMode: source?.isPrivate ?? false, activate: switchTo, after: opener)
-        // De zojuist gemaakte tab staat direct rechts van de bron; onthoud waar hij vandaan komt.
-        if let index = tabs.firstIndex(where: { $0.id == opener.id }), index + 1 < tabs.count {
-            tabs[index + 1].openerID = opener.id
-        }
+        let tab = addTab(url: url, privateMode: source?.isPrivate ?? false, activate: switchTo, after: opener)
+        // Onthoud waar hij vandaan komt. V34.2: op de tab zelf; hij staat niet altijd direct rechts van de bron (vastgezette
+        // tabs, of nieuwe tabs achteraan), en dan kreeg een buurtab dit en kwam je met "terug" verkeerd uit.
+        tab.openerID = opener.id
     }
     /// V17: "terug" (knop, muisknop, veeg, ⌘←) op de eerste pagina van een tab.
     /// - Staat de instelling uit: een melding "geen vorige pagina".
@@ -1197,7 +1206,27 @@ final class BrowserWorkspace: ObservableObject {
     static weak var active: BrowserWorkspace?
     // MARK: V21 — tabgroepen, zijbalk en de nieuwe-tab-overlay
 
-    @Published var groups: [TabGroup] = TabGroupStore.load() { didSet { if groups != oldValue { TabGroupStore.save(groups) } } }
+    @Published var groups: [TabGroup] = TabGroupStore.load() {
+        didSet {
+            guard groups != oldValue, !reloadingGroups else { return }
+            TabGroupStore.save(groups)
+            NotificationCenter.default.post(name: TabGroupStore.didChange, object: self)   // V34.2
+        }
+    }
+    /// V34.2: een ander venster wijzigde de groepen → dezelfde lijst tonen. Elk venster hield zijn eigen lijst bij en
+    /// schreef die helemaal terug, zodat groepen (en hun tabs in de zijbalk) uit het andere venster verdwenen.
+    private var reloadingGroups = false
+    private var groupsObserver: AnyCancellable?
+    private func followGroups() {
+        // Een tab van een groep die niet meer bestaat staat nergens in de zijbalk → weer los.
+        let known = Set(groups.map(\.id))
+        for tab in tabs { if let group = tab.groupID, !known.contains(group) { tab.groupID = nil } }
+        groupsObserver = NotificationCenter.default.publisher(for: TabGroupStore.didChange)
+            .sink { [weak self] note in
+                guard let self, (note.object as AnyObject?) !== self else { return }
+                self.reloadingGroups = true; self.groups = TabGroupStore.load(); self.reloadingGroups = false
+            }
+    }
     /// De zwevende zoek-/adresbalk (Arc-stijl) boven de pagina.
     @Published var showCommandBar = false {
         // V22.3: de overlay lag onzichtbaar achter een fullscreen video (⌘T/⌘L deed dan schijnbaar niets).
@@ -1252,7 +1281,7 @@ final class BrowserWorkspace: ObservableObject {
     }
     /// Arc "Clear": alle losse (niet vastgezette, niet gegroepeerde) tabs sluiten.
     func clearLooseTabs() {
-        let loose = tabs.filter { !$0.pinned && $0.groupID == nil && $0.id != selectedID && isInActiveSpace($0) }   // V26: alleen deze Space
+        let loose = tabs.filter { !$0.pinned && $0.groupID == nil && $0.id != selectedID && split?.contains($0.id) != true && isInActiveSpace($0) }   // V26: alleen deze Space; V34.2: het tweede paneel staat in beeld
         batching { for tab in loose where tabs.count > 1 { close(tab) } }   // V22.2
     }
     /// V26: alleen tabs in de actieve Space (vastgezette tabs volgens "Pinned tabs in every Space").
@@ -2252,7 +2281,7 @@ struct PlayerShellView: View {
         }
         .onAppear {
             // Een nieuw venster dat voor een link is geopend: die link meteen tonen.
-            if let url = WindowOpener.takePending() { workspace.addTab(url: url) }
+            if let link = WindowOpener.takePending() { workspace.addTab(url: link.url, privateMode: link.isPrivate) }
             BrowserWorkspace.active = workspace
             #if os(macOS)
             MacNavigationMonitor.shared.install()

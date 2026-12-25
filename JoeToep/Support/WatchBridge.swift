@@ -254,7 +254,7 @@ final class WatchBridge: NSObject {
             result["title"] = remote.tabs.first { $0.id == id }?.title ?? ""
             result["playing"] = remote.playingID != nil
         } else if let tab = workspace?.mediaTab {
-            result["title"] = tab.fullTitle
+            result["title"] = tab.isPrivate ? "" : tab.fullTitle   // V34.2
             result["playing"] = tab.session.isPlaying
             result["rate"] = tab.session.playbackRate
         }

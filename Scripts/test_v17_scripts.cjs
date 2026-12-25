@@ -92,6 +92,15 @@ test('web PiP: tab switch only starts PiP when something is playing', async () =
   const v = w.document.querySelector('video'); Object.defineProperty(v, 'readyState', { value: 4 }); Object.defineProperty(v, 'paused', { value: true });
   assert.equal(await w.JoeToepWebPiP.enterIfPlaying(), 'skipped'); w.close();
 });
+test('web PiP: tab switch pauses the video when PiP is refused, and leaves it playing when it works (V34.2)', async () => {
+  for (const [works, answer, pauses] of [[true, 'active', 0], [false, 'failed: nee', 1]]) {
+    const w = page('<video></video>', { url: 'https://vimeo.com/1', scripts: ['webPiP.js'] });
+    const v = w.document.querySelector('video'); let paused = 0; v.pause = () => { paused++; };
+    Object.defineProperty(v, 'readyState', { value: 4 }); Object.defineProperty(v, 'paused', { value: false });
+    w.HTMLVideoElement.prototype.requestPictureInPicture = () => works ? Promise.resolve() : Promise.reject(new Error('nee'));
+    assert.equal(await w.JoeToepWebPiP.enterIfPlaying(), answer); assert.equal(paused, pauses); w.close();
+  }
+});
 test('creator tools: speed with/without pitch, A–B loop and frame step', () => {
   const w = page('<video></video>', { url: 'https://www.youtube.com/watch?v=x', scripts: ['creatorTools.js'] });
   const v = w.document.querySelector('video');

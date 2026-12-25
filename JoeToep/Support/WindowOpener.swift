@@ -10,15 +10,17 @@ import Foundation
 @MainActor
 enum WindowOpener {
     private(set) static var pending: URL?
+    /// V34.2: kwam de link uit een privétab? Dan hoort hij in het nieuwe venster ook privé te blijven.
+    private(set) static var pendingIsPrivate = false
     static let notification = Notification.Name("nl.tijn.JoeToep.openWindow")
     /// Zet `url` klaar en vraagt het actieve venster om een nieuw venster te openen.
-    static func open(_ url: URL) {
-        pending = url
+    static func open(_ url: URL, isPrivate: Bool = false) {
+        pending = url; pendingIsPrivate = isPrivate
         NotificationCenter.default.post(name: notification, object: nil)
     }
     /// Voor het nieuwe venster: geeft de klaargezette link één keer terug (en wist hem).
-    static func takePending() -> URL? {
-        defer { pending = nil }
-        return pending
+    static func takePending() -> (url: URL, isPrivate: Bool)? {
+        defer { pending = nil; pendingIsPrivate = false }
+        return pending.map { ($0, pendingIsPrivate) }
     }
 }
