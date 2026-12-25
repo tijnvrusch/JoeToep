@@ -178,6 +178,21 @@ test('privacy: "si" and "pp" are only tracking codes on YouTube and Spotify, els
   assert.equal(press('https://nietyoutube.com/a?si=1'), 'https://nietyoutube.com/a?si=1'); p.clean();
 });
 
+// ── linkBridge: "Open in New Tab" bij elke link ───────────────────────────────────────────────────────────
+test('links: a link inside a web component or a drawing is recognised', () => {
+  const posts = [], before = p => { p.w.webkit = { messageHandlers: { joeToepLinks: { postMessage: m => posts.push(m) } } }; };
+  const p = page('<x-kaart></x-kaart><svg><a id="kaart" href="/stad?utm_source=x"><path></path></a></svg><p id="tekst">x</p><a id="mail" href="mailto:a@b.nl">m</a>', { scripts: ['privacyShield'], before });
+  p.install('linkBridge');
+  const root = p.$('x-kaart').attachShadow({ mode: 'open' }); root.innerHTML = '<a href="https://x.nl/a?utm_source=x"><b>Lees verder</b></a>';
+  const menu = el => { p.trusted(el, 'contextmenu'); return posts.at(-1); };
+  assert.deepEqual({ ...menu(root.querySelector('b')) }, { event: 'contextLink', url: 'https://x.nl/a', title: 'Lees verder' });
+  assert.equal(menu(p.$('path')).url, 'https://www.voorbeeld.nl/stad?utm_source=x', 'link in een SVG-kaart');
+  assert.equal(menu(p.$('#tekst')).url, '', 'geen link: het menu biedt niets aan'); assert.equal(menu(p.$('#mail')).url, '');
+  const icon = p.d.createElement('x-icoon'); p.$('#tekst').innerHTML = '<a href="/om">'; p.$('#tekst a').append(icon); icon.attachShadow({ mode: 'open' }).innerHTML = '<i></i>';
+  assert.equal(menu(icon.shadowRoot.firstChild).url, 'https://www.voorbeeld.nl/om', 'web component binnen een gewone link');
+  assert.equal(posts.length, 5); p.clean();
+});
+
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
   let failed = 0;

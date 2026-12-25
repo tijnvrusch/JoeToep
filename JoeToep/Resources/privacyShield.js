@@ -52,8 +52,8 @@
     if (own) try { history.replaceState(history.state, "", own); } catch (_) {}
     // 2) Links: net vóór een klik (pointerdown) de link opschonen. `true` = vóór de site zelf.
     const scrub = e => {
-      const a = e.target?.closest?.("a[href]");
-      if (!a) return;
+      const a = e.composedPath?.().find(n => n.nodeType === 1 && n.matches("a[href]"));   // V34.2: ook in een web component
+      if (!a || typeof a.href !== "string") return;
       const cleaned = clean(a.href);
       if (cleaned) a.href = cleaned;
     };

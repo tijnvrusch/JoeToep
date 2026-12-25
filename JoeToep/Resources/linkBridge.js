@@ -21,10 +21,12 @@
   // betekent dat we luisteren in de "capture"-fase (vroeg, voordat de pagina zelf reageert),
   // zodat we ook events opvangen die de website later zou tegenhouden.
   window.addEventListener('contextmenu', e => {
-    // e.target is het element waarop geklikt is. closest('a[href]') zoekt vanaf dat element
-    // omhoog in de HTML-boom naar de dichtstbijzijnde link (<a> met een href).
-    const link = e.target?.closest?.('a[href]');
-    const href = link ? link.href : '';
+    // We zoeken vanaf het element waarop geklikt is omhoog naar de dichtstbijzijnde link (<a> met een href).
+    // V34.2: in een web component is target alleen het omhulsel; composedPath noemt alle elementen eromheen, ook de link.
+    // Een link in een SVG-tekening geeft geen tekst maar een object: dan het adres zelf afmaken.
+    const link = e.composedPath?.().find(n => n.nodeType === 1 && n.matches('a[href]')) || null;
+    let href = link ? link.href : '';
+    if (typeof href !== 'string') { try { href = new URL(link.getAttribute('href'), document.baseURI).href; } catch (_) { href = ''; } }
     // We sturen alleen echte http(s)-links door, en een titel (max 200 tekens) die we halen
     // uit het title-attribuut, anders aria-label, anders de zichtbare tekst van de link.
     post({ event: 'contextLink', url: /^https?:/i.test(href) ? href : '',
