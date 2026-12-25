@@ -177,9 +177,14 @@ enum FileNames {
         var name = suggested.components(separatedBy: CharacterSet(charactersIn: "/\\:\0").union(.newlines)).joined(separator: "-")
         name = name.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.controlCharacters))
         if name.isEmpty { name = "download" }
-        if name.count > 150 {
-            let ext = (name as NSString).pathExtension
-            name = String(name.prefix(140)) + (ext.isEmpty || ext.count > 8 ? "" : "." + ext)
+        // V34.2: de schijf telt anders dan wij: hooguit 255 tekens met losse accenten, en één emoji telt soms voor elf.
+        // Een lange naam met veel accenten of emoji was niet weg te schrijven, dus mislukte de download.
+        func size(_ s: String) -> Int { s.decomposedStringWithCanonicalMapping.utf16.count }
+        if name.count > 150 || size(name) > 240 {
+            let ext = (name as NSString).pathExtension, end = ext.isEmpty || ext.count > 8 ? "" : "." + ext
+            var stem = name.count > 150 ? String(name.prefix(140)) : String(name.dropLast(end.count))
+            while size(stem + end) > 240, stem.count > 1 { stem.removeLast() }
+            name = stem + end
         }
         guard exists(name) else { return name }
         let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension

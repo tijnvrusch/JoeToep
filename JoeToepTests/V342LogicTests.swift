@@ -70,4 +70,22 @@ final class V342LogicTests: XCTestCase {
         let urls = ["http://192.168.1.1/start", "http://192.168.1.1/wifi", "http://localhost:3000/a", "https://www.nos.nl/x", "http://nos.nl/oud", "https://nas.local:5001/"].map { URL(string: $0)! }
         XCTAssertEqual(NewTabLogic.topSites(urls, limit: 9).map(\.absoluteString), ["http://192.168.1.1", "https://nos.nl", "http://localhost:3000", "https://nas.local:5001"])
     }
+
+    // MARK: 5 — een bestandsnaam past altijd op de schijf
+    func testLongFileNamesFitOnDisk() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(suite); defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for text in ["é", "e\u{301}", "日本語", "👩‍👩‍👧", "ab "] {
+            let raw = String(repeating: text, count: 149 / text.count) + ".pdf"
+            var taken = Set<String>()
+            for _ in 0..<12 {
+                let name = FileNames.unique(raw) { taken.contains($0) }
+                XCTAssertLessThanOrEqual(name.decomposedStringWithCanonicalMapping.utf16.count, 255, text); XCTAssertTrue(name.hasSuffix(".pdf"), name)
+                XCTAssertTrue(taken.insert(name).inserted)
+                #if canImport(Darwin)   // Linux telt bytes
+                XCTAssertNoThrow(try Data([1]).write(to: dir.appendingPathComponent(name)), text)
+                #endif
+            }
+        }
+    }
 }
