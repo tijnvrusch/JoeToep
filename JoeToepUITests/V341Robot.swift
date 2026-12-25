@@ -106,21 +106,42 @@ final class Proefserver: @unchecked Sendable {
     private var klok: TimeInterval = 0
 
     /// Slepen langs punten, elk in zoveel seconden. Hetzelfde punt nog eens = stilhouden. Aan het eind laat de vinger los.
+    /// V34.2: één stap per stuk; de tussenpunten (60 per seconde) maakt XCUITest zelf. Eerder stonden hier 120 stapjes per seconde,
+    /// en wachttijden korter dan ± 0,02 s slaat de simulator over: een veeg van 4 seconden duurde toen 0,3 s en stilhouden gebeurde niet.
     mutating func sleep(_ begin: CGPoint, _ stukken: [(naar: CGPoint, duur: TimeInterval)]) {
-        var pad = [(punt: begin, tijd: klok)], hier = begin
+        var pad = [(punt: begin, tijd: klok)]
         for stuk in stukken {
-            let stappen = max(1, Int((stuk.duur * 120).rounded()))
-            for i in 1...stappen {
-                let deel = Double(i) / Double(stappen)
-                pad.append((CGPoint(x: hier.x + (stuk.naar.x - hier.x) * deel, y: hier.y + (stuk.naar.y - hier.y) * deel), klok + stuk.duur * deel))
-            }
-            klok += stuk.duur; hier = stuk.naar
+            pad.append((stuk.naar, klok + stuk.duur))
+            klok += stuk.duur
         }
         paden.append(pad)
     }
     mutating func tik(_ punt: CGPoint) { sleep(punt, [(punt, 0.05)]) }
+    /// V34.2: een tweede vinger die `na` seconden na het begin neerkomt, terwijl de eerste nog bezig is.
+    mutating func tegelijk(na: TimeInterval, _ doe: (inout Vinger) -> Void) {
+        let straks = klok
+        klok = na; doe(&self); klok = max(klok, straks)
+    }
 
     func speel(file: StaticString = #filePath, line: UInt = #line) throws {
+        let (gelukt, fout) = try opname()()
+        XCTAssertTrue(gelukt, "het gebaar kon niet worden afgespeeld: \(fout?.localizedDescription ?? "onbekend")", file: file, line: line)
+    }
+    /// V34.2: hetzelfde gebaar, maar `intussen` gebeurt terwijl de vinger nog op het scherm ligt (foto, thuisknop, link van buiten).
+    func speel(file: StaticString = #filePath, line: UInt = #line, intussen: () throws -> Void) throws {
+        final class Uitslag: @unchecked Sendable { let klaar = DispatchSemaphore(value: 0); var gelukt = false; var fout: NSError? }
+        struct Doos: @unchecked Sendable { let speel: () -> (Bool, NSError?) }
+        let uitslag = Uitslag(), doos = Doos(speel: try opname())
+        DispatchQueue.global(qos: .userInteractive).async { (uitslag.gelukt, uitslag.fout) = doos.speel(); uitslag.klaar.signal() }
+        try intussen()
+        let eind = Date().addingTimeInterval(20)
+        while uitslag.klaar.wait(timeout: .now()) != .success {
+            guard Date() < eind else { return XCTFail("het gebaar kwam niet af", file: file, line: line) }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        XCTAssertTrue(uitslag.gelukt, "het gebaar kon niet worden afgespeeld: \(uitslag.fout?.localizedDescription ?? "onbekend")", file: file, line: line)
+    }
+    private func opname() throws -> () -> (Bool, NSError?) {
         typealias MaakOpname = @convention(c) (NSObject, Selector, NSString, Int) -> NSObject
         typealias MaakPad = @convention(c) (NSObject, Selector, CGPoint, TimeInterval) -> NSObject
         typealias Beweeg = @convention(c) (NSObject, Selector, CGPoint, TimeInterval) -> Void
@@ -142,9 +163,11 @@ final class Proefserver: @unchecked Sendable {
             unsafeBitCast(vinger.method(for: til), to: Til.self)(vinger, til, pad[pad.count - 1].tijd + 0.001)
             opname.perform(voegToe, with: vinger)
         }
-        var fout: NSError?
-        let gelukt = withUnsafeMutablePointer(to: &fout) { unsafeBitCast(opname.method(for: speelAf), to: Speel.self)(opname, speelAf, $0) }
-        XCTAssertTrue(gelukt, "het gebaar kon niet worden afgespeeld: \(fout?.localizedDescription ?? "onbekend")", file: file, line: line)
+        return {
+            var fout: NSError?
+            let gelukt = withUnsafeMutablePointer(to: &fout) { unsafeBitCast(opname.method(for: speelAf), to: Speel.self)(opname, speelAf, $0) }
+            return (gelukt, fout)
+        }
     }
 }
 
@@ -164,7 +187,8 @@ class V341Robot: XCTestCase {
     @MainActor func kop(_ naam: String) -> XCUIElement { app.staticTexts["Dit is " + naam].firstMatch }
 
     /// Start de app met deze tabs in de losse testopslag en wacht tot de gekozen tab er staat.
-    @MainActor func start(_ namen: [String], gekozen: Int = 0, extra: [String] = [], file: StaticString = #filePath, line: UInt = #line) throws {
+    /// V34.2: `vast` = vastgezette tabs, `ruimtes` = in welke Space elke tab staat (0 = de eerste); de Space van `gekozen` is actief.
+    @MainActor func start(_ namen: [String], gekozen: Int = 0, vast: Set<Int> = [], ruimtes: [Int] = [], extra: [String] = [], balkBlijft: Bool = true, file: StaticString = #filePath, line: UInt = #line) throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Alleen voor de balk van de iPhone")
         continueAfterFailure = false; executionTimeAllowance = 180
         let server = try Proefserver()
@@ -172,12 +196,18 @@ class V341Robot: XCTestCase {
         addTeardownBlock { server.stop(); await MainActor.run { XCUIDevice.shared.orientation = .portrait } }
         XCUIDevice.shared.orientation = .portrait
 
-        struct Tab: Encodable { let id = UUID(); let url: URL; let title: String }
+        struct Tab: Encodable { let id = UUID(); let url: URL; let title: String; var pinned: Bool?; var spaceID: UUID? }
         struct Tabs: Encodable { let tabs: [Tab]; let selectedID: UUID }
-        let tabs = namen.map { Tab(url: server.url($0), title: $0) }
+        struct Ruimte: Encodable { let id = UUID(); let name: String, symbol = "star.fill", color: String }
+        let spaces = zip(["Thuis", "Werk", "Muziek"], ["blue", "green", "red"]).prefix((ruimtes.max() ?? 0) + 1).map { Ruimte(name: $0, color: $1) }
+        let tabs = namen.enumerated().map { Tab(url: server.url($1), title: $1, pinned: vast.contains($0) ? true : nil, spaceID: ruimtes.isEmpty ? nil : spaces[ruimtes[$0]].id) }
+        let aantal = namen.indices.filter { ruimtes.isEmpty || vast.contains($0) || ruimtes[$0] == ruimtes[gekozen] }.count
         let opslag = try JSONEncoder().encode(Tabs(tabs: tabs, selectedID: tabs[gekozen].id)).base64EncodedString()
         app.launchArguments = ["--uitesting", "--live-pages", "--skip-onboarding", "-phoneSimpleBarV29", "YES", "-phoneMediaStripV29", "NO",
                                "-animationSpeedV16", "1.6", "-powerAnimationsOffV27", "NO", "-browserTabsV10", "<data>\(opslag)</data>"] + extra
+        if !ruimtes.isEmpty {
+            app.launchArguments += ["-browserSpacesV26", "<data>\(try JSONEncoder().encode(spaces).base64EncodedString())</data>", "-activeSpaceV26", spaces[ruimtes[gekozen]].id.uuidString]
+        }
         // De laadbalk beweegt zolang er iets laadt; daar hoeft XCUITest niet op te wachten (dat duurt anders tot een minuut per tik).
         let geduld = NSSelectorFromString("setIdleAnimationWaitEnabled:")
         if app.responds(to: geduld) {
@@ -185,8 +215,9 @@ class V341Robot: XCTestCase {
             unsafeBitCast(app.method(for: geduld), to: Zet.self)(app, geduld, false)
         }
         app.launch()
+        guard balkBlijft else { wacht("De pagina hoort te openen", tot: 30, file: file, line: line) { kop(namen[gekozen]).exists }; return }
         staatVoor(namen[gekozen], "na het starten", tot: 30, file: file, line: line)
-        XCTAssertEqual(tabsknop.label, "\(namen.count) tabs", file: file, line: line)
+        XCTAssertEqual(tabsknop.label, "\(aantal) tabs", file: file, line: line)
     }
 
     /// Kijkt steeds opnieuw tot het klopt. Zo niet, dan staat in de melding wat er wél te zien was.
@@ -258,7 +289,7 @@ class V341Robot: XCTestCase {
     // MARK: Beeld
 
     /// Het scherm onder de statusbalk in grijs, één waarde per punt, om twee momenten te vergelijken.
-    @MainActor private func foto() -> [UInt8] {
+    @MainActor func foto() -> [UInt8] {
         let beeld = XCUIScreen.main.screenshot().image, b = Int(beeld.size.width), h = Int(beeld.size.height), statusbalk = 62
         var grijs = [UInt8](repeating: 0, count: b * h)
         grijs.withUnsafeMutableBytes { ruimte in
@@ -267,7 +298,11 @@ class V341Robot: XCTestCase {
         }
         return Array(grijs.dropFirst(statusbalk * b))
     }
-    private func verschil(_ a: [UInt8], _ b: [UInt8]) -> Int { a.count == b.count ? zip(a, b).reduce(0) { $0 + (abs(Int($1.0) - Int($1.1)) > 12 ? 1 : 0) } : .max }
+    func verschil(_ a: [UInt8], _ b: [UInt8]) -> Int { a.count == b.count ? zip(a, b).reduce(0) { $0 + (abs(Int($1.0) - Int($1.1)) > 12 ? 1 : 0) } : .max }
+    /// V34.2: een foto bij de testuitslag bewaren, om zelf te bekijken.
+    @MainActor func plaat(_ naam: String) {
+        let plaat = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); plaat.name = naam; plaat.lifetime = .keepAlways; add(plaat)
+    }
     /// Een foto zodra er niets meer beweegt (schuifbalkje weg, animaties klaar).
     @MainActor func rustigeFoto() -> [UInt8] {
         var vorige = foto()

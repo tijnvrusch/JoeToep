@@ -143,12 +143,13 @@ final class PhoneOverviewStage: UIView {
     func beginDrag() -> Bool {
         guard let workspace, !workspace.showTabGrid, let page = pagePose, phase != .dragging else { return false }
         serial += 1
-        let caught = hero.map { $0.id == workspace.selectedID && $0.page.distance(to: page) < 1 } ?? false
-        if !caught { finish(); setHero(live(workspace.selected, page: page)) }
+        // V34.2: alleen te vangen als de hele pagina erop staat. Een nieuwe-tab-pagina vliegt terug als vervagende kaart; die begint opnieuw.
+        let caught = hero.map { $0.isWhole && $0.id == workspace.selectedID && $0.page.distance(to: page) < 1 } ?? false, busy = phase != .idle
+        if !caught { finish(); setHero(live(workspace.selected, page: page, fresh: busy)) }
         up = 0; dx = 0; residualAt = now
         residual = caught ? (hero?.pose ?? page) - page : OverviewPose()
         roundedAt = caught ? now - 1 : nil
-        if caught { residual.radius -= 55 }
+        if caught { residual.radius -= 55; fade(backdrop, to: 1, 0.1) }   // V34.2: het vlak achter de pagina was al aan het weggaan
         phase = .dragging
         if !caught { quietly { cover.isHidden = false; cover.alpha = 1; backdrop.alpha = 0; pageCover.frame = page.rect; pageCover.alpha = 1 } }
         isHidden = false
@@ -192,7 +193,7 @@ final class PhoneOverviewStage: UIView {
 
     func open() {
         guard phase != .opening, let workspace else { return }
-        let caught = phase != .idle && hero?.id == workspace.selectedID
+        let caught = phase != .idle && hero?.id == workspace.selectedID && hero?.isWhole == true
         if !caught {
             finish()
             guard let page = pagePose else { return }
@@ -285,10 +286,11 @@ final class PhoneOverviewStage: UIView {
         let s = tab.session
         return !s.showsNewTabPage && !s.coversBlankPage && s.problem == nil && !s.isFloating && workspace.split == nil && s.hasPage && s.webView.window != nil
     }
-    private func live(_ tab: BrowserTab, page: OverviewPose) -> OverviewHero {
+    /// `fresh`: er vloog nog iets over het scherm; dan eerst opnieuw tekenen, anders staat dat op de foto.
+    private func live(_ tab: BrowserTab, page: OverviewPose, fresh: Bool = false) -> OverviewHero {
         let live = workspace.map { Self.isLive(tab, $0) } ?? false
         // Altijd ook een foto eronder: valt het live beeld even weg, dan zie je nooit een leeg vlak.
-        let picture = window.flatMap { w in w.resizableSnapshotView(from: convert(page.rect, to: w), afterScreenUpdates: false, withCapInsets: .zero) }
+        let picture = window.flatMap { w in w.resizableSnapshotView(from: convert(page.rect, to: w), afterScreenUpdates: fresh, withCapInsets: .zero) }
         return OverviewHero(id: tab.id, page: page, background: pageCover.backgroundColor, live: live ? tab.session.webView : nil, picture: picture)
     }
     private func setHero(_ new: OverviewHero) { hero?.removeFromSuperview(); hero = new; quietly { addSubview(new) } }
@@ -343,7 +345,7 @@ final class PhoneOverviewStage: UIView {
 /// De zwevende pagina: afgerond kader met daarin de pagina, bovenkant uitgelijnd.
 @MainActor
 private final class OverviewHero: UIView {
-    let id: UUID, page: OverviewPose, isLive: Bool
+    let id: UUID, page: OverviewPose, isLive: Bool, isWhole: Bool   // isWhole: de hele pagina staat erop (levend of als foto)
     private let content = UIView()
     private(set) var flight: OverviewFlight?
     private var takeoff = 0.0, rest: OverviewPose
@@ -353,7 +355,7 @@ private final class OverviewHero: UIView {
         self.id = id; self.page = page; rest = page
         let size = CGSize(width: page.width, height: page.height)
         let mirror = live.flatMap(Self.portal)
-        isLive = mirror != nil
+        isLive = mirror != nil; isWhole = mirror != nil || picture != nil
         super.init(frame: page.rect)
         backgroundColor = background; clipsToBounds = true; layer.cornerCurve = .continuous
         layer.borderWidth = 0.5; layer.borderColor = UIColor(white: 0.5, alpha: 0.25).cgColor
