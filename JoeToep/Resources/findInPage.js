@@ -44,13 +44,20 @@
     }
     return true;
   }
+  // V34.2: kleine letters, maar altijd even lang als het origineel. "İ" wordt er anders twee; dan zat de markering ernaast
+  // of stopte het zoeken met een fout.
+  function fold(text) {
+    const lower = text.toLocaleLowerCase();
+    if (lower.length === text.length) return lower;
+    return text.replace(/[^]/g, c => { const l = c.toLowerCase(); return l.length === 1 ? l : c; });
+  }
   // Zoekt naar "text" in de hele pagina en markeert elke gevonden plek.
   function find(text) {
     clear(); query = String(text || '');
     if (!query || !document.body) return state();
     ensureStyle();
-    // toLocaleLowerCase: alles kleine letters maken zodat het zoeken niet hoofdlettergevoelig is.
-    const needle = query.toLocaleLowerCase();
+    // fold: alles kleine letters maken zodat het zoeken niet hoofdlettergevoelig is.
+    const needle = fold(query);
     // Een TreeWalker loopt door de HTML-boom en levert alleen de knooppunten die je vraagt
     // (hier: tekst-knooppunten, SHOW_TEXT). acceptNode filtert welke tekst-stukjes we
     // meenemen: we slaan scripts, stijlen en invoervelden over, en houden alleen stukjes
@@ -59,7 +66,7 @@
       acceptNode(node) {
         const p = node.parentElement;
         if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|MARK)$/.test(p.tagName)) return NodeFilter.FILTER_REJECT;
-        return node.nodeValue.toLocaleLowerCase().includes(needle) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        return fold(node.nodeValue).includes(needle) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
       }
     });
     // Eerst alle passende tekst-knooppunten verzamelen in een gewone array (tot MAX stuks),
@@ -73,7 +80,7 @@
       // Eén tekst-knooppunt kan de zoekterm meerdere keren bevatten, dus we blijven
       // splitsen tot er geen match meer is.
       while (current && marks.length < MAX) {
-        const pos = current.nodeValue.toLocaleLowerCase().indexOf(needle);
+        const pos = fold(current.nodeValue).indexOf(needle);
         if (pos < 0) break;
         // splitText knipt een tekst-knooppunt in tweeën op positie "pos". "match" is het
         // stuk vanaf de gevonden tekst; daarna knippen we "match" opnieuw af op de lengte

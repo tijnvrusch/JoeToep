@@ -336,6 +336,12 @@ test('find: after closing the search the page has its own text nodes back, also 
   F.find('vandaag'); p.$('#a').removeChild(nodes[2]); F.clear(); assert.equal(p.$('#a').textContent, '12 keer geliked');
   assert.equal(p.d.querySelectorAll('mark').length, 0); p.clean();
 });
+test('find: letters that grow when lowercased do not shift or break the marks', () => {
+  const p = page('<p id="a">İstanbul İİİ kaart</p><p id="b">İİİ x</p>', { scripts: ['findInPage'] }), F = p.w.JoeToepFind;
+  F.find('kaart'); assert.deepEqual([...p.d.querySelectorAll('mark')].map(m => m.textContent), ['kaart']);
+  F.find('x'); assert.equal(p.$('mark').textContent, 'x'); assert.equal(F.find('İstanbul').count, 1); assert.equal(p.$('mark').textContent, 'İstanbul');
+  F.clear(); assert.equal(p.$('#a').textContent, 'İstanbul İİİ kaart'); p.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
