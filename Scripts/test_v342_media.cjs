@@ -38,6 +38,9 @@ function pagina(url = 'https://m.youtube.com/watch?v=fixture1234') {
     v, media: w.JoeToepMedia, druk: (op, waarde) => w.eval(`(${knop})(${JSON.stringify(op)},${waarde})`),
     beeldInBeeld() { v.webkitSetPresentationMode('picture-in-picture'); nu += 5000; },
     verberg() { zichtbaar = 'hidden'; d.dispatchEvent(new w.Event('visibilitychange')); nu += 8000; },
+    // Buiten de pagina om, zoals iOS of de knop van Apple's speler het doet.
+    stopDoorSysteem() { stand.paused = true; meld(v, 'pause'); },
+    speelDoorJou() { stand.paused = false; meld(v, 'play'); meld(v, 'playing'); },
     klok(ms) { nu += ms; }, sluit: () => w.close()
   };
 }
@@ -66,6 +69,18 @@ test('de website zelf mag een video in beeld-in-beeld nog steeds niet stoppen', 
 test('op een site zonder bescherming doen ❚❚ en ▶ het gewoon', () => {
   const p = pagina('https://vimeo.com/1'); assert.equal(p.media, undefined);
   p.druk('pause'); assert.equal(p.v.paused, true); p.druk('play'); assert.equal(p.v.paused, false); p.sluit();
+});
+
+test('speelt de video na een telefoontje weer, dan is de onderbreking voorbij, ook zonder bericht van iOS', () => {
+  const p = pagina(); p.media.setInterrupted(true); p.stopDoorSysteem(); p.klok(60000);
+  p.speelDoorJou(); assert.equal(p.v.paused, false);
+  assert.equal(p.media.diagnostics().interrupted, false);
+  // En daarmee werkt ▶ op het toegangsscherm weer.
+  p.stopDoorSysteem(); p.media.remoteAction('play'); assert.equal(p.v.paused, false); p.sluit();
+});
+test('tijdens een telefoontje start ▶ van buiten de video niet', () => {
+  const p = pagina(); p.media.setInterrupted(true); p.stopDoorSysteem(); p.media.remoteAction('play');
+  assert.equal(p.v.paused, true); p.media.setInterrupted(false, true); assert.equal(p.v.paused, false); p.sluit();
 });
 
 let fout = 0;

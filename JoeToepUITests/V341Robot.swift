@@ -62,14 +62,16 @@ final class Proefserver: @unchecked Sendable {
             let alles = tot + (stuk ?? Data())
             if alles.range(of: Data("\r\n\r\n".utf8)) != nil {
                 let delen = String(decoding: alles, as: UTF8.self).split(separator: " ", maxSplits: 2)
-                self.antwoord(v, delen.count > 1 ? String(delen[1]) : "/")
+                self.antwoord(v, delen.count > 1 ? String(delen[1]) : "/", bereik: Self.bereik(alles))
             } else if klaar || fout != nil { v.cancel() } else { self.lees(v, alles) }
         }
     }
-    private func antwoord(_ v: NWConnection, _ pad: String) {
-        let deel = pad.split(separator: "/").map(String.init), sleutel = deel.count > 1 ? deel[1] : ""
+    private func antwoord(_ v: NWConnection, _ pad: String, bereik: ClosedRange<Int>? = nil) {
+        let deel = (pad.split(separator: "?").first ?? "").split(separator: "/").map(String.init), sleutel = deel.count > 1 ? deel[1] : ""
         switch deel.first {
-        case "p": stuur(v, Self.pagina(sleutel))
+        case "p": bezoeken[sleutel, default: 0] += 1; stuur(v, sleutel.hasPrefix("Film") ? Self.filmpagina(sleutel) : Self.pagina(sleutel))
+        case "film.mp4": stuurFilm(v, bereik)
+        case "meld": noteer(sleutel, URLComponents(string: pad)?.queryItems ?? []); stuur(v, type: "text/plain", Data())
         case "traag": stuur(v, Self.pagina("Traag", extra: "<img src=\"/plaatje/\(sleutel)\" width=40 height=40 alt=\"\">"))
         case "hang": wachtOp(sleutel) { [weak self] in self?.stuur(v, Self.pagina("Hang")) }
         case "plaatje": wachtOp(sleutel) { [weak self] in self?.stuur(v, type: "image/gif", Data(base64Encoded: "R0lGODlhAQABAPAAAP///wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==")!) }
@@ -79,19 +81,71 @@ final class Proefserver: @unchecked Sendable {
     private func wachtOp(_ sleutel: String, _ ga: @escaping () -> Void) {
         if los.contains(sleutel) { ga() } else { wachtenden[sleutel, default: []].append(ga) }
     }
-    private func stuur(_ v: NWConnection, status: String = "200 OK", type: String = "text/html; charset=utf-8", _ inhoud: Data) {
-        let kop = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(inhoud.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+    private func stuur(_ v: NWConnection, status: String = "200 OK", type: String = "text/html; charset=utf-8", extra: String = "", _ inhoud: Data) {
+        let kop = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(inhoud.count)\r\n\(extra)Cache-Control: no-store\r\nConnection: close\r\n\r\n"
         v.send(content: Data(kop.utf8) + inhoud, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in v.cancel() })
     }
+    // MARK: Film (V34.2)
+
+    /// Hoe het met de video van een pagina staat, zoals de pagina het zelf meldde. Zo weet een test het ook als de tab verborgen of dicht is.
+    struct Film { var speelt = false, vol = false, klaar = false, kapot = false; var tijd = 0.0, snelheid = 1.0, volume = 1.0, klok = 0.0, wat = "" }
+    private var meldingen: [String: [Film]] = [:]
+    private var bezoeken: [String: Int] = [:]
+    /// Hoe vaak de pagina is opgehaald: meer dan één keer betekent dat hij opnieuw geladen is.
+    func geladen(_ naam: String) -> Int { rij.sync { bezoeken[naam] ?? 0 } }
+    /// Alles wat de pagina `naam` sinds het begin meldde, oudste eerst.
+    func film(_ naam: String) -> [Film] { rij.sync { meldingen[naam] ?? [] } }
+    private func noteer(_ naam: String, _ velden: [URLQueryItem]) {
+        let g = Dictionary(velden.map { ($0.name, Double($0.value ?? "") ?? 0) }, uniquingKeysWith: { $1 })
+        // De verzoeken kunnen elkaar inhalen; de klok van de pagina bepaalt de volgorde.
+        let nieuw = Film(speelt: g["speelt"] == 1, vol: g["vol"] == 1, klaar: g["klaar"] == 1, kapot: g["kapot"] == 1,
+                         tijd: g["tijd"] ?? 0, snelheid: g["snelheid"] ?? 1, volume: g["volume"] ?? 1, klok: g["klok"] ?? 0,
+                         wat: velden.first { $0.name == "wat" }?.value ?? "")
+        var lijst = meldingen[naam] ?? []
+        lijst.insert(nieuw, at: (lijst.lastIndex { $0.klok <= nieuw.klok }).map { $0 + 1 } ?? 0)
+        meldingen[naam] = lijst
+    }
+    /// Een minuut beeld met een stil geluidsspoor (`StilleFilm.mp4`).
+    private static let film = Bundle(for: V341Robot.self).url(forResource: "StilleFilm", withExtension: "mp4").flatMap { try? Data(contentsOf: $0) } ?? Data()
+    private static func bereik(_ verzoek: Data) -> ClosedRange<Int>? {
+        let tekst = String(decoding: verzoek, as: UTF8.self)
+        guard let regel = tekst.components(separatedBy: "\r\n").first(where: { $0.lowercased().hasPrefix("range:") }),
+              let vraag = regel.split(separator: "=").last else { return nil }
+        let grens = vraag.split(separator: "-", omittingEmptySubsequences: false).map { Int($0.trimmingCharacters(in: .whitespaces)) }
+        guard let van = grens.first ?? nil, van < film.count else { return nil }
+        return van...max(van, min(film.count - 1, (grens.count > 1 ? grens[1] : nil) ?? .max))
+    }
+    /// WebKit vraagt een video in stukken op en speelt hem niet af zonder 206-antwoord.
+    private func stuurFilm(_ v: NWConnection, _ bereik: ClosedRange<Int>?) {
+        guard let bereik else { return stuur(v, type: "video/mp4", extra: "Accept-Ranges: bytes\r\n", Self.film) }
+        stuur(v, status: "206 Partial Content", type: "video/mp4",
+              extra: "Accept-Ranges: bytes\r\nContent-Range: bytes \(bereik.lowerBound)-\(bereik.upperBound)/\(Self.film.count)\r\n", Self.film.subdata(in: bereik.lowerBound..<bereik.upperBound + 1))
+    }
+    private static func filmpagina(_ naam: String) -> Data {
+        pagina(naam, links: false, extra: """
+        <video id="film" playsinline preload="auto" src="/\(naam.hasSuffix("Kapot") ? "bestaatniet" : "film").mp4" style="width:100%"></video>
+        <style>button{font:inherit;padding:14px;margin:6px}</style>
+        <button onclick="film.play().catch(()=>{})">Speel</button><button onclick="film.pause()">Stop</button><button onclick="film.webkitEnterFullscreen()">Groot</button><button onclick="film.currentTime=58">Eind</button>
+        <p id="stand">film stil</p><script>
+        const film = document.getElementById('film'), meld = e => {
+          const speelt = !film.paused && !film.ended;
+          stand.textContent = film.error ? 'film kapot' : film.ended ? 'film klaar' : speelt ? 'film speelt' : 'film stil';
+          fetch(`/meld/\(naam)?speelt=${+speelt}&klaar=${+film.ended}&kapot=${+!!film.error}&vol=${+!!film.webkitDisplayingFullscreen}&tijd=${film.currentTime}&snelheid=${film.playbackRate}&volume=${film.muted ? 0 : film.volume}&klok=${Date.now() / 1000}&wat=${e?.type}`).catch(() => {});
+        };
+        for (const e of ['play', 'playing', 'pause', 'ended', 'error', 'timeupdate', 'seeked', 'ratechange', 'volumechange', 'emptied', 'webkitbeginfullscreen', 'webkitendfullscreen']) film.addEventListener(e, meld);
+        if (film.error) meld();
+        </script>
+        """)
+    }
     /// Een kleine pagina met een eigen kleur en grote links. Bewust weinig tekst: elke regel maakt het uitlezen van het scherm trager.
-    private static func pagina(_ naam: String, extra: String = "") -> Data {
+    private static func pagina(_ naam: String, links toonLinks: Bool = true, extra: String = "") -> Data {
         let tint = naam.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 360 }
         let links = [("volgende", "/p/Vervolg"), ("traag", "/traag/een"), ("hang", "/hang/een"), ("filter", "https://www.youtube.com/shorts/abcdefghijk")]
         return Data("""
         <!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>\(naam)</title>
         <style>body{margin:0;background:hsl(\(tint) 55% 24%);color:#fff;font:20px -apple-system}h1{margin:14px;font-size:30px}
         a{display:block;margin:12px 14px;padding:12px;background:#0004;color:#fff;text-decoration:none}</style>
-        <h1>Dit is \(naam)</h1>\(links.map { "<a href=\"\($0.1)\">\($0.0)</a>" }.joined())\(extra)<div style="height:1500px"></div>
+        <h1>Dit is \(naam)</h1>\((toonLinks ? links : []).map { "<a href=\"\($0.1)\">\($0.0)</a>" }.joined())\(extra)<div style="height:1500px"></div>
         """.utf8)
     }
 }
