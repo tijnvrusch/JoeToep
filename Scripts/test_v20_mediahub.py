@@ -10,6 +10,7 @@ const assert=require('assert');
 const els=[{tagName:'VIDEO',paused:true,ended:false,currentSrc:'x',readyState:4,duration:100,currentTime:5,volume:0.8,muted:false,
  play(){this.paused=false;return Promise.resolve()},pause(){this.paused=true}}];
 global.document={querySelectorAll:()=>els,getElementById:()=>null};
+global.location={hostname:'www.youtube.com',pathname:'/watch'};   // V34.2: de probe kijkt op welke pagina hij is
 Object.defineProperty(globalThis,'navigator',{configurable:true,value:{mediaSession:{metadata:{title:'Song',artist:'Band',artwork:[{src:'a.jpg'}]}}}});
 const probe=()=>(%s);
 let o=JSON.parse(probe()); assert.equal(o.p,false); assert.equal(o.t,'Song'); assert.equal(o.i,'a.jpg');
