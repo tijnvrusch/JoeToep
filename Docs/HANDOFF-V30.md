@@ -86,3 +86,10 @@
 - **Overzicht (iPhone)**: `Models/OverviewMath.swift` (formules) en `Views/PhoneOverview.swift`. De pagina is een losse laag ("held") met een live spiegel (`_UIPortalView`, terugval op een foto). `finish()` ruimt altijd alles op. Alleen `showTabGrid` veranderen is genoeg; `gridChanged` start de vlucht. Weggelaten: vaag raster en buurtabs tijdens het vegen.
 - **Robottests**: `JoeToepUITests/V341PhoneTests.swift` (eigen webserver, vergelijkt ook echte beeldpunten). Op Tijns Mac startten de testrunner en de app in stand "T" (gepauzeerd); `kill -CONT` op beide hielp. Op GitHub speelt dat niet.
 - **Les**: `end(after:)` in `PhoneOverview` hoogt `serial` op. Vergelijk in zo'n blok dus nooit met een eerder bewaard nummer; daardoor bleef de zwevende laag eens over de pagina liggen.
+
+## V34.2 — tussenstand 25-12-2026 (niet uitgebracht)
+- **34.1** staat klaar op `test/v34.1` (81146a0). Uitbrengen zodra de Xcode-jobs van run 51759044005 groen zijn: `main` vooruit, branch `versie/v34.1`, iPhone met `auto_rebuild_eifoon.sh --force`.
+- **34.2** staat op `werk/v34.2` (alleen lokaal): twaalf fouten opgelost, `V342CoreTests` 15/15 en `npm test` groen. De volledige Mac-suite is na deze reparaties **niet** afgerond: hij hing in `V29FeatureTests/testAttachmentFromServerIsDownloadedAndPageStays`, dat naar de echte map Downloads schrijft. De reparatie daarvoor (`FileDownloads.folder` tijdelijk maken in tests) zit ongetest in `agent2/mac`.
+- Nog samen te voegen: `agent2/scripts` (30 commits), `agent2/opslag` (7), `agent2/media` (3), `agent2/mac` (2), `agent2/tabs` (1). Een commit "TUSSENSTAND" is onaf en ongetest: eerst nalezen, bouwen en testen. In `agent2/tabs` waren meerdere tests rood.
+- Daarna: versie 34.2.0 (61), CHANGELOG, nieuwe UI-testklassen in `build.yml`, alle tests, CI.
+- Houd minstens 3 GB schijfruimte vrij en laat hooguit twee bouwmappen tegelijk bestaan.
