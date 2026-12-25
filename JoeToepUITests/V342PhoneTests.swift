@@ -45,6 +45,8 @@ final class V342PhoneTests: V341Robot {
     @MainActor private func balkVerdwijnt(_ kant: CGVector, file: StaticString = #filePath, line: UInt = #line) throws {
         try start(["Appel", "Banaan"], extra: ["-autoHideModeV20", "always", "-autoHideDelayV20", "4"], balkBlijft: false)
         wacht("De balk hoort zich te verbergen", tot: 15, file: file, line: line) { !tabsknop.exists }
+        // De kop bestaat al terwijl het donkere vlak van het laden er nog overheen ligt.
+        wacht("De pagina hoort zichtbaar te zijn", tot: 5, file: file, line: line) { let f = foto(); return f.filter { $0 > 40 }.count > f.count / 2 }
         let zonder = rustigeFoto(); plaat("zonder balk")
         balkTerug(file: file, line: line)
         let pil = midden(adres), daar = CGPoint(x: pil.x + kant.dx, y: pil.y + kant.dy)

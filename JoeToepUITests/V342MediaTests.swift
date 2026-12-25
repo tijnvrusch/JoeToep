@@ -155,7 +155,12 @@ final class V342MediaTests: V341Robot {
     // MARK: - Ingebouwde proefspeler (gedraagt zich als YouTube)
 
     /// `fs=1 pip=0 play=1`: wat JoeToep zelf denkt dat de zichtbare tab doet.
-    @MainActor private var proef: String { let e = app.staticTexts["debug.state"].firstMatch; return e.exists ? e.label : "-" }
+    /// De stand van de tab die je ziet. Een verborgen tab ligt een stukje opzij; de robot ziet hem ook (VoiceOver niet).
+    @MainActor private var proef: String {
+        let alle = app.staticTexts.matching(identifier: "debug.state").allElementsBoundByIndex, rand = app.frame.width
+        if alle.count < 2 { return alle.first?.label ?? "-" }
+        return alle.map { ($0.label, abs($0.frame.maxX - rand)) }.min { $0.1 < $1.1 }?.0 ?? "-"
+    }
     @MainActor private var staand: Bool { app.frame.width < app.frame.height }
     @MainActor private var minispeler: XCUIElement { app.descendants(matching: .any)["phone.miniPlayer"].firstMatch }
     @MainActor private func draai(_ stand: UIDeviceOrientation, wacht seconden: TimeInterval = 0) {
@@ -176,7 +181,11 @@ final class V342MediaTests: V341Robot {
         app.launch()
         let speel = app.webViews.buttons["Play test video"].firstMatch
         XCTAssertTrue(speel.waitForExistence(timeout: 25), "de proefspeler hoort te laden", file: file, line: line); speel.tap()
-        wacht("De proefvideo hoort te spelen (\(proef))", file: file, line: line) { proef.contains("play=1") }
+        let eind = Date().addingTimeInterval(10)
+        while !proef.contains("play=1"), Date() < eind { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        if !proef.contains("play=1") {
+            plaat("speelt niet"); XCTFail("De proefvideo hoort te spelen; het was \(proef). Logboek: \(app.staticTexts["debug.lifecycle"].firstMatch.label)", file: file, line: line)
+        }
     }
     /// Een toestand die een tel lang niet meer verandert.
     @MainActor private func blijft(_ doel: String, _ na: String, tot: TimeInterval = 8, file: StaticString = #filePath, line: UInt = #line) {

@@ -94,7 +94,7 @@ final class FileDownloads: NSObject, ObservableObject {
     func retry(_ item: FileDownload) {
         guard let url = item.source, let web = BrowserWorkspace.active?.selected.session.webView else { return }
         // V34.2: in de lijst laten staan. Zonder verbinding begint hij niet eens, en dan was hij gewoon verdwenen.
-        if let i = items.firstIndex(where: { $0.id == item.id }) { items[i].state = .running; items[i].progress = 0; items[i].error = nil }
+        if let i = items.firstIndex(where: { $0.id == item.id }) { items[i].state = .running; items[i].progress = 0; items[i].error = nil; items[i].path = "" }   // zonder pad: op die plek kan intussen een ander bestand staan
         web.startDownload(using: URLRequest(url: url)) { [weak self] in self?.adopt($0, from: BrowserWorkspace.active?.selected.session, again: item) }
     }
     /// Alleen het bestand van deze download zelf (na een mislukking is er geen).

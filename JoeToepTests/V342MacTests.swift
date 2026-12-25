@@ -254,7 +254,7 @@ final class V342MacPageTests: V342MacCase {
                 let name = path + " › " + item.title, mask = item.keyEquivalentModifierMask
                 if !item.keyEquivalent.isEmpty {
                     let key = "\(mask.rawValue)+\(item.keyEquivalent)"
-                    if let first = seen[key] { double.append("\(first) = \(name)") } else { seen[key] = name }
+                    if let first = seen[key] { if first != name { double.append("\(first) = \(name)") } } else { seen[key] = name }   // macOS zet soms zelf twee keer "Start Dictation" neer
                 } else if !mask.isEmpty && mask != .command { lost.append(name) }
                 if let sub = item.submenu { walk(sub, name) }
             }
@@ -449,6 +449,16 @@ final class V342MacDownloadTests: V342MacCase {
         _ = await TabSleeper.shared.sleep(tab, in: ws, force: true); try await Task.sleep(for: .seconds(1)); server.finishDownloads()
         await until(10, "klaar") { item("traag6")?.state != .running }
         XCTAssertEqual(item("traag6")?.state, .done, item("traag6")?.error ?? "")
+    }
+    /// Een afgebroken download van gisteren, en jij hebt intussen zelf een goed bestand met die naam: opnieuw proberen mag dat nooit wissen.
+    func testRetryNeverDeletesAnotherFileWithTheSameName() async throws {
+        let server = try MacPages()
+        let ws = workspace(); _ = await start(ws, server, "traag9"); server.finishDownloads()
+        await until(15, "klaar") { item("traag9")?.state == .done }
+        let goed = try XCTUnwrap(item("traag9")); XCTAssertEqual(files, ["traag9.zip"])
+        server.stop(); BrowserWorkspace.active = ws
+        downloads.retry(goed); await until(15, "mislukt") { item("traag9")?.state == .failed }
+        XCTAssertEqual(files, ["traag9.zip"], "het bestand dat er al stond is weg")
     }
     func testPrivateDownloadIsNotRemembered() async throws {
         let server = try MacPages(); defer { server.stop() }
