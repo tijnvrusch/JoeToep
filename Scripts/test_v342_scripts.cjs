@@ -127,7 +127,7 @@ function media(p, defaults = {}) {
   VE.webkitEnterFullscreen = function () { setMode(this, 'fullscreen'); }; VE.webkitExitFullscreen = function () { setMode(this, 'inline'); };
   return { s, send, setMode,
     /// Het systeem (geen script, geen klik) start of pauzeert: belletje, AirPods uit, knoppen van Apple's speler.
-    systemPlay: v => { const st = s(v); if (st.paused) { st.paused = false; send(v, 'play', 'playing'); } },
+    systemPlay: v => { const st = s(v); if (st.ended) { st.ended = false; st.time = 0; } if (st.paused) { st.paused = false; send(v, 'play', 'playing'); } },
     systemPause: v => { const st = s(v); if (!st.paused) { st.paused = true; send(v, 'timeupdate', 'pause'); } },
     /// Laat de tijd lopen met een `timeupdate` per kwart seconde, tot het einde van de video.
     async run(v, ms) {
@@ -521,6 +521,91 @@ test('all: strange documents give no errors: no body, no head, no video, svg, xh
     p.close();
   }
   assert.deepEqual([...wrong], []);
+});
+
+// ── Berichten naar Swift ─────────────────────────────────────────────────────────────────────────────────
+const bridge = (() => {
+  const code = swift('Support/WebBridgeEvent.swift');
+  const names = /enum Name: String \{ case ([^}]+)\}/.exec(code)[1].split(',').map(s => s.trim());
+  const fields = Object.fromEntries([...code.matchAll(/d\["(\w+)"\] as\? (\w+)/g)].map(m => [m[1], m[2]]));
+  return { names, fields };
+})();
+/// Zou Swift dit bericht precies zo lezen als het bedoeld is? `as? Int` van 3,5 of `as? Bool` van "ja" geeft daar stil 0 of false.
+function checkMessage(m) {
+  const good = { String: v => typeof v === 'string', Bool: v => typeof v === 'boolean', Int: v => Number.isSafeInteger(v), Double: v => typeof v === 'number' && Number.isFinite(v) };
+  assert.ok(bridge.names.includes(m.event), 'Swift kent het bericht niet: ' + m.event);
+  assert.ok(m.documentID && m.documentID.length <= 80, 'documentID');
+  for (const [k, v] of Object.entries(m)) { assert.ok(bridge.fields[k], `Swift leest het veld ${k} niet`); assert.ok(good[bridge.fields[k]](v), `${m.event}.${k} = ${v} is geen ${bridge.fields[k]}`); }
+}
+test('all: the names of the messages in the scripts and in Swift are the same', () => {
+  const sent = [...read('playerBridge').matchAll(/emit\("(\w+)"/g)].map(m => m[1]);
+  assert.deepEqual([...new Set(sent)].sort(), [...bridge.names].sort()); assert.ok(Object.keys(bridge.fields).length >= 14, 'velden uit Swift gelezen');
+  const links = new Set(['linkBridge', 'boosts'].flatMap(n => [...read(n).matchAll(/event: '(\w+)'/g)].map(m => m[1])));
+  const handler = swift('Browser/WebSession.swift');
+  assert.ok(links.size >= 3); for (const name of links) assert.ok(name === 'contextLink' || handler.includes(`"${name}"`), 'WebSession.swift behandelt ' + name + ' niet');
+});
+
+// ── Willekeurige reeksen ────────────────────────────────────────────────────────────────────────────────
+const random = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+async function randomWalk(seed, mobile, steps) {
+  const rnd = random(seed), pickOne = list => list[Math.floor(rnd() * list.length)], log = [];
+  const p = everything({ mobile }), m = p.media; let seen = 'visible', checked = 0, video = 0;
+  Object.defineProperty(p.w.Document.prototype, 'visibilityState', { configurable: true, get: () => seen });
+  p.install1(); p.fire(p.d, 'DOMContentLoaded'); p.fire(p.w, 'load'); await p.advance(2000);
+  const v = () => p.$('video.html5-main-video') || p.$('video'), root = p.$('#movie_player');
+  const tap = () => { p.trusted(v(), 'pointerdown', { button: 0 }); p.trusted(v(), 'pointerup', { button: 0 }); };
+  const actions = {
+    play: () => { tap(); v().play(); }, pause: () => { tap(); v().pause(); }, sitePlay: () => { v().play(); }, sitePause: () => v().pause(),
+    systemPause: () => m.systemPause(v()), systemPlay: () => m.systemPlay(v()),
+    seek: () => { v().currentTime = rnd() * 700; }, seekEnd: () => { v().currentTime = 599.9; }, rate: () => { v().playbackRate = pickOne([0.25, 0.5, 1, 1.25, 2]); },
+    volume: () => { v().volume = rnd(); }, mute: () => { v().muted = !v().muted; }, buffer: () => { m.s(v()).ready = 2; m.send(v(), 'waiting'); }, buffered: () => { m.s(v()).ready = 4; m.send(v(), 'canplay', 'playing'); },
+    run: () => m.run(v(), 250 + rnd() * 6000), wait: () => p.advance(rnd() * 4000),
+    navigate: () => {
+      p.fire(p.d, 'yt-navigate-start'); p.w.history.pushState(null, '', pickOne(['/', '/watch?v=', '/shorts/', '/results?search_query=x&v=']) + 'video' + String(++video).padStart(6, '0'));
+      Object.assign(m.s(v()), { time: 0, duration: pickOne([12, 300, 900, Infinity]), ended: false }); m.send(v(), 'emptied', 'durationchange', 'loadedmetadata'); p.fire(p.d, 'yt-navigate-finish');
+    },
+    replace: () => { const old = v(), playing = !old.paused; const next = replaceVideo(p); if (m.s(old).mode !== 'inline') m.setMode(old, 'inline'); m.systemPause(old); if (playing) next.play(); },
+    fullscreen: () => mobile ? v().webkitEnterFullscreen() : p.d.fullscreenElement ? p.d.exitFullscreen() : root.requestFullscreen(),
+    inline: () => { if (mobile) m.setMode(v(), 'inline'); else p.trusted(v(), 'keydown', { key: 'Escape' }, 'KeyboardEvent'); },
+    pip: () => m.setMode(v(), m.s(v()).mode === 'picture-in-picture' ? 'inline' : 'picture-in-picture'),
+    hide: () => { seen = 'hidden'; p.fire(p.d, 'visibilitychange'); }, show: () => { seen = 'visible'; p.fire(p.d, 'visibilitychange'); },
+    ad: () => root.classList.toggle('ad-showing'), key: () => p.trusted(v(), 'keydown', { key: pickOne([' ', 'k', 'f', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) }, 'KeyboardEvent'),
+    wheel: () => p.trusted(v(), 'wheel', { deltaX: rnd() * 200 - 100, deltaY: rnd() * 40 - 20 }, 'WheelEvent'),
+    sponsor: () => p.w.JoeToepSponsorBlock.set(new URL(p.w.location.href).searchParams.get('v') || 'x', [seg('sponsor', rnd() * 100, 100 + rnd() * 900), seg('hook', 0, 300), seg('music_offtopic', 50, 60), seg('selfpromo', 5, 40)], { once: rnd() < 0.5 }),
+    loop: () => p.w.JoeToepCreator.setLoopPoint(pickOne(['a', 'b'])), noLoop: () => p.w.JoeToepCreator.clearLoop(), speed: () => p.w.JoeToepCreator.setRate(pickOne([0.5, 1, 4]), true),
+    remote: () => p.w.JoeToepMedia.remoteAction(pickOne(['play', 'pause'])), handoff: () => p.w.JoeToepMedia.beginAutomaticHandoff(), back: () => p.w.JoeToepMedia.returnToApp(pickOne([true, false, 'origin']))
+  };
+  const names = Object.keys(actions);
+  const check = () => {
+    p.clean();
+    for (; checked < p.posts.length; checked++) checkMessage(p.posts[checked]);
+    const el = v(), s = m.s(el), last = p.posts.filter(x => x.event === 'state').at(-1);
+    const { documentID, ...now } = p.w.JoeToepBridge.state(), { event, documentID: _, ...told } = last;
+    assert.deepEqual(told, { ...now }, 'laatste bericht aan de app is bijgewerkt');
+    // Een gedempt voorbeeldfilmpje in een overzicht telt bewust niet als spelen (V29).
+    const page = /^\/(watch|shorts)/.test(p.w.location.pathname);
+    if (page || !el.muted) assert.deepEqual([told.playing, told.muted, told.pip], [!el.paused && !el.ended, el.muted || el.volume === 0, s.mode === 'picture-in-picture'], 'bericht aan de app klopt met de video');
+    assert.ok(s.rate >= 0.25 && s.rate <= 16 && s.volume >= 0 && s.volume <= 1 && s.time >= 0 && s.time <= Math.min(s.duration, 1e9), JSON.stringify(s));
+    assert.ok(p.scriptTimers < 40, p.scriptTimers + ' timers'); finiteDeep(p.w.JoeToepCreator.state()); finiteDeep(p.w.JoeToepMedia.sourceInfo());
+    if (!mobile) assert.equal(p.d.documentElement.hasAttribute('data-joetoep-instantfs'), p.w.JoeToepInstantFS.active(), 'fullscreen in de pagina en in de app');
+  };
+  try {
+    for (let i = 1; i <= steps; i++) {
+      const name = pickOne(names); log.push(name); await actions[name](); await p.advance(60); check();
+      if (i % 20) continue;
+      // Rustpunt: advertentie voorbij, app zichtbaar, en jij pauzeert. Dan blijft het stil, wat er ook aan voorafging.
+      log.push('(rust)'); root.classList.remove('ad-showing'); seen = 'visible'; p.fire(p.d, 'visibilitychange'); await p.advance(6000);
+      assert.ok(m.s(v()).rate <= 4, `na een advertentie nog op ${m.s(v()).rate}x`);
+      if (v().paused) { tap(); v().play(); await p.advance(1500); assert.equal(v().paused, false, 'jouw klik op afspelen werkt'); }
+      await p.advance(6000); if (!v().paused) { m.systemPause(v()); await p.advance(4000); assert.equal(v().paused, true, 'AirPods uit of een knop van Apple: ook die pauze blijft staan'); tap(); v().play(); await p.advance(500); }
+      tap(); v().pause(); await p.advance(20_000); check(); assert.equal(v().paused, true, 'jouw pauze blijft staan');
+    }
+  } catch (e) { throw new Error(`SEED=${seed} ${mobile ? 'iPhone' : 'Mac'}, stap ${log.length}: ${e.message}\nlaatste stappen: ${log.slice(-25).join(' ')}`); }
+  finally { p.close(); }
+}
+test('all: random sequences keep video, page and app in step', async () => {
+  const seeds = process.env.SEED ? [Number(process.env.SEED)] : Array.from({ length: Number(process.env.WALKS || 12) }, (_, i) => 3420 + i);
+  for (const seed of seeds) for (const [, mobile] of sides) await randomWalk(seed, mobile, 200);
 });
 
 (async () => {
