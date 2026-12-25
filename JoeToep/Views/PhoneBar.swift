@@ -190,12 +190,10 @@ struct PhoneBar: View {
                 feedback += 1
             })
         // V34.1: het systeem brak het gebaar af (melding, telefoontje); dan komt onEnded niet.
-        .onChange(of: touching) { _, now in
-            guard !now, grip.axis != .undecided else { return }
-            if grip.follows { PhoneOverview.shared.abort() }
-            if grip.axis == .sideways { PhoneTabSwipe.shared.cancel(); drag = .zero }
-            grip.reset()
-        }
+        .onChange(of: touching) { _, now in if !now { letGo() } }
+        // V34.2: de pil verdwijnt onder je vinger vandaan (balk verbergt zich, zoekbalk van een widget): dan komt geen van beide,
+        // en bleef de pagina verkleind of half opzij staan.
+        .onDisappear { letGo() }
         .contextMenu {
             if let url = session.currentURL {
                 Button { Clipboard.copy(url) } label: { Label("Copy Link", systemImage: "link") }
@@ -208,6 +206,14 @@ struct PhoneBar: View {
                 }
             } label: { Label("Paste and Go", systemImage: "doc.on.clipboard") }
         }
+    }
+
+    /// Het gebaar is weg zonder einde: de pagina gaat terug naar haar plek.
+    private func letGo() {
+        guard grip.axis != .undecided else { return }
+        if grip.follows { PhoneOverview.shared.abort() }
+        if grip.axis == .sideways { PhoneTabSwipe.shared.cancel(); drag = .zero }
+        grip.reset()
     }
 
     private var tabsButton: some View {

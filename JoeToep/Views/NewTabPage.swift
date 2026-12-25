@@ -612,9 +612,9 @@ struct NewTabPage: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 18))
-                Text(title).font(.caption2)
+                Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(width: 76, height: 56)
+            .frame(maxWidth: 76).frame(height: 56)   // V34.2: vijf keer 76 maakte de hele pagina breder dan een iPhone
             .background(card(radius: 12))
         }
         .buttonStyle(.plain)
