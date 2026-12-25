@@ -22,7 +22,9 @@
     }
     if (node.nodeType !== 1) return;
     const tag = node.localName;
-    if (SKIP.has(tag) || node.hidden || node.getAttribute('aria-hidden') === 'true' || node.getAttribute('data-joetoep')) return;
+    // V34.2: sommige sites (vaak gemeenten en scholen) zetten de hele pagina in één <form>. Daar staat dan gewone tekst in.
+    const wholePage = tag === 'form' && node.querySelector('h1, article, main, [role="main"]');
+    if ((SKIP.has(tag) && !wholePage) || node.hidden || node.getAttribute('aria-hidden') === 'true' || node.getAttribute('data-joetoep')) return;
     const block = BLOCK.test(tag);
     if (block) out.parts.push('\n');
     for (const child of node.childNodes) {

@@ -375,6 +375,12 @@ test('boosts: a site that keeps removing our stylesheet cannot freeze the tab', 
   const q = page('', { scripts: ['boosts'] }); q.w.JoeToepBoosts.apply({ enabled: true, css: 'p{color:red}', site: 'voorbeeld.nl' }); q.fire(q.d, 'DOMContentLoaded');
   for (let i = 0; i < 60; i++) { q.$('#joetoep-boost-style').remove(); await q.advance(5000); assert.ok(q.$('#joetoep-boost-style'), `keer ${i}`); } q.clean();
 });
+test('assistant: a page that sits inside one big form is still readable', () => {
+  const p = page('<form id="aspnetForm"><h1>Openingstijden</h1><p>Wij zijn maandag open.</p></form>', { scripts: ['pageReader'] });
+  assert.equal(p.w.JoeToepPageReader.extract(5000).text, 'Openingstijden\nWij zijn maandag open.');
+  const q = page('<p>Artikel.</p><form><label>Schrijf je in</label><input><button>Ja</button></form>', { scripts: ['pageReader'] });
+  assert.equal(q.w.JoeToepPageReader.extract(5000).text, 'Artikel.', 'een gewoon formulier blijft weg'); p.clean(); q.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
