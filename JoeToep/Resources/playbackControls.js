@@ -384,6 +384,11 @@
   ['fullscreenchange', 'webkitfullscreenchange'].forEach(t => document.addEventListener(t, () => { if (rateBeforePress != null) setTimeout(releaseHold, 0); }));
   window.addEventListener('blur', () => { if (rateBeforePress != null) releaseHold(); });
   window.addEventListener('mouseup', () => { pressTarget = null; setTimeout(() => { rateBeforePress = null; }, 0); }, true);
+  // V34.2: een veeg over het scherm eindigt zonder mouseup. De snelheid van dat moment bleef dan onthouden, en kwam
+  // later terug zodra je de app verliet (video gepauzeerd), over de snelheid heen die je intussen had gekozen.
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, e => {
+    if (e.isTrusted) { pressTarget = null; setTimeout(() => { rateBeforePress = null; }, 0); }
+  }, true);
 
   // Dubbelklik op de video of klik op YouTube's fullscreen-knop: als YouTube het niet zelf kan, doen wij het.
   window.addEventListener('dblclick', e => {

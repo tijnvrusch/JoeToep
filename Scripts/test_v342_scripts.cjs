@@ -409,6 +409,20 @@ test('media: after a video was replaced in PiP, the next PiP still survives the 
   assert.equal(await run(false), false, 'zonder voorgeschiedenis speelt hij door'); assert.equal(await run(true), false, 'en na een vervangen video ook');
 });
 
+// ── playbackControls ────────────────────────────────────────────────────────────────────────────────────
+test('controls: a swipe over the player does not bring back an old speed later', async () => {
+  const p = page(player, { url: YT, prefix: phone }), m = media(p); p.install('mediaCompatibility', 'playbackControls'); const v = p.$('video'); v.play(); await p.advance(500);
+  // Een veeg of scroll op een aanraakscherm eindigt met pointercancel of pointerup, zonder mouseup.
+  for (const end of ['pointercancel', 'pointerup']) {
+    m.s(v).rate = 1; p.trusted(v, 'pointerdown', { button: 0 }); await p.advance(80); p.trusted(v, end, { button: 0 }); await p.advance(500);
+    v.playbackRate = 1.75; v.pause(); await p.advance(2000); p.fire(p.w, 'blur'); await p.advance(500);
+    assert.equal(v.playbackRate, 1.75, `na ${end}: jouw nieuwe snelheid blijft`);
+  }
+  // Wél herstellen: ingedrukt houden = 2x, en de app gaat weg voordat je loslaat.
+  m.s(v).rate = 1; p.trusted(v, 'pointerdown', { button: 0 }); await p.advance(600); v.playbackRate = 2; v.pause(); p.fire(p.w, 'blur'); await p.advance(500);
+  assert.equal(v.playbackRate, 1); p.clean();
+});
+
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
   let failed = 0;
