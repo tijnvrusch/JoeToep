@@ -486,6 +486,42 @@ test('all: 100 videos in a row without reloading leave no listeners, observers o
     await p.advance(60_000); assert.deepEqual(count(), before, side); p.clean(); p.close();
   }
 });
+const SITE = 'https://www.voorbeeld.nl/pagina';
+/// Doet op een pagina van alles wat een bezoeker en de app kunnen doen; geen enkel script mag daar een fout van geven.
+async function poke(p) {
+  p.install1(); p.fire(p.d, 'DOMContentLoaded'); p.fire(p.w, 'load'); await p.advance(3000);
+  const target = p.$('video') || p.d.body || p.d.documentElement;
+  for (const [type, init, Kind] of [['pointerdown', { button: 0 }], ['mousedown', { button: 0, detail: 1 }], ['pointerup', { button: 0 }], ['mouseup', { button: 0 }], ['click', { button: 0, detail: 1 }], ['dblclick', { button: 0, detail: 2 }], ['contextmenu', {}],
+    ...['f', '/', ' ', 'k', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape'].map(key => ['keydown', { key }, 'KeyboardEvent']), ['wheel', { deltaX: 40 }, 'WheelEvent']]) p.trusted(target, type, init, Kind || 'MouseEvent');
+  for (const type of ['timeupdate', 'loadedmetadata', 'durationchange', 'pause', 'play', 'playing', 'ended', 'seeked', 'ratechange', 'volumechange', 'webkitbeginfullscreen', 'webkitendfullscreen', 'webkitpresentationmodechanged']) p.fire(target, type, { bubbles: false });
+  for (const type of ['blur', 'focus', 'resize', 'orientationchange', 'pagehide', 'pageshow', 'popstate']) p.fire(p.w, type);
+  for (const type of ['visibilitychange', 'fullscreenchange', 'yt-navigate-finish', 'yt-page-data-updated', 'joetoep-media-state', 'joetoep-presentation-state', 'joetoep-instantfs-exit']) p.fire(p.d, type);
+  const w = p.w, call = (name, ...todo) => { for (const f of todo) if (w[name]) f(w[name]); };
+  call('JoeToepFind', a => a.find('tekst'), a => a.next(), a => a.previous(), a => a.clear());
+  call('JoeToepPageReader', a => a.extract(2000)); call('JoeToepCreator', a => a.setLoopPoint('a'), a => a.setRate(1.5, true), a => a.step(1), a => finiteDeep(a.state(), 'JoeToepCreator.state'));
+  call('JoeToepBoosts', a => a.apply({ enabled: true, css: 'p{}', site: 'x' }), a => a.startZap(), a => a.stopZap());
+  call('JoeToepMedia', a => a.sourceInfo(), a => a.enterPiP?.(), a => a.fullscreen?.(), a => a.beginAutomaticHandoff(), a => a.remoteAction('pause'), a => a.remoteAction('play'), a => a.returnToApp(true));
+  call('JoeToepSponsorBlock', a => a.set('dQw4w9WgXcQ', [seg('sponsor', 1, 20)], sponsorOptions), a => a.clear());
+  await p.advance(10_000);
+}
+test('all: strange documents give no errors: no body, no head, no video, svg, xhtml, about:blank', async () => {
+  const pages = {
+    'geen body': { prepare: p => p.d.body.remove() }, 'geen head': { prepare: p => p.d.head.remove() }, 'geen head en body': { prepare: p => { p.d.head.remove(); p.d.body.remove(); } },
+    'geen video': { html: '<p>tekst</p>' }, 'losse audio': { html: '<p>tekst</p><audio></audio>' }, 'drie videos': { html: '<video></video><p>tekst</p><video></video><video></video>' },
+    'frameset': { whole: '<html><frameset cols="50%,50%"><frame><frame></frameset></html>' },
+    'svg': { whole: '<svg xmlns="http://www.w3.org/2000/svg"><a href="/x"><text>tekst</text></a></svg>', contentType: 'image/svg+xml' },
+    'xml': { whole: '<feed xmlns="http://www.w3.org/2005/Atom"><title>tekst</title></feed>', contentType: 'application/xml' },
+    'xhtml': { whole: '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body><p>tekst</p><video></video></body></html>', contentType: 'application/xhtml+xml' }
+  };
+  const wrong = new Set();
+  for (const [side, mobile] of sides) for (const [name, { prepare, ...options }] of Object.entries(pages)) for (const url of [YT, SITE, 'about:blank']) {
+    const p = everything({ mobile, url, ...options }); prepare?.(p);
+    try { await poke(p); } catch (e) { p.errors.push(e); }
+    for (const e of p.errors) wrong.add(`${side}, ${name}, ${url}: ${e?.message} ${/<anonymous>:\d+/.exec(e?.stack)?.[0]}`);
+    p.close();
+  }
+  assert.deepEqual([...wrong], []);
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));

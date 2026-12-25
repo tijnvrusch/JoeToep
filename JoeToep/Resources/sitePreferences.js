@@ -60,7 +60,7 @@
         }
       } catch (_) {}
     }
-    document.documentElement.style.colorScheme = 'dark';
+    if (document.documentElement.style) document.documentElement.style.colorScheme = 'dark';   // V34.2: een RSS-feed van YouTube is XML en heeft geen style
     // Eén <style>-element hergebruiken/aanmaken voor onze eigen CSS-regels.
     let style = document.getElementById('joetoep-preferences');
     if (!style) { style = document.createElement('style'); style.id = 'joetoep-preferences'; (document.head || document.documentElement).append(style); }
