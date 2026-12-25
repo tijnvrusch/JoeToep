@@ -60,7 +60,14 @@
   let watcher = null;
   function watch() {
     if (watcher || typeof MutationObserver !== 'function') return;
-    watcher = new MutationObserver(() => { if (config.enabled && config.css && !(style && style.isConnected)) ensureStyle(); });
+    // V34.2: ruimt de site zelf ook meteen elke onbekende stijl op, dan bleven die twee eindeloos bezig en hing de tab.
+    // Daarom hooguit tien keer per seconde; bij de volgende wijziging in <head> proberen we het weer.
+    let since = 0, times = 0;
+    watcher = new MutationObserver(() => {
+      if (!config.enabled || !config.css || (style && style.isConnected)) return;
+      if (Date.now() - since > 1000) { since = Date.now(); times = 0; }
+      if (++times <= 10) ensureStyle();
+    });
     watcher.observe(document.documentElement, { childList: true });
     if (document.head) watcher.observe(document.head, { childList: true });
   }

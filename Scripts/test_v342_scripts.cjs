@@ -364,6 +364,17 @@ test('fullscreen: when a site removes the fullscreen element, the window leaves 
   assert.equal(p.d.documentElement.hasAttribute('data-joetoep-instantfs'), false, 'de app moet het horen, ook als de site zelf niets navraagt');
   assert.equal(signals, 2); assert.equal(changes, 2); assert.equal(p.w.JoeToepInstantFS.active(), false); p.clean();
 });
+test('boosts: a site that keeps removing our stylesheet cannot freeze the tab', async () => {
+  const p = page('', { scripts: ['boosts'] }); let removed = 0;
+  p.w.JoeToepBoosts.apply({ enabled: true, css: 'p{color:red}', site: 'voorbeeld.nl' }); p.fire(p.d, 'DOMContentLoaded');
+  // De site ruimt onbekende stijlen op zodra ze verschijnen (na 5000 keer houden we de test zelf tegen).
+  new p.w.MutationObserver(() => { const s = p.$('#joetoep-boost-style'); if (s && removed < 5000) { removed++; s.remove(); } }).observe(p.d.head, { childList: true });
+  p.$('#joetoep-boost-style').remove(); await p.advance(3000);
+  assert.ok(removed < 100, `${removed}x heen en weer in 3 seconden`); p.clean();
+  // En een site die het maar af en toe doet, krijgt hem altijd terug.
+  const q = page('', { scripts: ['boosts'] }); q.w.JoeToepBoosts.apply({ enabled: true, css: 'p{color:red}', site: 'voorbeeld.nl' }); q.fire(q.d, 'DOMContentLoaded');
+  for (let i = 0; i < 60; i++) { q.$('#joetoep-boost-style').remove(); await q.advance(5000); assert.ok(q.$('#joetoep-boost-style'), `keer ${i}`); } q.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
