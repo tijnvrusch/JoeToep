@@ -229,10 +229,11 @@ final class PhoneOverviewStage: UIView {
         guard let old else { finish(); return }
         let mine = serial
         // De echte kaart staat eronder al klaar; kort overvloeien vangt elk klein verschil op.
-        fade(old, to: 0, 0.14, delay: 0.03)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self] in
-            old.removeFromSuperview()
-            if let self, self.serial == mine, self.phase == .idle { self.finish() }
+        // Pas vervagen als SwiftUI de kaart heeft kunnen tekenen; is de app druk, dan blijft de pagina zolang staan (geen gat).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self, self.serial == mine else { return }
+            self.fade(old, to: 0, 0.14)
+            self.end(after: 0.18) { [weak self] in self?.finish() }
         }
     }
 
@@ -248,7 +249,7 @@ final class PhoneOverviewStage: UIView {
         var face: UIView?
         if running == nil, let card { face = window.resizableSnapshotView(from: convert(CGRect(x: card.rect.minX, y: card.rect.minY, width: card.width, height: card.height - 18), to: window), afterScreenUpdates: false, withCapInsets: .zero) }
         if running == nil { finish() }
-        serial += 1; let mine = serial
+        serial += 1
         hub.hiddenCard = nil; hub.prepared = false; stopLink()
         oldGrid?.removeFromSuperview()
         quietly {
@@ -272,7 +273,7 @@ final class PhoneOverviewStage: UIView {
         if !live { fade(flying, to: 0, 0.16, delay: 0.16); fade(pageCover, to: 0, 0.02, delay: 0.14) }
         CATransaction.flush()
         end(after: flying.duration) { [weak self] in
-            guard let self, self.serial == mine else { return }
+            guard let self else { return }   // end() bewaakt zelf al of er intussen iets nieuws begon
             // Intussen een andere tab (link van buiten)? Dan zacht in plaats van in één keer.
             if live, workspace.selectedID != flying.id { self.pageCover.alpha = 0; self.fade(flying, to: 0, 0.15); self.end(after: 0.15) { self.finish() } } else { self.finish() }
         }

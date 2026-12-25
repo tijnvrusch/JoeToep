@@ -310,6 +310,22 @@ final class V341PhoneTests: V341Robot {
         try openOverzicht()
         kaart("Banaan").tap(); staatVoor("Banaan", "Na een tik op de eigen kaart")
     }
+    /// Na Done mag de zwevende pagina niet blijven liggen: de volgende tab moet er precies zo uitzien als zonder overzicht.
+    /// Knoppen uitlezen is hier niet genoeg (die liggen er gewoon onder), dus dit vergelijkt het beeld.
+    @MainActor func testNaKlaarBlijftErNietsOverDePaginaLiggen() throws {
+        try start(["Appel", "Banaan"])
+        let pil = midden(adres)
+        func opzij(_ dx: CGFloat, naar naam: String) throws {
+            var vinger = Vinger()
+            vinger.sleep(CGPoint(x: pil.x - dx / 2, y: pil.y), [(CGPoint(x: pil.x + dx / 2, y: pil.y), 0.15)]); try vinger.speel()
+            staatVoor(naam, "Na opzij vegen")
+        }
+        try opzij(-130, naar: "Banaan"); let banaan = rustigeFoto()
+        try opzij(130, naar: "Appel"); let appel = rustigeFoto()
+        tabsknop.tap(); verwacht(.overzicht, "Na een tik op de tabsknop")
+        klaarknop.tap(); staatVoor("Appel", "Na Done"); zelfdeBeeld(appel, "Na Done")
+        try opzij(-130, naar: "Banaan"); zelfdeBeeld(banaan, "Na Done en een andere tab")
+    }
     /// Tien keer open en dicht zonder ergens op te wachten. Daarna staat de goede tab er en reageert alles.
     @MainActor func testTienKeerSnelOpenEnDicht() throws {
         try start(["Appel", "Banaan", "Citroen"])
