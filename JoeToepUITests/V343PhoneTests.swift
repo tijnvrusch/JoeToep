@@ -128,7 +128,8 @@ final class V343PhoneTests: V341Robot {
         try start(["Appel"], extra: stilleStem); menu("Reader View"); wacht("Uitleg") { app.staticTexts["No article found"].exists }; XCTAssertFalse(lezer.exists); staatVoor("Appel", "Daarna")
     }
     @MainActor func testVoorlezenPauzerenEnStoppen() throws {
-        try start(["Artikel", "Banaan"], extra: stilleStem); XCTAssertFalse(app.buttons["phone.media"].exists, "zonder geluid geen mediaknop")
+        // Het tempo van een vorige keer wordt onthouden; hier vast beginnen op gewoon.
+        try start(["Artikel", "Banaan"], extra: stilleStem + ["-readerVoiceRateV343", "1"]); XCTAssertFalse(app.buttons["phone.media"].exists, "zonder geluid geen mediaknop")
         menu("Read Aloud"); wacht("Hij leest voor", tot: 12) { luister.exists && luister.label == "Pause reading" }; plaat("voorlezen")
         wacht("De mediaknop hoort erbij") { app.buttons["phone.media"].exists }
         luister.tap(); wacht("Pauze") { luister.label == "Continue reading" }; luister.tap(); wacht("Verder") { luister.label == "Pause reading" }

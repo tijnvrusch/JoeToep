@@ -2,6 +2,7 @@
 import Network
 import WebKit
 import XCTest
+import MediaPlayer
 @testable import JoeToep
 
 /// V34.3 — voor later, ongedaan maken, leesweergave en voorlezen in de echte app-onderdelen (met een stille stem).
@@ -194,6 +195,18 @@ final class V343FeatureTests: XCTestCase {
         voice.pause(); try await Task.sleep(for: .seconds(2)); XCTAssertEqual(voice.index, 2); XCTAssertEqual(voice.state, .paused)
         voice.resume(); voice.setRate(2); await until(30, "tot het eind") { voice.state == .idle }
     }
+    /// Wat het vergrendelscherm laat zien: meteen de titel, bij pauze stil, bij een privétab geen titel, na afloop niets.
+    func testTheLockScreenFollowsTheVoice() {
+        UserDefaults.standard.set(true, forKey: "testQuietVoiceV343"); defer { UserDefaults.standard.removeObject(forKey: "testQuietVoiceV343") }
+        func shown(_ key: String) -> Any? { MPNowPlayingInfoCenter.default().nowPlayingInfo?[key] }
+        let voice = ReaderVoice(), open = WebSession(), hidden = WebSession(privateMode: true); defer { voice.stop(); open.closeTab(); hidden.closeTab() }
+        voice.start(["Een lange eerste alinea die nog wel even duurt.", "Twee."], title: "Mijn artikel", in: open)
+        XCTAssertEqual(shown(MPMediaItemPropertyTitle) as? String, "Mijn artikel"); XCTAssertEqual(shown(MPNowPlayingInfoPropertyPlaybackRate) as? Double, 1)
+        voice.pause(); XCTAssertEqual(shown(MPNowPlayingInfoPropertyPlaybackRate) as? Double, 0)
+        voice.start(["Een lange eerste alinea die nog wel even duurt.", "Twee."], title: "Geheim", in: hidden)
+        XCTAssertEqual(shown(MPMediaItemPropertyTitle) as? String, "JoeToep")
+        voice.stop(); XCTAssertNil(MPNowPlayingInfoCenter.default().nowPlayingInfo)
+    }
     func testStrangeInputIsHarmless() {
         let (voice, engine, session, _) = reading(["", "", "tekst", ""], from: 99); XCTAssertEqual(voice.state, .idle); XCTAssertTrue(engine.said.isEmpty)
         voice.start([], title: "", in: session); XCTAssertEqual(voice.state, .idle)
@@ -267,7 +280,7 @@ final class V343FeatureTests: XCTestCase {
         let s = try await open(story); defer { s.closeTab() }
         s.toggleReader(); await until(5, "open") { s.isReaderActive }
         let texts = await ask(s, "JoeToepReader.texts()") as? [String]
-        XCTAssertEqual(texts?.count, 7); XCTAssertEqual(texts?.first, "De titel"); XCTAssertTrue(texts?[1].hasPrefix("Alinea 1.") == true)
+        XCTAssertEqual(texts?.count, 7); XCTAssertEqual(texts?.first, "De titel"); XCTAssertTrue(texts?.dropFirst().first?.hasPrefix("Alinea 1.") == true)
         let engine = Mute(), voice = ReaderVoice(engine: engine); voice.start(texts ?? [], from: 2, title: "t", in: s)
         await until(3, "oplichten") { (await self.ask(s, "document.querySelector('#joetoep-reader [data-jt-now]')?.textContent.slice(0, 9)") as? String) == "Alinea 2." }
         voice.stop(); await until(3, "weer weg") { (await self.ask(s, "document.querySelectorAll('[data-jt-now]').length") as? Int) == 0 }

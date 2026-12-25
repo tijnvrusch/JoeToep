@@ -92,7 +92,7 @@ import NaturalLanguage
         if system { claimControls() }
         state = .speaking
         say(min(max(first, 0), parts.count - 1))
-        MediaHub.shared.voiceChanged()
+        if isActive { publish() }   // meteen, anders blijft het vergrendelscherm de hele eerste alinea leeg
     }
     func toggle() { switch state { case .speaking: pause(); case .paused: resume(); case .idle: break } }
     func pause() {
