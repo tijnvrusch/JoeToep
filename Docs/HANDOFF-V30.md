@@ -95,5 +95,9 @@
 - **Tabgroepen en gesloten tabs** zijn van alle vensters samen (`TabGroupStore.didChange`, `closedTabs` naar vensters met dezelfde store).
 - **Lezen van opslag** gaat via `SafeDecode`: één kapot onderdeel valt weg, de rest blijft. **Adressen** via `AddressRules` (nooit `queryItems` terugschrijven: dat verandert %2B en %2F).
 - **Mac-tests nooit rechtstreeks met `xcodebuild` op Tijns Mac**: zelfde bundel-id = zelfde opslag als de echte app. Gebruik een eigen id (xcconfig met `PRODUCT_BUNDLE_IDENTIFIER = nl.tijn.JoeToepMacTest`). `WidgetShared.isTesting` houdt de gedeelde widgetmap dicht en `FileDownloads.testFolder` de map Downloads.
+- **Vegen over de balk** (`PhoneBar`): "stilgehouden" meten met `value.time` van het gebaar, nooit met `Date()`; is de hoofddraad druk, dan lijkt een snelle veeg anders stilstand. In `onEnded` eerst de laatste stand doorgeven.
+- **Minispeler** (`PhoneNowPlaying`): PiP-stand rechtstreeks aan de tab vragen; `PlayingTabs.inPiP` loopt één beeld achter.
+- **Voorproefjes van YouTube's startpagina** zijn geen afspelende video: zelfde regel in `playerBridge.js` (`isFeedPreview`) en `MediaHub.probeScript`.
+- **Robottests**: XCUITest ziet ook verborgen tabs (`accessibilityHidden`); lees `debug.state` van de zichtbare tab. De eerste start na installeren krijgt soms de testinstellingen niet mee; `nogEensAlsDatMoet` start dan opnieuw.
 - **Bekende grens**: loopt de klok van een apparaat minuten voor, dan kan een net gesloten tab op alle apparaten terugkomen ("nieuwste wint").
 - **Schijf**: houd minstens 3 GB vrij; een bouwmap is 0,5–0,8 GB.
