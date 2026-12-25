@@ -147,6 +147,17 @@ test('privacy: the own site of a tracking company still loads its own scripts', 
   assert.equal(addScript(q, 'https://static.hotjar.com/c/hotjar-1.js').isConnected, false, 'een naam die erop lijkt telt niet');
   p.clean(); q.clean();
 });
+test('privacy: a page that waits for a tracker gets "failed" instead of waiting forever', async () => {
+  const p = page('', { scripts: ['privacyShield'] });
+  const wait = how => new Promise(resolve => { const s = p.d.createElement('script'); s.src = 'https://www.googletagmanager.com/gtm.js'; s.onerror = () => resolve('error'); s.onload = () => resolve('load');
+    if (how === 'appendChild') p.d.head.appendChild(s); else p.d.head.insertBefore(s, null); });
+  for (const how of ['appendChild', 'insertBefore']) {
+    let answer = 'nog niets'; wait(how).then(a => { answer = a; });
+    assert.equal(answer, 'nog niets', 'net als bij een echt verzoek nooit meteen'); await p.advance(50);
+    assert.equal(answer, 'error', how);
+  }
+  p.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));

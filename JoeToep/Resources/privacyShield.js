@@ -68,8 +68,11 @@
     const originalAppend = Node.prototype.appendChild;
     const originalInsert = Node.prototype.insertBefore;
     const guard = node => (node?.tagName === "SCRIPT" || node?.tagName === "IMG" || node?.tagName === "IFRAME") && node.src && isBlocked(node.src);
-    Node.prototype.appendChild = function (node) { return guard(node) ? node : originalAppend.call(this, node); };
-    Node.prototype.insertBefore = function (node, ref) { return guard(node) ? node : originalInsert.call(this, node, ref); };
+    // V34.2: sommige sites wachten tot zo'n script klaar is ("onload" of "onerror") voor ze verdergaan. Er kwam nooit iets
+    // en de pagina bleef hangen. Nu krijgt hij hetzelfde bericht als bij een script dat niet geladen kan worden.
+    const refuse = node => { if (node.tagName === "SCRIPT") setTimeout(() => node.dispatchEvent(new Event("error")), 0); return node; };
+    Node.prototype.appendChild = function (node) { return guard(node) ? refuse(node) : originalAppend.call(this, node); };
+    Node.prototype.insertBefore = function (node, ref) { return guard(node) ? refuse(node) : originalInsert.call(this, node, ref); };
     // "Beacons" (stille meldingen bij het verlaten van een pagina) naar trackers: negeren.
     const originalBeacon = navigator.sendBeacon?.bind(navigator);
     if (originalBeacon) navigator.sendBeacon = (url, data) => isBlocked(url) ? true : originalBeacon(url, data);
