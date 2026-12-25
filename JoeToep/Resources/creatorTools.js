@@ -29,6 +29,7 @@
   const onTime = e => {
     const m = e.target;
     if (!loop || m !== media() || !sameVideo(m)) return;
+    if (loop.b - loop.a < 0.1) return;   // V34.2: A op het allerlaatste moment gezet: er is niets te herhalen, alleen eindeloos te springen
     if (m.currentTime >= loop.b || m.currentTime < loop.a - 0.25) m.currentTime = loop.a;
   };
   window.addEventListener("timeupdate", onTime, true);

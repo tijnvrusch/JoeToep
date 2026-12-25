@@ -316,6 +316,11 @@ test('creator: a loop belongs to one video and does not follow you to the next',
   await m.run(v, 1000); assert.ok(m.s(v).time < 5, 'een advertentie loopt gewoon door');
   Object.assign(m.s(v), { time: 33, duration: 600 }); p.$('#movie_player').classList.remove('ad-showing'); await m.run(v, 2000); assert.ok(m.s(v).time < 32, 'terug bij de eerste video loopt hij weer'); p.clean();
 });
+test('creator: Set A at the very end does not jump around endlessly', async () => {
+  const p = page(player, { url: YT }), m = media(p, { time: 600, ended: true }), v = p.$('video'); p.install('creatorTools');
+  p.w.JoeToepCreator.setLoopPoint('a'); const before = m.s(v).seeks; p.fire(v, 'timeupdate'); await p.advance(2000);
+  assert.ok(m.s(v).seeks - before <= 1, `${m.s(v).seeks - before} sprongen in 2 seconden`); p.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
