@@ -258,8 +258,11 @@ final class MediaHub: ObservableObject {
     const e=m.find(x=>!x.paused&&!x.ended)||m.slice().sort((a,b)=>(b.duration||0)-(a.duration||0))[0];
     const yt=document.getElementById('movie_player');
     if(!e)return 0;
-    if(op==='play'){e.play&&e.play().catch(()=>{});}
-    else if(op==='pause'){m.forEach(x=>{try{x.pause()}catch(_){}});}
+    // V34.2: eerst via JoeToepMedia. Een kale pause()/play() ziet de afspeelbescherming aan voor een opdracht van de website
+    // en houdt ze tegen zodra de video in beeld-in-beeld of in een verborgen tab staat.
+    const eigen=o=>{try{return !!window.JoeToepMedia?.remoteAction(o)}catch(_){return false}};
+    if(op==='play'){if(!eigen('play'))e.play&&e.play().catch(()=>{});}
+    else if(op==='pause'){eigen('pause');m.forEach(x=>{try{x.pause()}catch(_){}});}
     else if(op==='mute'){e.muted=!e.muted;if(yt&&yt.isMuted){try{e.muted?yt.mute():yt.unMute()}catch(_){}}}
     else if(op==='volume'){const v=Math.max(0,Math.min(1,val));e.volume=v;e.muted=v===0;
       if(yt&&yt.setVolume){try{yt.setVolume(Math.round(v*100));v===0?yt.mute():yt.unMute()}catch(_){}}}
