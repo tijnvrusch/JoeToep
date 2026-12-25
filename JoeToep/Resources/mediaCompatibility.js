@@ -354,6 +354,7 @@
     // Verlaat de video PiP net nu (was hij in PiP, en is hij dat nu niet meer)?
     const leavingPiP = !isPiP(v) && lastPiPVideo === v;
     if (isPiP(v) && lastPiPVideo !== v) {
+      pipSince = 0;   // V34.2: tijd van een vorige video die in PiP uit de pagina verdween; anders telt deze meteen als "al lang in PiP"
       pipOrigin = lastMode;
       if (!platform && (pageFullscreen() || pageFullscreenAt === Infinity || Date.now() - pageFullscreenAt < 2500)) pipOrigin = "fullscreen";
     }

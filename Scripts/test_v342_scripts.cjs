@@ -393,6 +393,21 @@ test('media: after a video was replaced in fullscreen, taking out your AirPods s
   m.systemPause(b); await p.advance(2000);
   assert.equal(b.paused, true, 'JoeToep startte hem weer, hard door de luidspreker'); p.clean();
 });
+test('media: after a video was replaced in PiP, the next PiP still survives the pause of the system', async () => {
+  const run = async before => {
+    // Op de Mac: een ander venster ervoor zetten maakt de pagina onzichtbaar, en JoeToep start dan zelf PiP.
+    let seen = 'visible'; const look = value => { seen = value; p.fire(p.d, 'visibilitychange'); };
+    const p = page(player, { url: YT, prefix: 'window.JOETOEP_NATIVE_HOST=true;' }), m = media(p);
+    Object.defineProperty(p.w.Document.prototype, 'visibilityState', { configurable: true, get: () => seen });
+    p.install('mediaCompatibility'); await p.advance(5000);
+    let v = p.$('video');
+    if (before) { v.play(); await p.advance(100); m.setMode(v, 'picture-in-picture'); await p.advance(9000); const next = replaceVideo(p); m.setMode(v, 'inline'); v = next; }
+    v.play(); await m.run(v, 5000); look('hidden'); await p.advance(150);
+    assert.equal(m.s(v).mode, 'picture-in-picture'); m.systemPause(v); await p.advance(400);
+    p.clean(); return v.paused;
+  };
+  assert.equal(await run(false), false, 'zonder voorgeschiedenis speelt hij door'); assert.equal(await run(true), false, 'en na een vervangen video ook');
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
