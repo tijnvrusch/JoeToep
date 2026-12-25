@@ -322,6 +322,21 @@ test('creator: Set A at the very end does not jump around endlessly', async () =
   assert.ok(m.s(v).seeks - before <= 1, `${m.s(v).seeks - before} sprongen in 2 seconden`); p.clean();
 });
 
+// ── findInPage: de pagina krijgt precies terug wat er stond ───────────────────────────────────────────────
+test('find: after closing the search the page has its own text nodes back, also when it changed them meanwhile', () => {
+  const p = page('<p id="a"></p><p id="b">x</p>', { scripts: ['findInPage'] }), F = p.w.JoeToepFind;
+  // Zoals React het doet: losse stukjes tekst naast elkaar, en de pagina onthoudt elk stukje.
+  const nodes = ['12', ' likes, veel likes', ' vandaag'].map(t => p.d.createTextNode(t)); p.$('#a').append(...nodes);
+  assert.equal(F.find('likes').count, 2);
+  assert.equal(F.find('like').count, 2, 'letter weggehaald: opnieuw zoeken'); F.clear();
+  assert.deepEqual([...p.$('#a').childNodes].map(n => nodes.indexOf(n)), [0, 1, 2], 'dezelfde knooppunten, niet samengevoegd');
+  assert.equal(p.$('#a').textContent, '12 likes, veel likes vandaag');
+  F.find('likes'); nodes[1].nodeValue = ' keer geliked'; F.clear();
+  assert.equal(p.$('#a').textContent, '12 keer geliked vandaag', 'wat de pagina intussen neerzette blijft staan');
+  F.find('vandaag'); p.$('#a').removeChild(nodes[2]); F.clear(); assert.equal(p.$('#a').textContent, '12 keer geliked');
+  assert.equal(p.d.querySelectorAll('mark').length, 0); p.clean();
+});
+
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
   let failed = 0;
