@@ -23,8 +23,11 @@ enum WidgetShared {
     static let commandNotification = "nl.tijn.JoeToep.widgetCommand"
     static let urlScheme = "joetoep"
 
-    static var container: URL? { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) }
-    static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
+    /// V34.2: tijdens tests blijft de gedeelde map dicht. De testapp heeft een eigen bundel-id, maar dezelfde App Group:
+    /// hij overschreef anders de widgets van de echte app en voerde de opdrachten uit die daar klaarstonden.
+    static let isTesting = NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("XCTest") }
+    static var container: URL? { isTesting ? nil : FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) }
+    static var defaults: UserDefaults? { isTesting ? nil : UserDefaults(suiteName: appGroup) }
 
     static func load() -> WidgetSnapshot? {
         guard let url = container?.appendingPathComponent(snapshotFile),
