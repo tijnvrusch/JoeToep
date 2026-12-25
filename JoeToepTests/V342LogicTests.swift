@@ -54,4 +54,14 @@ final class V342LogicTests: XCTestCase {
         XCTAssertEqual(next.restore(lifetime: 2 * 86_400, now: now)?.tabs.compactMap { $0.url?.host }, ["nu.nl"])
         XCTAssertEqual(next.loadClosed().compactMap { $0.url?.host }, ["oud.nl", "ouder.nl", "eerder.nl"], "net als tabs die tijdens het gebruik verlopen")
     }
+
+    // MARK: 3 — volgcodes weghalen laat de rest van het adres heel
+    func testCleaningAnAddressKeepsTheRestAsItWas() {
+        for (raw, clean) in [("https://x.nl/?sig=a%2Bb%2Fc%3D%3D&utm_source=mail", "https://x.nl/?sig=a%2Bb%2Fc%3D%3D"),
+                             ("https://www.google.com/search?q=C%2B%2B&gclid=1", "https://www.google.com/search?q=C%2B%2B"),
+                             ("https://x.nl/?u=https%3A%2F%2Fy.nl%2F%3Fa%3D1%26b%3D2&fbclid=9#kop", "https://x.nl/?u=https%3A%2F%2Fy.nl%2F%3Fa%3D1%26b%3D2#kop"),
+                             ("https://x.nl/?utm_medium=a", "https://x.nl/"), ("https://x.nl/?a+b=1", "https://x.nl/?a+b=1")] {
+            XCTAssertEqual(TrackingParameters.clean(URL(string: raw)!).absoluteString, clean)
+        }
+    }
 }
