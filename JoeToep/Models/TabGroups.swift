@@ -30,9 +30,7 @@ struct TabGroup: Codable, Identifiable, Equatable, Sendable {
 enum TabGroupStore {
     static let key = "tabGroupsV21"
     static func load() -> [TabGroup] {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              let groups = try? JSONDecoder().decode([TabGroup].self, from: data) else { return [] }
-        return groups
+        SafeDecode.list(TabGroup.self, UserDefaults.standard.data(forKey: key)) ?? []   // V34.2
     }
     static func save(_ groups: [TabGroup]) {
         if let data = try? JSONEncoder().encode(groups) { UserDefaults.standard.set(data, forKey: key) }

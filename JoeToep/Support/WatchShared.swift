@@ -25,7 +25,7 @@ struct WatchDeviceState: Codable, Equatable, Identifiable, Hashable {
     func livePosition(at now: Date = Date()) -> Double? {
         guard let time else { return nil }
         guard playing else { return time }
-        let t = time + now.timeIntervalSince(updated) * (rate ?? 1)
+        let t = time + max(0, now.timeIntervalSince(updated)) * (rate ?? 1)   // V34.2: de klok daar kan voorlopen
         if let duration, duration > 0 { return min(t, duration) }
         return t
     }
@@ -53,7 +53,7 @@ struct WatchSpotifyState: Codable, Equatable, Hashable {
 
     func livePosition(at now: Date = Date()) -> Double {
         guard playing else { return position }
-        return min(duration > 0 ? duration : .infinity, position + now.timeIntervalSince(updated))
+        return min(duration > 0 ? duration : .infinity, position + max(0, now.timeIntervalSince(updated)))   // V34.2
     }
 }
 
@@ -104,6 +104,6 @@ enum WatchLink {
 
 func watchClock(_ t: Double?) -> String {
     guard let t, t.isFinite else { return "" }
-    let s = Int(max(0, t))
+    let s = Int(min(max(0, t), 3_599_999))   // V34.2: een kapotte pagina meldt soms een onmogelijk getal
     return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
 }

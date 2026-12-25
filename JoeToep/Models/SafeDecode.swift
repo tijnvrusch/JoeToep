@@ -8,6 +8,9 @@ enum SafeDecode {
         let value: T?
         init(from decoder: Decoder) { value = try? T(from: decoder) }
     }
+    /// Een plek in een video, in seconden. Onmogelijke waarden worden nil: naar een heel getal omzetten crasht, en één
+    /// oneindige tijd hield het bewaren van alle tabs tegen.
+    static func seconds(_ t: Double?) -> Double? { t.flatMap { $0 >= 0 && $0 < 1e9 ? $0 : nil } }
     /// nil = er staat niets, of het is helemaal geen lijst.
     static func list<T: Decodable>(_ type: T.Type = T.self, _ data: Data?) -> [T]? {
         data.flatMap { try? JSONDecoder().decode([Item<T>].self, from: $0) }?.compactMap(\.value)

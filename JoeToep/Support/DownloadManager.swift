@@ -168,8 +168,7 @@ final class DownloadManager: NSObject, ObservableObject {
     // MARK: Opslag + sync
 
     private func load() {
-        guard let data = try? Data(contentsOf: indexURL),
-              let saved = try? JSONDecoder().decode([DownloadItem].self, from: data) else { return }
+        guard let saved = SafeDecode.list(DownloadItem.self, try? Data(contentsOf: indexURL)) else { return }   // V34.2
         // Onderbroken downloads (app gestopt) → mislukt, met "opnieuw"-knop.
         items = saved.map { item in
             var item = item

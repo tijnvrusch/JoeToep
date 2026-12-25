@@ -39,17 +39,23 @@ final class BrowserLibrary: ObservableObject {
         history = Self.load(Self.historyKey, defaults)
     }
     private static func load(_ key: String, _ defaults: UserDefaults) -> [LibraryItem] {
-        guard let data = defaults.data(forKey: key), let items = try? JSONDecoder().decode([LibraryItem].self, from: data) else { return [] }
-        return items
+        SafeDecode.list(LibraryItem.self, defaults.data(forKey: key)) ?? []
     }
     private func persist() {
         saveTask?.cancel()
         saveTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
             guard let self, !Task.isCancelled else { return }
-            if let data = try? JSONEncoder().encode(self.bookmarks) { self.defaults.set(data, forKey: Self.bookmarksKey) }
-            if let data = try? JSONEncoder().encode(self.history) { self.defaults.set(data, forKey: Self.historyKey) }
+            self.flush()
         }
+    }
+    /// V34.2: wat nog wacht nu meteen opslaan (app sluit of gaat naar de achtergrond). Wie binnen 0,6 s na een nieuwe
+    /// bladwijzer afsloot was hem kwijt, en net gewiste geschiedenis stond er dan weer.
+    func flush() {
+        guard saveTask != nil else { return }
+        saveTask?.cancel(); saveTask = nil
+        if let data = try? JSONEncoder().encode(bookmarks) { defaults.set(data, forKey: Self.bookmarksKey) }
+        if let data = try? JSONEncoder().encode(history) { defaults.set(data, forKey: Self.historyKey) }
     }
 
     func isBookmarked(_ url: URL?) -> Bool {
@@ -90,11 +96,18 @@ final class BrowserLibrary: ObservableObject {
         persist()
     }
 
-    static func same(_ a: URL, _ b: URL) -> Bool { withoutTimestamp(a).absoluteString == withoutTimestamp(b).absoluteString }
+    static func same(_ a: URL, _ b: URL) -> Bool { a == b || key(a) == key(b) }
+    /// Tot V34.1 werd elk adres bij het bewaren opnieuw gecodeerd (%2F werd /). Zo vergelijken herkent ook die bladwijzers nog.
+    private static func key(_ url: URL) -> String {
+        let clean = withoutTimestamp(url)
+        guard var parts = URLComponents(url: clean, resolvingAgainstBaseURL: false), let items = parts.queryItems else { return clean.absoluteString }
+        parts.queryItems = items
+        return parts.string ?? clean.absoluteString
+    }
+    /// V34.2: alleen bij YouTube. Op andere sites horen `t`, `start` en `feature` bij de pagina: een bladwijzer naar een onderwerp
+    /// op een forum (viewtopic.php?t=123) opende anders iets heel anders.
     static func withoutTimestamp(_ url: URL) -> URL {
-        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let items = parts.queryItems else { return url }
-        let filtered = items.filter { !["t", "start", "pp", "si", "feature"].contains($0.name) }
-        parts.queryItems = filtered.isEmpty ? nil : filtered
-        return parts.url ?? url
+        guard NavigationPolicy.isYouTubeHost((url.host ?? "").lowercased()) else { return url }
+        return AddressRules.removing(from: url) { ["t", "start", "pp", "si", "feature"].contains($0) }
     }
 }

@@ -671,7 +671,7 @@ final class WebSession: NSObject, ObservableObject {
     static func url(_ url: URL, at time: Double) -> URL {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         var items = (parts.queryItems ?? []).filter { $0.name != "t" && $0.name != "start" }
-        if time >= 1 { items.append(URLQueryItem(name: "t", value: "\(Int(time.rounded(.down)))s")) }
+        if time >= 1, let time = SafeDecode.seconds(time) { items.append(URLQueryItem(name: "t", value: "\(Int(time.rounded(.down)))s")) }
         parts.queryItems = items.isEmpty ? nil : items
         return parts.url ?? url
     }

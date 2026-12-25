@@ -508,7 +508,7 @@ final class BrowserWorkspace: ObservableObject {
         if massRemoval { TabSyncService.shared.note("mass close from \(snapshot.originName): only tombstoned tabs closed") }
         // 5. Vastpinnen + volgorde (privé-tabs blijven achteraan staan).
         for remote in snapshot.tabs { tabs.first { $0.id == remote.id }?.pinned = remote.pinned }
-        let order = Dictionary(uniqueKeysWithValues: diff.order.enumerated().map { ($1, $0) })
+        let order = Dictionary(diff.order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })   // V34.2: dubbele tab crashte
         let sorted = tabs.sorted { (order[$0.id] ?? Int.max) < (order[$1.id] ?? Int.max) }
         if sorted.map(\.id) != tabs.map(\.id) { tabs = sorted }
         // 6. Afspeelpositie onthouden (ook pas toepassen bij terugkomst).
@@ -886,7 +886,10 @@ final class BrowserWorkspace: ObservableObject {
         resumePersistTask?.cancel(); resumePersistTask = nil
         persistWithoutSync()
     }
-    static func flushAllPendingPersists() { registry.allObjects.forEach { $0.flushPendingPersist() } }
+    static func flushAllPendingPersists() {
+        registry.allObjects.forEach { $0.flushPendingPersist() }
+        BrowserLibrary.shared.flush()   // V34.2
+    }
     /// V27: batterijprofiel — video's in onzichtbare tabs pauzeren als de app naar de achtergrond gaat
     /// (de zichtbare tab en PiP spelen door).
     static func pauseHiddenTabsForBackground() {

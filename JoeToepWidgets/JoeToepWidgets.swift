@@ -89,7 +89,7 @@ private let accent = Color(red: 1, green: 0.17, blue: 0.2)
 
 private func timeText(_ s: Double?) -> String {
     guard let s, s.isFinite else { return "" }
-    let t = Int(max(0, s)); return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
+    let t = Int(min(max(0, s), 3_599_999)); return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
 }
 
 private struct EmptyState: View {

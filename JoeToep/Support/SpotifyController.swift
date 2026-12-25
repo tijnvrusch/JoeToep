@@ -34,7 +34,7 @@ struct SpotifyState: Codable, Equatable, Sendable {
     /// Geschatte positie nu (loopt door terwijl er gespeeld wordt).
     func livePosition(at now: Date = Date()) -> Double {
         guard playing else { return position }
-        return min(duration > 0 ? duration : .infinity, position + now.timeIntervalSince(updated))
+        return min(duration > 0 ? duration : .infinity, position + max(0, now.timeIntervalSince(updated)))   // V34.2
     }
     var hasTrack: Bool { running && !track.isEmpty }
     /// Link naar het nummer op open.spotify.com (voor delen / openen op iPhone).

@@ -65,6 +65,7 @@ final class TabSessionStore {
         var copy = tab
         copy.url = restorable(tab.url)
         copy.pinnedURL = restorable(tab.pinnedURL)
+        copy.time = SafeDecode.seconds(tab.time)   // V34.2
         return copy
     }
     func restore(lifetime: TimeInterval? = nil, now: Date = Date()) -> SavedTabSession? {

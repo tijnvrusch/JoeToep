@@ -39,7 +39,7 @@ final class FileDownloads: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        items = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([FileDownload].self, from: $0) } ?? []
+        items = SafeDecode.list(FileDownload.self, UserDefaults.standard.data(forKey: Self.key)) ?? []   // V34.2
         // Was de app gestopt tijdens een download, dan is die niet meer bezig.
         for i in items.indices where items[i].state == .running { items[i].state = .failed; items[i].error = "Interrupted" }
         #if os(iOS)
