@@ -40,11 +40,25 @@ function page(html = '', { url = 'https://www.voorbeeld.nl/pagina', prefix = '',
     });
     return wrappers.get(fn);
   };
-  const listeners = { total: 0 };
-  ET.addEventListener = function (type, fn, options) { listeners.total++; return nativeAdd.call(this ?? w, type, wrap(fn), options); };
-  ET.removeEventListener = function (type, fn, options) { listeners.total--; return nativeRemove.call(this ?? w, type, wrap(fn), options); };
+  // Per onderdeel van de pagina bijhouden welke luisteraars er echt zijn (dezelfde nog eens toevoegen telt niet, net als in de browser).
+  const listeners = new Map(), key = (type, fn, o) => type + '|' + Boolean(typeof o === 'object' ? o?.capture : o);
+  const note = (target, type, fn, o, on) => {
+    if (typeof fn !== 'function') return;
+    if (!listeners.has(target)) listeners.set(target, new Map());
+    const kinds = listeners.get(target), k = key(type, fn, o); if (!kinds.has(k)) kinds.set(k, new Set());
+    if (on) kinds.get(k).add(fn); else kinds.get(k).delete(fn);
+  };
+  ET.addEventListener = function (type, fn, options) { note(this ?? w, type, fn, options, true); return nativeAdd.call(this ?? w, type, wrap(fn), options); };
+  ET.removeEventListener = function (type, fn, options) { note(this ?? w, type, fn, options, false); return nativeRemove.call(this ?? w, type, wrap(fn), options); };
+  const observers = new Set(), Observer = w.MutationObserver;
+  w.MutationObserver = class extends Observer {
+    observe(...a) { observers.add(this); return super.observe(...a); }
+    disconnect() { observers.delete(this); return super.disconnect(); }
+  };
   const p = {
-    dom, w, d, errors, timers, listeners,
+    dom, w, d, errors, timers, observers,
+    /// Hoeveel luisteraars een onderdeel van de pagina heeft.
+    listening: target => [...(listeners.get(target)?.values() || [])].reduce((n, set) => n + set.size, 0),
     get now() { return now; },
     /// Een taak van de browser zelf (telt niet mee als timer van een script).
     task(fn, ms = 0) { timers.set(++serial, { at: now + ms, fn, args: [], id: serial, browser: true }); },
@@ -127,6 +141,24 @@ function media(p, defaults = {}) {
         await p.advance(250);
       }
     } };
+}
+/// Alle scripts in dezelfde volgorde als de app ze zet (uit WebSession.swift gelezen, dus een nieuw script doet vanzelf mee), met alles aan.
+const swift = name => fs.readFileSync(path.join(__dirname, '../JoeToep/', name), 'utf8');
+const order = [...swift('Browser/WebSession.swift').matchAll(/installScript\("(\w+)"/g)].map(m => m[1]);
+const onPhone = name => name !== 'instantFullscreen', onMac = name => name !== 'phoneLayout';
+function everything({ mobile = false, url = YT, html = player, mediaDefaults, ...options } = {}) {
+  const posts = [], links = [];
+  const p = page(html, { url, ...options, before: q => {
+    const w = q.w, yes = keys => keys.split(',').map(k => k + ':true').join(',');
+    w.webkit = { messageHandlers: { joeToep: { postMessage: m => posts.push(m) }, joeToepLinks: { postMessage: m => links.push(m) } } };
+    if (mobile) Object.defineProperty(w.navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1' });
+    w.eval(`window.JOETOEP_NATIVE_HOST=true;window.JOETOEP_MOBILE=${mobile};window.JOETOEP_TEST=false;window.JOETOEP_IPAD=false;window.JOETOEP_INSTANT_FS="all";window.JOETOEP_QUIET_VIDEO="";
+      window.JOETOEP_ADSHIELD={${yes('enabled,skip,fastForward,prune,pruneFeed,dismissWarnings,cosmetic')}};window.JOETOEP_PRIVACY={${yes('gpc,strip,trackers')}};window.JOETOEP_COOKIE_MODE="rejectAll";
+      window.JOETOEP_BOOSTS_ALL={"youtube.com":{enabled:true,css:"p{color:red}",site:"youtube.com"}};`);
+    q.media = media(q, mediaDefaults);
+  } });
+  p.scripts = order.filter(mobile ? onPhone : onMac);
+  return Object.assign(p, { posts, links, install1: () => p.install(...p.scripts) });
 }
 /// Telt hoe vaak elk element (op id) is aangeklikt.
 function clicks(p) { const n = {}; p.d.addEventListener('click', e => { n[e.target.id] = (n[e.target.id] || 0) + 1; e.preventDefault(); }, true); return n; }
@@ -421,6 +453,38 @@ test('controls: a swipe over the player does not bring back an old speed later',
   // Wél herstellen: ingedrukt houden = 2x, en de app gaat weg voordat je loslaat.
   m.s(v).rate = 1; p.trusted(v, 'pointerdown', { button: 0 }); await p.advance(600); v.playbackRate = 2; v.pause(); p.fire(p.w, 'blur'); await p.advance(500);
   assert.equal(v.playbackRate, 1); p.clean();
+});
+
+// ── Alle scripts samen ───────────────────────────────────────────────────────────────────────────────────
+const sides = [['Mac', false], ['iPhone', true]];
+test('all: the script list comes from the app and every script exists', () => {
+  const files = fs.readdirSync(path.join(__dirname, '../JoeToep/Resources')).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3)).sort();
+  assert.deepEqual([...order].sort(), files, 'elk script hoort precies één keer geïnstalleerd te worden');
+});
+test('all: installing everything twice changes nothing', async () => {
+  for (const [side, mobile] of sides) {
+    const p = everything({ mobile }); p.install1(); p.fire(p.d, 'DOMContentLoaded'); p.fire(p.w, 'load'); await p.advance(30_000);
+    const count = () => ({ window: p.listening(p.w), document: p.listening(p.d), video: p.listening(p.$('video')), observers: p.observers.size, timers: p.scriptTimers, styles: p.d.querySelectorAll('style').length });
+    const before = count(); p.install1(); await p.advance(30_000);
+    assert.deepEqual(count(), before, side); p.clean(); p.close();
+  }
+});
+test('all: 100 videos in a row without reloading leave no listeners, observers or timers behind', async () => {
+  for (const [side, mobile] of sides) {
+    const p = everything({ mobile }); p.install1(); p.fire(p.d, 'DOMContentLoaded'); p.fire(p.w, 'load'); await p.advance(30_000);
+    const count = () => ({ window: p.listening(p.w), document: p.listening(p.d), root: p.listening(p.d.documentElement), body: p.listening(p.d.body), player: p.listening(p.$('#movie_player')),
+      video: p.listening(p.$('video')), observers: p.observers.size, timers: p.scriptTimers, elements: p.d.querySelectorAll('*').length });
+    const go = async i => {
+      p.fire(p.d, 'yt-navigate-start'); p.w.history.pushState(null, '', '/watch?v=video' + String(i).padStart(6, '0'));
+      if (i % 3 === 0) replaceVideo(p);
+      const v = p.$('video'); Object.assign(p.media.s(v), { time: 0, duration: 300 + i }); for (const t of ['emptied', 'loadstart', 'durationchange', 'loadedmetadata']) p.fire(v, t, { bubbles: false });
+      p.fire(p.d, 'yt-navigate-finish'); p.fire(p.d, 'yt-page-data-updated'); v.play(); await p.media.run(v, 1500);
+    };
+    for (let i = 0; i < 6; i++) await go(i);
+    await p.advance(60_000); const before = count();
+    for (let i = 6; i < 105; i++) await go(i);
+    await p.advance(60_000); assert.deepEqual(count(), before, side); p.clean(); p.close();
+  }
 });
 
 (async () => {
