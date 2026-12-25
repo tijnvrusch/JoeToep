@@ -608,6 +608,42 @@ test('all: random sequences keep video, page and app in step', async () => {
   for (const seed of seeds) for (const [, mobile] of sides) await randomWalk(seed, mobile, 200);
 });
 
+// ── Gewone en kwaadwillige sites ─────────────────────────────────────────────────────────────────────────
+test('all: an ordinary site with a login form, a payment and an editor keeps working', async () => {
+  const html = `<form id="login" action="/in"><input id="naam" name="id"><input id="wachtwoord" type="password" name="className"><input type="hidden" name="parentElement"><button id="in">Inloggen</button></form>
+    <iframe id="bank" src="https://bank.nl/3ds"></iframe><div id="editor" contenteditable="true">tekst</div><video id="film"></video><a id="link" href="/verder?utm_source=x">Verder</a><footer>Privacy en cookies</footer>`;
+  for (const [side, mobile] of sides) {
+    const p = everything({ mobile, url: SITE, html }), w = p.w, native = { parse: w.JSON.parse, play: w.HTMLMediaElement.prototype.play, pause: w.HTMLMediaElement.prototype.pause };
+    const seen = []; for (const type of ['keydown', 'click', 'submit', 'contextmenu', 'wheel', 'dblclick', 'paste']) p.d.addEventListener(type, e => { seen.push(type); if (type === 'submit') e.preventDefault(); });
+    const count = clicks(p);
+    await poke(p); p.clean(); assert.deepEqual(count.in, undefined, 'niets aangeklikt namens jou');
+    assert.equal(w.JSON.parse, native.parse, 'JSON.parse blijft van de site'); assert.equal(w.HTMLMediaElement.prototype.pause, native.pause); assert.equal(w.HTMLMediaElement.prototype.play, native.play);
+    for (const id of ['naam', 'wachtwoord', 'editor']) for (const key of [' ', '/', 'k', 'f', 'm', 'ArrowLeft', 'ArrowUp', 'Enter', 'Escape']) {
+      seen.length = 0; const e = p.trusted(p.$('#' + id), 'keydown', { key }, 'KeyboardEvent'); assert.equal(e.defaultPrevented, false, `${side}: ${key} in ${id}`); assert.deepEqual(seen, ['keydown']);
+    }
+    for (const [type, Kind] of [['contextmenu', 'MouseEvent'], ['wheel', 'WheelEvent'], ['dblclick', 'MouseEvent']]) { seen.length = 0; const e = p.trusted(p.$('#film'), type, { deltaY: 5, button: 0 }, Kind); assert.equal(e.defaultPrevented, false, side + ': ' + type); assert.deepEqual(seen, [type]); }
+    seen.length = 0; p.trusted(p.$('#login'), 'submit'); assert.deepEqual(seen, ['submit']);
+    // Eigen scripts, plaatjes en iframes van de site komen gewoon in de pagina.
+    for (const [tag, src] of [['script', '/app.js'], ['script', 'https://js.stripe.com/v3/'], ['script', 'https://accounts.google.com/gsi/client'], ['script', 'https://www.google.com/recaptcha/api.js'], ['iframe', 'https://bank.nl/3ds'], ['img', 'data:image/gif;base64,R0lGODlhAQABAAAAACw='], ['script', '']]) {
+      const el = p.d.createElement(tag); if (src) el.src = src; assert.equal(p.d.body.appendChild(el), el); assert.equal(el.isConnected, true, src);
+    }
+    assert.equal(p.$('#login').children.length, 4); p.close();
+  }
+});
+test('all: a page with impossible video values never breaks a script or sends nonsense to the app', async () => {
+  const values = { duration: [NaN, Infinity, -5, 0, 1e300], currentTime: [NaN, Infinity, -3, 1e300], playbackRate: [0, -1, NaN, 1e9], volume: [NaN, -1, 5], videoWidth: [NaN, -1, 3.7, 1e300], readyState: [-1, NaN], webkitPresentationMode: [undefined, 'rubbish', null] };
+  const wrong = new Set();
+  for (const [side, mobile] of sides) for (const [key, list] of Object.entries(values)) for (const value of list) {
+    const p = everything({ mobile });
+    const proto = [p.w.HTMLVideoElement.prototype, p.w.HTMLMediaElement.prototype].find(x => Object.getOwnPropertyDescriptor(x, key));
+    Object.defineProperty(proto, key, { configurable: true, get: () => value, set() {} });
+    try { await poke(p); for (const m of p.posts) checkMessage(m); finiteDeep(p.w.JoeToepCreator.state(), 'creator'); } catch (e) { p.errors.push(e); }
+    for (const e of p.errors) wrong.add(`${side}, ${key}=${value}: ${e?.message} ${/<anonymous>:\d+/.exec(e?.stack)?.[0]}`);
+    p.close();
+  }
+  assert.deepEqual([...wrong], []);
+});
+
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
   let failed = 0;
