@@ -25,7 +25,7 @@ final class V342PhoneTests: V341Robot {
         try gevangenSlepen("nieuw")
     }
     @MainActor private func gevangenSlepen(_ naam: String, file: StaticString = #filePath, line: UInt = #line) throws {
-        _ = rustigeFoto()
+        _ = rustigeFoto(tot: 45)   // de nieuwe tab laadt nog; op GitHub duurt dat soms lang
         let pil = midden(adres), boven = CGPoint(x: pil.x, y: pil.y - 260)
         var gewoon: [UInt8] = []
         func sleep(_ doe: () -> Void) throws {

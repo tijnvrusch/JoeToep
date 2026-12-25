@@ -367,9 +367,9 @@ class V341Robot: XCTestCase {
         let plaat = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); plaat.name = naam; plaat.lifetime = .keepAlways; add(plaat)
     }
     /// Een foto zodra er niets meer beweegt (schuifbalkje weg, animaties klaar).
-    @MainActor func rustigeFoto() -> [UInt8] {
+    @MainActor func rustigeFoto(tot seconden: TimeInterval = 10) -> [UInt8] {
         var vorige = foto()
-        wacht("Het beeld hoort stil te worden") { let nu = foto(); defer { vorige = nu }; return verschil(nu, vorige) == 0 }
+        wacht("Het beeld hoort stil te worden", tot: seconden) { let nu = foto(); defer { vorige = nu }; return verschil(nu, vorige) == 0 }
         return vorige
     }
     @MainActor func zelfdeBeeld(_ voor: [UInt8], _ na: String, file: StaticString = #filePath, line: UInt = #line) {

@@ -104,6 +104,11 @@
 - **Bekende grens**: loopt de klok van een apparaat minuten voor, dan kan een net gesloten tab op alle apparaten terugkomen ("nieuwste wint").
 - **Schijf**: houd minstens 3 GB vrij; een bouwmap is 0,5–0,8 GB.
 
+## V34.3.1 (64) — 25-12-2026
+
+- **`AppleSpeech` vertrouwt niet op `isSpeaking`/`isPaused`** maar houdt zelf een `Phase` bij: pas na `didStart`/`didContinue` heeft pauzeren effect; daarvoor (en na een pauze) krijgt hij een nieuwe `AVSpeechSynthesizer`. Gevonden doordat GitHub's trage Mac bleef hangen; tests met de echte stem: `testTheRealVoiceNeverGetsStuck` en `testPauseIsReallyQuietAndNextSkipsTheOldLine`.
+- **iPhone-tests op GitHub**: lees meerdere elementen in één `app.snapshot()`; element voor element gaat op een trage machine mis als er net iets verdwijnt.
+
 ## V34.3 (63) — 25-12-2026
 - **Voor later**: regels in `Models/LaterList.swift` (alleen Foundation), opslag in `BrowserLibrary` (`laterV343`), handelingen in `BrowserWorkspace` (`saveForLater`, `openLater`, `videoFinished`). Vergelijken via `BrowserLibrary.sameLater`: bij YouTube telt de video, ook bij `youtu.be`.
 - **Volgende afspelen**: `playerBridge.js` meldt `finished`; `WebSession.confirmFinished()` vraagt 1,2 s later na of de video echt uit is (herhalen, reclame). In `playerBridge.js` mogen geen timers staan: `validate_project.py` en `test_bridge.mjs` keuren dat af.

@@ -1,3 +1,8 @@
+# 34.3.1 (64)
+
+**Voorlezen luistert altijd**
+- Drukte je snel achter elkaar op knoppen (pauze, ander tempo, verder), dan kon het stil blijven terwijl JoeToep dacht dat hij voorlas. En pauzeerde je net als een alinea begon, dan praatte hij door. Oorzaak: Apple's stem loopt vlak na een knop even achter met wat hij over zichzelf meldt. JoeToep houdt dat nu zelf bij.
+
 # 34.3.0 (63)
 
 Bewaren, lezen en luisteren: vier uitbreidingen voor de iPhone, de iPad en de Mac. 34.2.1 (hieronder) is niet apart uitgebracht en zit hier ook in.

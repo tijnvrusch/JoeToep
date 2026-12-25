@@ -21,7 +21,11 @@ import NaturalLanguage
     var finished: ((Int) -> Void)?
     var progressed: ((Int, Int) -> Void)?
     private final class Line: AVSpeechUtterance { var token = 0 }
-    private lazy var synthesizer: AVSpeechSynthesizer = { let s = AVSpeechSynthesizer(); s.delegate = self; return s }()
+    private lazy var synthesizer = fresh()
+    /// Zelf bijgehouden: wat Apple's stem over zichzelf zegt (`isSpeaking`, `isPaused`) loopt vlak na een knop achter. Vertrouw je daarop,
+    /// dan lijkt "ga verder" soms te lukken terwijl het stil blijft, en praat hij door als je pauzeert net als een alinea begint.
+    private enum Phase { case quiet, waiting, talking, paused }
+    private var phase = Phase.quiet, current = 0
     private var voices: [String: AVSpeechSynthesisVoice] = [:]
 
     func speak(_ text: String, token: Int, rate: Float, language: String?) {
@@ -31,11 +35,29 @@ import NaturalLanguage
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "testQuietVoiceV343") { line.volume = 0 }   // de robottests praten niet hardop
         #endif
-        synthesizer.speak(line)
+        current = token; phase = .waiting; synthesizer.speak(line)
     }
-    func pause() { synthesizer.pauseSpeaking(at: .immediate) }
-    func resume() -> Bool { synthesizer.isPaused && synthesizer.continueSpeaking() }
-    func stop() { if synthesizer.isSpeaking || synthesizer.isPaused { synthesizer.stopSpeaking(at: .immediate) } }
+    func pause() {
+        switch phase {
+        case .talking: if synthesizer.pauseSpeaking(at: .immediate) { phase = .paused } else { replace() }
+        case .waiting: replace()   // nog niet (weer) begonnen: pauzeren heeft dan geen effect
+        case .quiet, .paused: break
+        }
+    }
+    func resume() -> Bool {
+        guard phase == .paused, synthesizer.continueSpeaking() else { return false }
+        phase = .waiting; return true
+    }
+    func stop() {
+        switch phase {
+        case .quiet: break
+        case .talking: synthesizer.stopSpeaking(at: .immediate); phase = .quiet
+        case .waiting, .paused: replace()
+        }
+    }
+    /// Begin met een schone stem; die kan niets meer van de vorige keer onthouden.
+    private func replace() { synthesizer.stopSpeaking(at: .immediate); synthesizer = fresh(); phase = .quiet }
+    private func fresh() -> AVSpeechSynthesizer { let s = AVSpeechSynthesizer(); s.delegate = self; return s }
 
     /// De beste stem die je voor deze taal hebt staan (een gedownloade betere stem gaat voor).
     private func voice(_ language: String) -> AVSpeechSynthesisVoice? {
@@ -49,11 +71,28 @@ import NaturalLanguage
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         let token = (utterance as? Line)?.token ?? -1
-        Task { @MainActor [weak self] in self?.finished?(token) }
+        Task { @MainActor [weak self] in
+            if let self, token == self.current { self.phase = .quiet }
+            self?.finished?(token)
+        }
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) { reallyTalking(synthesizer, utterance) }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didContinue utterance: AVSpeechUtterance) { reallyTalking(synthesizer, utterance) }
+    nonisolated private func reallyTalking(_ synthesizer: AVSpeechSynthesizer, _ utterance: AVSpeechUtterance) {
+        let token = (utterance as? Line)?.token ?? -1
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.quietIfNeeded(synthesizer)
+            if synthesizer === self.synthesizer, token == self.current, self.phase == .waiting { self.phase = .talking }
+        }
+    }
+    /// Vlak na "verder" luistert een stem soms niet naar stop of pauze. Hoor je hem dan toch, dan krijgt hij het meteen nog een keer.
+    private func quietIfNeeded(_ talking: AVSpeechSynthesizer) {
+        if talking !== synthesizer { talking.stopSpeaking(at: .immediate) } else if phase == .paused { talking.pauseSpeaking(at: .immediate) }
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
         let token = (utterance as? Line)?.token ?? -1, at = characterRange.location
-        Task { @MainActor [weak self] in self?.progressed?(token, at) }
+        Task { @MainActor [weak self] in self?.quietIfNeeded(synthesizer); self?.progressed?(token, at) }
     }
 }
 

@@ -10,7 +10,10 @@ final class V343PhoneTests: V341Robot {
     @MainActor private func tik(_ e: XCUIElement) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: e.frame.midX, dy: e.frame.midY)).tap() }
     @MainActor private func overzicht() { tabsknop.tap(); verwacht(.overzicht, "Na de tabsknop") }
     @MainActor private func namen() -> [String] {
-        kaarten.allElementsBoundByIndex.sorted { ($0.frame.minY.rounded(), $0.frame.minX) < ($1.frame.minY.rounded(), $1.frame.minX) }.map(\.label)
+        // In één opname lezen: kaart voor kaart gaat mis als er net een aan het verdwijnen is.
+        func zoek(_ s: any XCUIElementSnapshot) -> [any XCUIElementSnapshot] { (s.identifier == "tabGrid.card" ? [s] : []) + s.children.flatMap(zoek) }
+        guard let alles = try? app.snapshot() else { return [] }
+        return zoek(alles).sorted { ($0.frame.minY.rounded(), $0.frame.minX) < ($1.frame.minY.rounded(), $1.frame.minX) }.map(\.label)
     }
     @MainActor private func sluit(_ naam: String) { app.buttons["Close " + naam].firstMatch.tap(); wacht("\(naam) hoort weg te gaan") { !kaart(naam).exists } }
     /// Kiest een regel uit het paginamenu, en scrolt ernaartoe als dat nodig is.

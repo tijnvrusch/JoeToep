@@ -195,6 +195,43 @@ final class V343FeatureTests: XCTestCase {
         voice.pause(); try await Task.sleep(for: .seconds(2)); XCTAssertEqual(voice.index, 2); XCTAssertEqual(voice.state, .paused)
         voice.resume(); voice.setRate(2); await until(30, "tot het eind") { voice.state == .idle }
     }
+    /// Snel achter elkaar op knoppen drukken: de echte stem blijft nooit hangen, en op pauze is het echt stil.
+    func testTheRealVoiceNeverGetsStuck() async throws {
+        UserDefaults.standard.set(true, forKey: "testQuietVoiceV343"); defer { UserDefaults.standard.removeObject(forKey: "testQuietVoiceV343") }
+        let session = WebSession(privateMode: true); defer { session.closeTab() }
+        func rest(_ ms: Int) async throws { if ms > 0 { try await Task.sleep(for: .milliseconds(ms)) } }
+        let taps: [(String, (ReaderVoice, Int) async throws -> Void)] = [
+            ("pauze, tempo, verder", { v, g in v.pause(); try await rest(g); v.setRate(2); try await rest(g); v.resume() }),
+            ("pauze, verder, tempo", { v, g in v.pause(); try await rest(g); v.resume(); v.setRate(2) }),
+            ("pauze, volgende", { v, g in v.pause(); try await rest(g); v.jump(to: 1) }),
+            ("pauze, verder, pauze, verder", { v, g in v.pause(); try await rest(g); v.resume(); try await rest(g); v.pause(); try await rest(g); v.resume() })]
+        for (name, tap) in taps { for gap in [0, 40] {
+            let voice = ReaderVoice(engine: AppleSpeech()); defer { voice.stop() }; voice.setRate(2)
+            voice.start(["Dit is de eerste zin.", "Twee.", "Drie."], title: "", in: session); try await rest(500)
+            try await tap(voice, gap); let end = Date().addingTimeInterval(15)
+            while voice.isActive, Date() < end { try await rest(20) }
+            XCTAssertEqual(voice.state, .idle, "\(name) met \(gap) ms ertussen: bleef hangen op alinea \(voice.index)")
+        } }
+    }
+    func testPauseIsReallyQuietAndNextSkipsTheOldLine() async throws {
+        UserDefaults.standard.set(true, forKey: "testQuietVoiceV343"); defer { UserDefaults.standard.removeObject(forKey: "testQuietVoiceV343") }
+        func rest(_ ms: Int) async throws { if ms > 0 { try await Task.sleep(for: .milliseconds(ms)) } }
+        let long = "Dit is een zin die best een poosje doorgaat, zodat je hem kunt horen."
+        for (gap, twice) in [(0, false), (40, false), (300, false), (600, true), (900, true)] {
+            let engine = AppleSpeech(); var heard = 0; engine.progressed = { _, _ in heard += 1 }
+            engine.speak(long, token: 1, rate: 0.5, language: "nl"); try await rest(gap); engine.pause()
+            if twice { _ = engine.resume(); engine.pause() }
+            try await rest(400); let before = heard; try await rest(1200)
+            XCTAssertEqual(heard, before, "pauze \(gap) ms na het begin: hij praat door"); engine.stop()
+        }
+        for gap in [0, 40, 600] {
+            let engine = AppleSpeech(); var heard: [Int] = []; engine.progressed = { token, _ in heard.append(token) }
+            engine.speak(long, token: 1, rate: 0.5, language: "nl"); try await rest(gap); engine.stop(); engine.speak(long, token: 2, rate: 0.5, language: "nl")
+            let start = heard.count; let end = Date().addingTimeInterval(8)
+            while !heard.contains(2), Date() < end { try await rest(20) }
+            XCTAssertTrue(heard.contains(2), "\(gap) ms: de nieuwe alinea hoort te komen"); XCTAssertFalse(heard.dropFirst(start + 1).contains(1), "\(gap) ms: de oude alinea hoort weg te zijn"); engine.stop()
+        }
+    }
     /// Wat het vergrendelscherm laat zien: meteen de titel, bij pauze stil, bij een privétab geen titel, na afloop niets.
     func testTheLockScreenFollowsTheVoice() {
         UserDefaults.standard.set(true, forKey: "testQuietVoiceV343"); defer { UserDefaults.standard.removeObject(forKey: "testQuietVoiceV343") }
