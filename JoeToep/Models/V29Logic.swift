@@ -70,7 +70,7 @@ struct SiteRule: Codable, Equatable, Identifiable, Sendable {
 enum SiteRules {
     static let key = "siteRulesV29"
     static func load(_ d: UserDefaults = .standard) -> [SiteRule] {
-        d.data(forKey: key).flatMap { try? JSONDecoder().decode([SiteRule].self, from: $0) } ?? []
+        SafeDecode.list(SiteRule.self, d.data(forKey: key)) ?? []
     }
     static func save(_ rules: [SiteRule], _ d: UserDefaults = .standard) { d.set(try? JSONEncoder().encode(rules), forKey: key) }
     /// Wat de gebruiker intypt ("https://www.NOS.nl/nieuws") → "nos.nl".
@@ -113,7 +113,7 @@ enum SearchShortcuts {
         SearchShortcut(keyword: "tr", name: "Translate", template: "https://translate.google.com/?sl=auto&tl=en&text=%s"),
     ]
     static func load(_ d: UserDefaults = .standard) -> [SearchShortcut] {
-        d.data(forKey: key).flatMap { try? JSONDecoder().decode([SearchShortcut].self, from: $0) } ?? defaults
+        SafeDecode.list(SearchShortcut.self, d.data(forKey: key)) ?? defaults
     }
     static func save(_ list: [SearchShortcut], _ d: UserDefaults = .standard) { d.set(try? JSONEncoder().encode(list), forKey: key) }
     /// Alleen met een spatie én een zoekterm erachter: "w" of "gh" los blijft een gewone zoekopdracht.
@@ -147,7 +147,7 @@ struct PageNote: Codable, Equatable, Identifiable, Sendable {
 enum PageNotes {
     static let key = "pageNotesV29"
     static func load(_ d: UserDefaults = .standard) -> [PageNote] {
-        d.data(forKey: key).flatMap { try? JSONDecoder().decode([PageNote].self, from: $0) } ?? []
+        SafeDecode.list(PageNote.self, d.data(forKey: key)) ?? []
     }
     static func save(_ notes: [PageNote], _ d: UserDefaults = .standard) { d.set(try? JSONEncoder().encode(notes), forKey: key) }
     /// Tekst bijwerken; leeg = notitie weg. Nieuwste vooraan.

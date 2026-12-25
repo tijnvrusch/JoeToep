@@ -23,6 +23,14 @@ struct SavedTabSession: Codable, Equatable {
     var tabs: [SavedBrowserTab]
     var selectedID: UUID
 }
+extension SavedTabSession {
+    /// V34.2: één onleesbare tab of een ontbrekende keuze kost niet meer alle tabs.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tabs = try c.decode([SafeDecode.Item<SavedBrowserTab>].self, forKey: .tabs).compactMap(\.value)
+        selectedID = (try? c.decode(UUID.self, forKey: .selectedID)) ?? tabs.first?.id ?? UUID()
+    }
+}
 
 /// One atomic snapshot across open windows. After relaunch all saved tabs appear
 /// in the first window, including tabs whose web views have not loaded yet.
@@ -38,7 +46,7 @@ final class TabSessionStore {
     // V29: gesloten tabs, apart van de open tabs.
     private let closedKey = "closedTabsV29"
     func loadClosed() -> [SavedBrowserTab] {
-        let list = defaults.data(forKey: closedKey).flatMap { try? JSONDecoder().decode([SavedBrowserTab].self, from: $0) } ?? []
+        let list = SafeDecode.list(SavedBrowserTab.self, defaults.data(forKey: closedKey)) ?? []
         return list.map(Self.sanitized).filter { $0.url != nil }
     }
     func saveClosed(_ tabs: [SavedBrowserTab]) { defaults.set(try? JSONEncoder().encode(tabs), forKey: closedKey) }

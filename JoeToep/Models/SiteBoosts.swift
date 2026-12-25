@@ -247,9 +247,7 @@ enum BoostStore {
     }
 
     static func loadAll(_ defaults: UserDefaults = .standard) -> [String: SiteBoost] {
-        guard let data = defaults.data(forKey: key),
-              let all = try? JSONDecoder().decode([String: SiteBoost].self, from: data) else { return [:] }
-        return all
+        SafeDecode.dictionary(SiteBoost.self, defaults.data(forKey: key)) ?? [:]
     }
     static func saveAll(_ all: [String: SiteBoost], _ defaults: UserDefaults = .standard) {
         let kept = all.filter { !$0.value.isEmpty }
