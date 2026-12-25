@@ -42,4 +42,16 @@ final class V342LogicTests: XCTestCase {
         put(#"[{"id":"\#(a)","keyword":"q","name":"Mijn","template":"https://x.nl/%s"},{"keyword":"z"}]"#, SearchShortcuts.key)
         XCTAssertEqual(SearchShortcuts.load(store).map(\.keyword), ["q"])
     }
+
+    // MARK: 2 — verlopen tabs zijn terug te halen
+    @MainActor func testExpiredTabsGoToRecentlyClosed() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000), old = now.addingTimeInterval(-3 * 86_400)
+        func tab(_ id: String, _ host: String, _ last: Date) -> SavedBrowserTab { SavedBrowserTab(id: UUID(uuidString: id)!, url: URL(string: "https://\(host)/")!, lastActive: last) }
+        let first = TabSessionStore(defaults: store)
+        first.saveClosed([SavedBrowserTab(url: URL(string: "https://eerder.nl/")!)])
+        first.save(SavedTabSession(tabs: [tab(a, "nu.nl", now), tab(b, "oud.nl", old), tab(c, "ouder.nl", old.addingTimeInterval(-60))], selectedID: UUID(uuidString: a)!), window: UUID())
+        let next = TabSessionStore(defaults: store)
+        XCTAssertEqual(next.restore(lifetime: 2 * 86_400, now: now)?.tabs.compactMap { $0.url?.host }, ["nu.nl"])
+        XCTAssertEqual(next.loadClosed().compactMap { $0.url?.host }, ["oud.nl", "ouder.nl", "eerder.nl"], "net als tabs die tijdens het gebruik verlopen")
+    }
 }

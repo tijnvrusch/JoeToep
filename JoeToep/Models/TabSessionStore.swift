@@ -45,6 +45,7 @@ final class TabSessionStore {
     init(defaults: UserDefaults) { self.defaults = defaults }
     // V29: gesloten tabs, apart van de open tabs.
     private let closedKey = "closedTabsV29"
+    static let closedLimit = 60
     func loadClosed() -> [SavedBrowserTab] {
         let list = SafeDecode.list(SavedBrowserTab.self, defaults.data(forKey: closedKey)) ?? []
         return list.map(Self.sanitized).filter { $0.url != nil }
@@ -74,8 +75,15 @@ final class TabSessionStore {
         var seen = Set<UUID>()
         saved.tabs = saved.tabs.filter { seen.insert($0.id).inserted }.map(Self.sanitized)
         if let lifetime {
-            let selected = saved.selectedID
-            saved.tabs = saved.tabs.filter { $0.id == selected || $0.pinned == true || now.timeIntervalSince($0.lastActive ?? now) <= lifetime }
+            let selected = saved.selectedID, all = saved.tabs
+            saved.tabs = all.filter { $0.id == selected || $0.pinned == true || now.timeIntervalSince($0.lastActive ?? now) <= lifetime }
+            // V34.2: wat hier verloopt komt bij Recently Closed, net als tijdens het gebruik (V28). Was de app langer dicht dan de
+            // levensduur, dan verdwenen je tabs bij het openen zonder dat je ze kon terughalen.
+            let kept = Set(saved.tabs.map(\.id)), gone = all.filter { !kept.contains($0.id) && $0.url != nil }
+            if !gone.isEmpty {
+                let ids = Set(gone.map(\.id)), last = { (t: SavedBrowserTab) in t.lastActive ?? now }
+                saveClosed(Array((gone.sorted { last($0) > last($1) } + loadClosed().filter { !ids.contains($0.id) }).prefix(Self.closedLimit)))
+            }
             if saved.tabs.isEmpty { return nil }
         }
         if !saved.tabs.contains(where: { $0.id == saved.selectedID }) { saved.selectedID = saved.tabs[0].id }

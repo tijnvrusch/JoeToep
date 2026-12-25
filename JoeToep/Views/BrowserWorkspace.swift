@@ -184,8 +184,9 @@ final class BrowserWorkspace: ObservableObject {
         let store = suppliedStore ?? Self.defaultStore
         self.store = store
         _ = LaunchPrefs.started
-        closedTabs = store.loadClosed()
-        if let saved = store.restore(lifetime: TabLifetime.stored().seconds) {
+        let restored = store.restore(lifetime: TabLifetime.stored().seconds)
+        closedTabs = store.loadClosed()   // V34.2: na restore, want verlopen tabs komen daar nu bij
+        if let saved = restored {
             tabs = saved.tabs.map { BrowserTab(saved: $0) }; selectedID = saved.selectedID
         } else {
             let first = BrowserTab(); tabs = [first]; selectedID = first.id
@@ -1341,7 +1342,7 @@ final class BrowserWorkspace: ObservableObject {
             var closedState = Self.saved(tab)
             closedState.playing = tab.session.isPlaying || tab.session.isInPictureInPicture
             closedTabs.insert(closedState, at: 0)
-            if closedTabs.count > 60 { closedTabs.removeLast() }
+            if closedTabs.count > TabSessionStore.closedLimit { closedTabs.removeLast() }
         }
         if !tab.isPrivate {
             if batchDepth > 0 { batchTombstones.append(tab.id) } else { Self.markClosed(tab.id) }   // V22.2
