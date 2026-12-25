@@ -17,10 +17,18 @@
   // V34.2: alleen gewone getallen naar de app. Een livestream duurt oneindig, en daar crashte het paneel op bij "Set A".
   const finite = (n, other = 0) => typeof n === "number" && Math.abs(n) <= 1e9 ? n : other;
   let loop = null;                 // {a: seconden, b: seconden} of null
+  // V34.2: bij welke video hoort de loop? YouTube zet de volgende video in hetzelfde element: die sprong dan naar punt A
+  // van de vorige en bleef daar hangen. Op andere sites zegt het adres van het bestand of het nog dezelfde is.
+  let loopKey = "";
+  const keyOf = m => {
+    const youtube = /(^|\.)youtube\.com$/.test(location.hostname);
+    return location.pathname + "?" + (youtube ? new URLSearchParams(location.search).get("v") : m.currentSrc);
+  };
+  const sameVideo = m => loopKey === keyOf(m) && !m.closest(".ad-showing");
   // Bij elke tijd-update: voorbij punt B? Terug naar A. (timeupdate komt ~4× per seconde.)
   const onTime = e => {
     const m = e.target;
-    if (!loop || m !== media()) return;
+    if (!loop || m !== media() || !sameVideo(m)) return;
     if (m.currentTime >= loop.b || m.currentTime < loop.a - 0.25) m.currentTime = loop.a;
   };
   window.addEventListener("timeupdate", onTime, true);
@@ -38,7 +46,7 @@
     // A-B-loop zetten (in seconden). Leeg laten = huidige tijd gebruiken.
     setLoopPoint(which) {
       const m = media(); if (!m) return "no-media";
-      loop = loop || { a: 0, b: m.duration || 0 };
+      if (!loop || !sameVideo(m)) { loop = { a: 0, b: m.duration || 0 }; loopKey = keyOf(m); }
       loop[which] = m.currentTime;
       if (loop.b <= loop.a) loop.b = Math.min(m.duration || loop.a + 4, loop.a + 4);   // B altijd na A
       return loop;
@@ -57,7 +65,7 @@
     state() {
       const m = media();
       return m ? { time: finite(m.currentTime), duration: finite(m.duration), rate: finite(m.playbackRate, 1),
-        keepPitch: m.preservesPitch !== false, loop: loop && { a: finite(loop.a), b: finite(loop.b, null) }, paused: m.paused, muted: m.muted } : { none: true };
+        keepPitch: m.preservesPitch !== false, loop: loop && loopKey === keyOf(m) ? { a: finite(loop.a), b: finite(loop.b, null) } : null, paused: m.paused, muted: m.muted } : { none: true };
     }
   });
 })();

@@ -304,6 +304,18 @@ test('creator: a loop on a livestream never sends an infinite time to the app', 
   Object.defineProperty(p.w.HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: () => 1e300, set() {} });   // kwaadwillige pagina
   finiteDeep(c.state(), 'state'); p.clean();
 });
+test('creator: a loop belongs to one video and does not follow you to the next', async () => {
+  const p = page(player, { url: YT }), m = media(p, { time: 30 }), v = p.$('video'); p.install('creatorTools'); const c = p.w.JoeToepCreator;
+  c.setLoopPoint('a'); m.s(v).time = 34; c.setLoopPoint('b'); v.play(); await m.run(v, 1000);
+  assert.ok(m.s(v).time < 32, 'de loop werkt');
+  // YouTube hergebruikt hetzelfde video-element; de advertentie ervoor telt ook niet mee.
+  p.w.history.pushState(null, '', '/watch?v=anderevideo'); Object.assign(m.s(v), { time: 0, duration: 900 }); p.fire(p.d, 'yt-navigate-finish');
+  await m.run(v, 3000); assert.ok(m.s(v).time >= 2.5 && m.s(v).time < 5, `nieuwe video speelt vanaf het begin, niet op ${m.s(v).time}`);
+  assert.equal(c.state().loop, null);
+  p.w.history.pushState(null, '', '/watch?v=dQw4w9WgXcQ&t=5'); Object.assign(m.s(v), { time: 2, duration: 15 }); p.$('#movie_player').classList.add('ad-showing');
+  await m.run(v, 1000); assert.ok(m.s(v).time < 5, 'een advertentie loopt gewoon door');
+  Object.assign(m.s(v), { time: 33, duration: 600 }); p.$('#movie_player').classList.remove('ad-showing'); await m.run(v, 2000); assert.ok(m.s(v).time < 32, 'terug bij de eerste video loopt hij weer'); p.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
