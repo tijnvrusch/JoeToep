@@ -131,7 +131,7 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           xcrun simctl boot "$UDID" || true; xcrun simctl bootstatus "$UDID" || true
           xcodebuild test -project JoeToep.xcodeproj -scheme JoeToepUITests -destination "platform=iOS Simulator,id=$UDID" \
-            -only-testing:JoeToepUITests/V29PhoneTests -parallel-testing-enabled NO -resultBundlePath ui.xcresult \
+            -only-testing:JoeToepUITests/V29PhoneTests -only-testing:JoeToepUITests/V341PhoneTests -parallel-testing-enabled NO -resultBundlePath ui.xcresult \
             -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
             | tee ui.log | grep -E "error:|Test Case|TEST (SUCCEEDED|FAILED)" || true

@@ -153,7 +153,7 @@ struct TabPlayerView: View {
                         .padding(.top, 8)
                         #endif
                         .frame(maxWidth: min(520, geometry.size.width))
-                        .accessibilityIdentifier("notice.banner")
+                        .accessibilityElement(children: .contain).accessibilityIdentifier("notice.banner")   // V34.1: anders erft de knop deze naam
                         // .task(id:) start een achtergrondtaak die opnieuw
                         // begint zodra de meegegeven id (notice.id) verandert;
                         // hier: verberg de banner automatisch na 5 seconden.
