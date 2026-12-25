@@ -88,25 +88,31 @@
     return st.visibility !== "hidden" && st.display !== "none" && opacity > 0.05;
   };
   // Zoekt ook in "shadow DOM" (afgeschermde stukjes pagina, gebruikt door o.a. Usercentrics).
-  const queryDeep = (root, selector) => {
-    const found = root.querySelector(selector);
-    if (found) return found;
+  // V34.2: één keer per ronde door de pagina. Eerst liep dit voor elk van de ruim twintig knopnamen opnieuw door
+  // alle onderdelen, tot vier keer per seconde: op een grote pagina merkbaar trager tijdens het laden.
+  const shadowRoots = (root, out = []) => {
     for (const host of root.querySelectorAll("*")) {
-      if (host.shadowRoot) { const inner = queryDeep(host.shadowRoot, selector); if (inner) return inner; }
+      const inner = host.shadowRoot;
+      if (inner) { out.push(inner); shadowRoots(inner, out); }
     }
-    return null;
+    return out;
   };
+  const anyReject = rejectSelectors.join(",");
+  // Woorddelen uit de lijst hierboven: pas als er één in de knop staat, vragen we de zichtbare tekst op (dat kost opmaak).
+  const rejectHint = /weiger|afwijz|noodzakelijk|functionele|essenti|akkoord|reject|decline|deny|refuse|disagree|necessary|without|ablehnen|notwendig|erforderlich|refuser|sans|rechazar/i;
 
   let done = false;           // true zodra we één keer met succes geweigerd hebben
   // Probeert één keer een weigerknop te vinden en te klikken. Geeft true als dat lukte.
   function tryReject() {
-    for (const sel of rejectSelectors) {
-      const button = queryDeep(document, sel);
+    const places = [document, ...shadowRoots(document)].filter(place => place.querySelector(anyReject));
+    if (places.length) for (const sel of rejectSelectors) {
+      const button = places.map(place => place.querySelector(sel)).find(Boolean);
       if (visible(button)) { button.click(); return true; }
     }
     // Algemene zoektocht: alle knoppen/links met een passende tekst …
     const candidates = document.querySelectorAll("button, [role='button'], a, input[type='button'], input[type='submit']");
     for (const el of candidates) {
+      if (el.textContent && !rejectHint.test(el.textContent)) continue;   // V34.2
       const label = (el.innerText || el.textContent || el.value || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ");
       if (!label || label.length > 60 || !rejectText.test(label) || !visible(el)) continue;
       // … maar alleen als een omliggend blok over cookies/privacy gaat (veiligheid: we willen

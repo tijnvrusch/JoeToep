@@ -102,6 +102,25 @@ test('cookies: ordinary banners are still refused, with a short or a long button
   // Een hele pagina die alleen over cookies gaat (zoals die van YouTube en Google).
   assert.deepEqual(await cookiePage('<h1>Voordat je verdergaat</h1><p>We gebruiken cookies en gegevens.</p><form><button id="nee">Alles afwijzen</button></form>'), { nee: 1 });
 });
+test('cookies: looking for a banner on a big, busy page stays cheap', async () => {
+  const p = page(`<div>${'<p><a href="/x">Lees verder over dit onderwerp</a><b>tekst</b></p>'.repeat(1000)}</div>`);
+  let shadow = 0, layout = 0;
+  Object.defineProperty(p.w.Element.prototype, 'shadowRoot', { configurable: true, get() { shadow++; return null; } });
+  Object.defineProperty(p.w.HTMLElement.prototype, 'innerText', { configurable: true, get() { layout++; return this.textContent; } });   // laat WebKit de opmaak uitrekenen
+  p.install('cookieConsent'); p.fire(p.d, 'DOMContentLoaded');
+  await p.settle();
+  const elements = p.d.querySelectorAll('*').length;
+  assert.ok(shadow <= elements * 1.1, `elk element hooguit één keer per ronde bekeken, niet ${(shadow / elements).toFixed(1)} keer`);
+  assert.ok(layout < 20, `${layout}x om de opmaak gevraagd voor knoppen die er niet op lijken`);
+  p.clean();
+});
+test('cookies: a banner inside a web component is refused too', async () => {
+  const p = page('<x-banner></x-banner>', { scripts: ['cookieConsent'] });
+  let refused = 0; const root = p.$('x-banner').attachShadow({ mode: 'open' }), inner = p.d.createElement('x-inner'); root.append(inner);
+  const button = p.d.createElement('button'); button.setAttribute('data-testid', 'uc-deny-all-button'); button.addEventListener('click', () => refused++);
+  inner.attachShadow({ mode: 'open' }).append(button);
+  await start(p); await p.advance(1000); assert.equal(refused, 1); p.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
