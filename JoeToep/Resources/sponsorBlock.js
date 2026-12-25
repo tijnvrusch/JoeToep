@@ -94,7 +94,9 @@
     const t = v.currentTime || 0;
     // V34.2: alle stukken waar we nu in zitten, niet alleen het eerste. Een sponsor binnen een langer stuk dat alleen
     // getoond wordt ("Hook", "Filler") werd anders nooit overgeslagen.
-    const here = state.segments.filter(s => t >= s.start && t < s.end - 0.2
+    // V34.2: loopt een stuk door tot na het einde van de video, dan sprong hij eindeloos opnieuw naar dat einde.
+    const last = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : Infinity;
+    const here = state.segments.filter(s => t >= s.start && t < Math.min(s.end, last) - 0.2
       && s.end - s.start >= (state.options.minimum || 0) && !allowed.has(s.uuid));
     const mutes = s => modeOf(s) === 'mute' || (modeOf(s) === 'skip' && s.action === 'mute');
     const jump = here.find(s => modeOf(s) === 'skip' && s.action !== 'mute' && !(state.options.once && skipped.has(s.uuid)));

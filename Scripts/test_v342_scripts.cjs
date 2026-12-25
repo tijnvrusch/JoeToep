@@ -47,7 +47,7 @@ function page(html = '', { url = 'https://www.voorbeeld.nl/pagina', prefix = '',
     dom, w, d, errors, timers, listeners,
     get now() { return now; },
     /// Een taak van de browser zelf (telt niet mee als timer van een script).
-    task(fn) { timers.set(++serial, { at: now, fn, args: [], id: serial, browser: true }); },
+    task(fn, ms = 0) { timers.set(++serial, { at: now + ms, fn, args: [], id: serial, browser: true }); },
     get scriptTimers() { return [...timers.values()].filter(t => !t.browser).length; },
     install(...names) { for (const n of names) w.eval(read(n)); return p; },
     $: s => d.querySelector(s),
@@ -56,7 +56,8 @@ function page(html = '', { url = 'https://www.voorbeeld.nl/pagina', prefix = '',
     /// Zet de klok vooruit; timers lopen op volgorde, met microtaken ertussen.
     async advance(ms) {
       const end = now + ms;
-      for (;;) {
+      for (let round = 0; ; round++) {
+        if (round > 20_000 + ms) throw new Error('een script blijft eindeloos bezig');
         await p.settle();
         const next = [...timers.values()].filter(t => t.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0];
         if (!next) break;
@@ -90,7 +91,7 @@ function media(p, defaults = {}) {
   def(ME, 'duration', function () { return s(this).ready ? s(this).duration : NaN; });
   def(ME, 'currentTime', function () { return s(this).time; }, function (x) {
     const v = this, st = s(v); st.time = Math.max(0, Math.min(end(v), finite(x))); st.seeks++; st.seeking = true; st.ended = false;
-    send(v, 'seeking'); p.task(() => { st.seeking = false; v.dispatchEvent(new w.Event('timeupdate')); v.dispatchEvent(new w.Event('seeked')); });
+    send(v, 'seeking'); p.task(() => { st.seeking = false; v.dispatchEvent(new w.Event('timeupdate')); v.dispatchEvent(new w.Event('seeked')); }, 20);
   });
   def(ME, 'playbackRate', function () { return s(this).rate; }, function (x) { x = finite(x); if (s(this).rate !== x) { s(this).rate = x; send(this, 'ratechange'); } });
   def(ME, 'defaultPlaybackRate', function () { return s(this).defaultRate; }, function (x) { s(this).defaultRate = finite(x); });
@@ -281,6 +282,12 @@ test('sponsor: "Undo" stays on screen when a sponsor directly follows a segment 
   assert.equal(toast.hidden, false); assert.equal(toast.querySelector('button').textContent, 'Undo');
   toast.querySelector('button').click(); await m.run(v, 1000);
   assert.ok(m.s(v).time >= 10 && m.s(v).time < 12, 'terug in de sponsor, en daar blijven'); assert.equal(skipped.length, 1); p.clean();
+});
+test('sponsor: a segment that runs past the end of the video is skipped once, not forever', async () => {
+  // De tijden komen van andere kijkers en kloppen niet altijd op de seconde met de lengte van jouw versie.
+  const { p, m, v, skipped } = sponsorPage([seg('sponsor', 80, 104)], { once: false }, { duration: 100, time: 79 });
+  v.play(); await m.run(v, 5000);
+  assert.equal(skipped.length, 1, `${skipped.length}x overgeslagen`); assert.equal(m.s(v).ended, true, 'de video loopt gewoon af'); p.clean();
 });
 
 (async () => {
