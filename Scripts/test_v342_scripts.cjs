@@ -138,6 +138,15 @@ test('privacy: "Log in with Facebook" keeps working, the Facebook pixel does not
     assert.equal(addScript(p, src).isConnected, false, src);
   p.clean();
 });
+test('privacy: the own site of a tracking company still loads its own scripts', () => {
+  const p = page('', { url: 'https://www.hotjar.com/pricing', scripts: ['privacyShield'] });
+  assert.equal(addScript(p, '/build/app.js').isConnected, true, 'relatief adres');
+  assert.equal(addScript(p, 'https://static.hotjar.com/chunk.js', 'insertBefore').isConnected, true, 'eigen subdomein');
+  assert.equal(addScript(p, 'https://www.google-analytics.com/analytics.js').isConnected, false, 'een ander volgbedrijf blijft weg');
+  const q = page('', { url: 'https://nothotjar.com/', scripts: ['privacyShield'] });
+  assert.equal(addScript(q, 'https://static.hotjar.com/c/hotjar-1.js').isConnected, false, 'een naam die erop lijkt telt niet');
+  p.clean(); q.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
