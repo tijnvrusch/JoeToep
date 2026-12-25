@@ -66,7 +66,11 @@
       acceptNode(node) {
         const p = node.parentElement;
         if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT)$/.test(p.tagName)) return NodeFilter.FILTER_REJECT;
-        return fold(node.nodeValue).includes(needle) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        // V34.2: in een tekening (SVG) maakt een <mark> de tekst onzichtbaar, en een editor slaat hem op in je document.
+        if (p.namespaceURI !== 'http://www.w3.org/1999/xhtml') return NodeFilter.FILTER_REJECT;
+        if (!fold(node.nodeValue).includes(needle)) return NodeFilter.FILTER_REJECT;
+        const editor = p.closest('[contenteditable]');
+        return editor && editor.getAttribute('contenteditable') !== 'false' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
       }
     });
     // Eerst alle passende tekst-knooppunten verzamelen in een gewone array (tot MAX stuks),

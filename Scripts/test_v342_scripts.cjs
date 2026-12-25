@@ -346,6 +346,12 @@ test('find: text the page highlighted itself is found too', () => {
   const p = page('<p>een <mark id="m">lofi</mark> mix</p>', { scripts: ['findInPage'] }), F = p.w.JoeToepFind;
   assert.equal(F.find('lofi').count, 1); F.clear(); assert.equal(p.$('#m').innerHTML, 'lofi'); assert.equal(p.d.querySelectorAll('mark').length, 1); p.clean();
 });
+test('find: a document you are editing and a drawing are never changed', () => {
+  const p = page('<div contenteditable="true"><p id="doc">mijn tekst</p><span contenteditable="false" id="vast">tekst</span></div><svg><text id="t">tekst</text></svg><p>tekst</p>', { scripts: ['findInPage'] });
+  const before = p.$('#doc').innerHTML, F = p.w.JoeToepFind;
+  assert.equal(F.find('tekst').count, 2); assert.equal(p.$('#doc').innerHTML, before, 'een editor zou de markering mee opslaan');
+  assert.equal(p.$('#t').children.length, 0, 'html in een tekening maakt de tekst onzichtbaar'); p.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
