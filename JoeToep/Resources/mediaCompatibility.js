@@ -667,6 +667,9 @@
   // Zodra de video echt begint te spelen: onthoud dat we willen dat hij speelt, en dat de
   // gebruiker hem niet (meer) gepauzeerd heeft.
   window.addEventListener("playing", e => {
+    // V34.2: speelt hij weer, dan is het telefoontje voorbij. iOS belooft niet dat het einde gemeld wordt; zonder dit deed ▶ op het
+    // toegangsscherm daarna niets meer en startte beeld-in-beeld niet vanzelf.
+    if (e.target === pick() && !e.target.paused) interrupted = false;
     if (e.target === pick() && !quietBlocks()) { desiredPlaying = true; userPause = false; lastPauseAt = 0; }
   }, true);
   // The "pause" event fires AFTER a video has paused, whoever paused it. Below we decide

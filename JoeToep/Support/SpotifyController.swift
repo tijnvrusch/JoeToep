@@ -377,23 +377,28 @@ final class SpotifyCoordinator: ObservableObject {
 
     @Published private(set) var sleepEnds: Date?
     private var sleepTask: Task<Void, Never>?
+    /// V34.2: hoe lang een minuut van de slaaptimer duurt. Alleen de UI-tests maken hem korter (`-sleepMinuteV342 0.2`).
+    private static var sleepMinute: Double {
+        #if DEBUG
+        let test = UserDefaults.standard.double(forKey: "sleepMinuteV342")
+        if test > 0, ProcessInfo.processInfo.arguments.contains("--uitesting") { return test }
+        #endif
+        return 60
+    }
     func startSleepTimer(minutes: Int) {
         sleepTask?.cancel()
         guard minutes > 0 else { sleepEnds = nil; return }
-        let end = Date().addingTimeInterval(Double(minutes) * 60)
+        let end = Date().addingTimeInterval(Double(minutes) * Self.sleepMinute)
         sleepEnds = end
         sleepTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(Double(minutes) * 60))
+            try? await Task.sleep(for: .seconds(Double(minutes) * Self.sleepMinute))
             guard let self, !Task.isCancelled else { return }
             self.sleepEnds = nil
             self.pausedByUs = false
-            MediaHub.shared.scan()
             SpotifyController.shared.perform(.pause)
-            for ws in BrowserWorkspace.registry.allObjects {
-                for tab in ws.tabs where tab.session.isPlaying {
-                    tab.session.webView.evaluateJavaScript("(\(MediaHub.helpers))('pause')", completionHandler: nil)
-                }
-            }
+            // V34.2: echt alles, net als "Pause Everything". `isPlaying` kent alleen YouTube, dus een video op een andere site
+            // speelde na de slaaptimer gewoon door.
+            MediaHub.shared.pauseAll()
         }
     }
     func cancelSleepTimer() { sleepTask?.cancel(); sleepEnds = nil }

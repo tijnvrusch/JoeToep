@@ -21,6 +21,24 @@ struct HeadphoneMemory: Equatable {
     }
 }
 
+/// V34.2: welke onderbrekingen (telefoontje, alarm, Siri) JoeToep doorgeeft aan de pagina. Uit PlaybackSessionController gehaald om te testen.
+/// V31.1: vlak na de start is een onderbreking WebKit's eigen sessie die de onze aflost, geen telefoontje.
+struct InterruptionFilter: Equatable {
+    static let startup: TimeInterval = 1.5
+    private var ignoring = false
+    /// Er begint een onderbreking. Waar = echt, doorgeven.
+    mutating func began(startedAt: Date?, at now: Date = Date()) -> Bool {
+        if let startedAt, now.timeIntervalSince(startedAt) < Self.startup { ignoring = true; return false }
+        ignoring = false   // iOS belooft geen einde bij elk begin: wat nog openstond, telt niet voor deze
+        return true
+    }
+    /// Er eindigt een onderbreking. Waar = hoort bij een echte, doorgeven.
+    mutating func ended() -> Bool {
+        if ignoring { ignoring = false; return false }
+        return true
+    }
+}
+
 /// Klein logboek (laatste regels) van route, onderbrekingen en pauzes. Geen adressen of titels.
 struct RingLog {
     private(set) var lines: [String] = []

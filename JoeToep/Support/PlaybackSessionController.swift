@@ -7,7 +7,7 @@ final class PlaybackSessionController {
     var onInterruption: ((Bool, Bool) -> Void)?
     private var playing = false
     private var startedAt: Date?
-    private var ignoring = false
+    private var filter = InterruptionFilter()   // V34.2
     /// V33: loopt er nu een alarm of telefoontje, en wanneer was de laatste? (Voor de overdracht tussen apparaten.)
     private(set) static var isInterrupted = false
     private(set) static var lastInterruption: Date?
@@ -123,12 +123,11 @@ final class PlaybackSessionController {
         AudioLog.add("interruption \(raw) playing=\(playing)")
         switch type {
         case .began:
-            // V31.1: vlak na de start is dit WebKit's eigen sessie die de onze aflost, geen telefoontje.
-            if let startedAt, Date().timeIntervalSince(startedAt) < 1.5 { ignoring = true; return }
+            guard filter.began(startedAt: startedAt) else { return }
             Self.isInterrupted = true; Self.lastInterruption = Date()   // V33
             onInterruption?(true, false)
         case .ended:
-            if ignoring { ignoring = false; return }
+            guard filter.ended() else { return }
             Self.isInterrupted = false; Self.lastInterruption = Date()   // V33
             let rawOptions = (notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
             // V31.1: niet zelf activeren: WebKit beheert het geluid, en een tweede actieve sessie lokt onderbrekingen uit.
