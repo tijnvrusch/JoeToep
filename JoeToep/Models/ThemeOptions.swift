@@ -381,32 +381,18 @@ enum SearchEngine: String, CaseIterable, Identifiable, Sendable {
         case .startpage: "Startpage"
         }
     }
+    /// V34.2: de zoekterm zelf coderen; `queryItems` laat een + staan en zocht zo op "c  " in plaats van "c++".
     func url(for query: String) -> URL? {
-        var parts: URLComponents?
-        switch self {
-        case .youtube:
-            parts = URLComponents(string: "https://www.youtube.com/results")
-            parts?.queryItems = [URLQueryItem(name: "search_query", value: query)]
-        case .google:
-            parts = URLComponents(string: "https://www.google.com/search")
-            parts?.queryItems = [URLQueryItem(name: "q", value: query)]
-        case .duckDuckGo:
-            parts = URLComponents(string: "https://duckduckgo.com/")
-            parts?.queryItems = [URLQueryItem(name: "q", value: query)]
-        case .brave:
-            parts = URLComponents(string: "https://search.brave.com/search")
-            parts?.queryItems = [URLQueryItem(name: "q", value: query)]
-        case .bing:
-            parts = URLComponents(string: "https://www.bing.com/search")
-            parts?.queryItems = [URLQueryItem(name: "q", value: query)]
-        case .ecosia:
-            parts = URLComponents(string: "https://www.ecosia.org/search")
-            parts?.queryItems = [URLQueryItem(name: "q", value: query)]
-        case .startpage:
-            parts = URLComponents(string: "https://www.startpage.com/do/search")
-            parts?.queryItems = [URLQueryItem(name: "query", value: query)]
+        let page = switch self {
+        case .youtube: "https://www.youtube.com/results?search_query="
+        case .google: "https://www.google.com/search?q="
+        case .duckDuckGo: "https://duckduckgo.com/?q="
+        case .brave: "https://search.brave.com/search?q="
+        case .bing: "https://www.bing.com/search?q="
+        case .ecosia: "https://www.ecosia.org/search?q="
+        case .startpage: "https://www.startpage.com/do/search?query="
         }
-        return parts?.url
+        return URL(string: page + AddressRules.encoded(query))
     }
 }
 

@@ -129,7 +129,7 @@ struct WidgetDevice: Codable, Equatable, Identifiable {
     func livePosition(at now: Date = Date()) -> Double? {
         guard let time else { return nil }
         guard playing, let updated else { return time }
-        let t = time + now.timeIntervalSince(updated)
+        let t = time + max(0, now.timeIntervalSince(updated))   // V34.2: de klok van het andere apparaat kan voorlopen
         if let duration, duration > 0 { return min(t, duration) }
         return t
     }
@@ -152,7 +152,7 @@ struct WidgetSpotify: Codable, Equatable {
 
     func livePosition(at now: Date = Date()) -> Double {
         guard playing else { return position }
-        return min(duration > 0 ? duration : .infinity, position + now.timeIntervalSince(updated))
+        return min(duration > 0 ? duration : .infinity, position + max(0, now.timeIntervalSince(updated)))   // V34.2
     }
 }
 

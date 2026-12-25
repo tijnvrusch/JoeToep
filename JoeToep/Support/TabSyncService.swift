@@ -32,7 +32,7 @@ final class TabSyncService: NSObject, ObservableObject {
 
     let deviceID: String
     let deviceName: String
-    private var ledger: SyncLedger
+    private(set) var ledger: SyncLedger   // V34.2: leesbaar voor de tests
     private let peerID: MCPeerID
     private var session: MCSession?
     private var advertiser: MCNearbyServiceAdvertiser?

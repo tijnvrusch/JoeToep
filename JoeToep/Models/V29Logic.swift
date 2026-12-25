@@ -70,7 +70,7 @@ struct SiteRule: Codable, Equatable, Identifiable, Sendable {
 enum SiteRules {
     static let key = "siteRulesV29"
     static func load(_ d: UserDefaults = .standard) -> [SiteRule] {
-        d.data(forKey: key).flatMap { try? JSONDecoder().decode([SiteRule].self, from: $0) } ?? []
+        SafeDecode.list(SiteRule.self, d.data(forKey: key)) ?? []
     }
     static func save(_ rules: [SiteRule], _ d: UserDefaults = .standard) { d.set(try? JSONEncoder().encode(rules), forKey: key) }
     /// Wat de gebruiker intypt ("https://www.NOS.nl/nieuws") → "nos.nl".
@@ -113,7 +113,7 @@ enum SearchShortcuts {
         SearchShortcut(keyword: "tr", name: "Translate", template: "https://translate.google.com/?sl=auto&tl=en&text=%s"),
     ]
     static func load(_ d: UserDefaults = .standard) -> [SearchShortcut] {
-        d.data(forKey: key).flatMap { try? JSONDecoder().decode([SearchShortcut].self, from: $0) } ?? defaults
+        SafeDecode.list(SearchShortcut.self, d.data(forKey: key)) ?? defaults
     }
     static func save(_ list: [SearchShortcut], _ d: UserDefaults = .standard) { d.set(try? JSONEncoder().encode(list), forKey: key) }
     /// Alleen met een spatie én een zoekterm erachter: "w" of "gh" los blijft een gewone zoekopdracht.
@@ -147,7 +147,7 @@ struct PageNote: Codable, Equatable, Identifiable, Sendable {
 enum PageNotes {
     static let key = "pageNotesV29"
     static func load(_ d: UserDefaults = .standard) -> [PageNote] {
-        d.data(forKey: key).flatMap { try? JSONDecoder().decode([PageNote].self, from: $0) } ?? []
+        SafeDecode.list(PageNote.self, d.data(forKey: key)) ?? []
     }
     static func save(_ notes: [PageNote], _ d: UserDefaults = .standard) { d.set(try? JSONEncoder().encode(notes), forKey: key) }
     /// Tekst bijwerken; leeg = notitie weg. Nieuwste vooraan.
@@ -177,9 +177,14 @@ enum FileNames {
         var name = suggested.components(separatedBy: CharacterSet(charactersIn: "/\\:\0").union(.newlines)).joined(separator: "-")
         name = name.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.controlCharacters))
         if name.isEmpty { name = "download" }
-        if name.count > 150 {
-            let ext = (name as NSString).pathExtension
-            name = String(name.prefix(140)) + (ext.isEmpty || ext.count > 8 ? "" : "." + ext)
+        // V34.2: de schijf telt anders dan wij: hooguit 255 tekens met losse accenten, en één emoji telt soms voor elf.
+        // Een lange naam met veel accenten of emoji was niet weg te schrijven, dus mislukte de download.
+        func size(_ s: String) -> Int { s.decomposedStringWithCanonicalMapping.utf16.count }
+        if name.count > 150 || size(name) > 240 {
+            let ext = (name as NSString).pathExtension, end = ext.isEmpty || ext.count > 8 ? "" : "." + ext
+            var stem = name.count > 150 ? String(name.prefix(140)) : String(name.dropLast(end.count))
+            while size(stem + end) > 240, stem.count > 1 { stem.removeLast() }
+            name = stem + end
         }
         guard exists(name) else { return name }
         let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension

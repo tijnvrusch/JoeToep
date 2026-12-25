@@ -130,8 +130,7 @@ enum SpaceStore {
     /// Object = de werkruimte (het venster) die de lijst wijzigde; andere vensters laden hem opnieuw.
     static let didChange = Notification.Name("nl.tijn.JoeToep.spacesChanged")
     static func load(_ defaults: UserDefaults = .standard) -> [BrowserSpace] {
-        guard let data = defaults.data(forKey: key),
-              let spaces = try? JSONDecoder().decode([BrowserSpace].self, from: data) else { return [SpaceLogic.defaultSpace()] }
+        guard let spaces = SafeDecode.list(BrowserSpace.self, defaults.data(forKey: key)) else { return [SpaceLogic.defaultSpace()] }
         return SpaceLogic.normalized(spaces)
     }
     static func save(_ spaces: [BrowserSpace], _ defaults: UserDefaults = .standard) {

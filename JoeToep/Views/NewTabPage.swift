@@ -37,7 +37,7 @@ enum MediaPlatform: String, CaseIterable, Identifiable, Sendable {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return nil }
         if let direct = Self.directURL(q) { return direct }
-        let e = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
+        let e = AddressRules.encoded(q)   // V34.2: "Tom & Jerry" zocht op "Tom "
         switch self {
         case .youtube: return URL(string: "https://www.youtube.com/results?search_query=\(e)")
         case .youtubeMusic: return URL(string: "https://music.youtube.com/search?q=\(e)")
@@ -66,12 +66,7 @@ enum MediaPlatform: String, CaseIterable, Identifiable, Sendable {
     }
     /// Ziet de invoer eruit als een webadres? Dan geen zoekopdracht maar direct openen.
     static func directURL(_ text: String) -> URL? {
-        if text.contains(" ") { return nil }
-        if let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil { return url }
-        let parts = text.split(separator: "/", maxSplits: 1)
-        guard let host = parts.first, host.contains("."), !host.hasPrefix("."), !host.hasSuffix("."),
-              host.split(separator: ".").last.map({ $0.count >= 2 && $0.allSatisfy(\.isLetter) }) == true else { return nil }
-        return URL(string: "https://" + text)
+        AddressRules.direct(text)   // V34.2: ook met poort, localhost en IP-adres
     }
 }
 
@@ -795,7 +790,7 @@ struct SpotifyWidget: View {
     }
 
     static func time(_ s: Double) -> String {
-        let t = Int(max(0, s)); return String(format: "%d:%02d", t / 60, t % 60)
+        let t = Int(min(max(0, s), 3_599_999)); return String(format: "%d:%02d", t / 60, t % 60)   // V34.2: zie watchClock
     }
 }
 

@@ -184,8 +184,9 @@ final class BrowserWorkspace: ObservableObject {
         let store = suppliedStore ?? Self.defaultStore
         self.store = store
         _ = LaunchPrefs.started
-        closedTabs = store.loadClosed()
-        if let saved = store.restore(lifetime: TabLifetime.stored().seconds) {
+        let restored = store.restore(lifetime: TabLifetime.stored().seconds)
+        closedTabs = store.loadClosed()   // V34.2: na restore, want verlopen tabs komen daar nu bij
+        if let saved = restored {
             tabs = saved.tabs.map { BrowserTab(saved: $0) }; selectedID = saved.selectedID
         } else {
             let first = BrowserTab(); tabs = [first]; selectedID = first.id
@@ -509,7 +510,7 @@ final class BrowserWorkspace: ObservableObject {
         if massRemoval { TabSyncService.shared.note("mass close from \(snapshot.originName): only tombstoned tabs closed") }
         // 5. Vastpinnen + volgorde (privé-tabs blijven achteraan staan).
         for remote in snapshot.tabs { tabs.first { $0.id == remote.id }?.pinned = remote.pinned }
-        let order = Dictionary(uniqueKeysWithValues: diff.order.enumerated().map { ($1, $0) })
+        let order = Dictionary(diff.order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })   // V34.2: dubbele tab crashte
         let sorted = tabs.sorted { (order[$0.id] ?? Int.max) < (order[$1.id] ?? Int.max) }
         if sorted.map(\.id) != tabs.map(\.id) { tabs = sorted }
         // 6. Afspeelpositie onthouden (ook pas toepassen bij terugkomst).
@@ -887,7 +888,10 @@ final class BrowserWorkspace: ObservableObject {
         resumePersistTask?.cancel(); resumePersistTask = nil
         persistWithoutSync()
     }
-    static func flushAllPendingPersists() { registry.allObjects.forEach { $0.flushPendingPersist() } }
+    static func flushAllPendingPersists() {
+        registry.allObjects.forEach { $0.flushPendingPersist() }
+        BrowserLibrary.shared.flush()   // V34.2
+    }
     /// V27: batterijprofiel — video's in onzichtbare tabs pauzeren als de app naar de achtergrond gaat
     /// (de zichtbare tab en PiP spelen door).
     static func pauseHiddenTabsForBackground() {
@@ -1370,7 +1374,7 @@ final class BrowserWorkspace: ObservableObject {
             var closedState = Self.saved(tab)
             closedState.playing = tab.session.isPlaying || tab.session.isInPictureInPicture
             closedTabs.insert(closedState, at: 0)
-            if closedTabs.count > 60 { closedTabs.removeLast() }
+            if closedTabs.count > TabSessionStore.closedLimit { closedTabs.removeLast() }
         }
         if !tab.isPrivate {
             if batchDepth > 0 { batchTombstones.append(tab.id) } else { Self.markClosed(tab.id) }   // V22.2

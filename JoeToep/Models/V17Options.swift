@@ -45,18 +45,10 @@ enum TrackingParameters {
     /// Geeft een schone versie van `url` terug (of dezelfde als er niets te halen viel).
     /// - YouTube's `si` en `pp` zijn volg-codes bij gedeelde links; `v`, `t`, `list` blijven staan.
     static func clean(_ url: URL) -> URL {
-        // URLComponents knipt een URL in stukjes (host, pad, parameters …).
-        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let items = parts.queryItems, !items.isEmpty else { return url }
-        // `filter` houdt alleen de parameters over die NIET op de volglijst staan.
-        let kept = items.filter { item in
-            let name = item.name.lowercased()
-            return !exact.contains(name) && !prefixes.contains { name.hasPrefix($0) }
+        // V34.2: de parameters die blijven, blijven letterlijk zoals ze waren (zie AddressRules.removing).
+        AddressRules.removing(from: url) { raw in
+            let name = raw.lowercased()
+            return exact.contains(name) || prefixes.contains { name.hasPrefix($0) }
         }
-        // Niets veranderd? Dan de originele URL teruggeven (sneller, geen nieuwe navigatie).
-        guard kept.count != items.count else { return url }
-        // Geen parameters meer over → zet queryItems op nil zodat er geen losse "?" achterblijft.
-        parts.queryItems = kept.isEmpty ? nil : kept
-        return parts.url ?? url
     }
 }

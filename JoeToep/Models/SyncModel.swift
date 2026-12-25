@@ -30,11 +30,9 @@ struct SyncTab: Codable, Equatable, Identifiable, Sendable {
     static func canonical(_ url: URL) -> URL {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         if parts.host?.lowercased() == "m.youtube.com" || parts.host?.lowercased() == "youtube.com" { parts.host = "www.youtube.com" }
-        if let items = parts.queryItems {
-            let kept = items.filter { !["pp", "si", "app", "feature"].contains($0.name) }
-            parts.queryItems = kept.isEmpty ? nil : kept
-        }
-        return parts.url ?? url
+        // V34.2: alleen bij YouTube. Op andere sites horen `app` en `feature` bij de pagina; het andere apparaat kreeg de verkeerde.
+        guard NavigationPolicy.isYouTubeHost((parts.host ?? "").lowercased()) else { return url }
+        return AddressRules.removing(from: parts.url ?? url) { ["pp", "si", "app", "feature"].contains($0) }
     }
 }
 
@@ -58,6 +56,24 @@ struct SyncSnapshot: Codable, Equatable, Sendable {
     var playStamp: UInt64?
     /// V22.2: uniek per overdracht (prepareDeviceSwitch); dubbel versturen telt als één overdracht.
     var handoffNonce: String?
+
+    /// V34.2: ruim boven elke echte klok (ms sinds 1970), en ver genoeg van het einde om altijd verder te kunnen tellen.
+    static let highestVersion: UInt64 = 1 << 53
+    /// V34.2: nil = niet te vertrouwen. Een lijst van duizenden tabs is nooit echt, en half overnemen zou hier tabs sluiten.
+    var checked: SyncSnapshot? {
+        guard version <= Self.highestVersion, tabs.count <= 2000 else { return nil }
+        var copy = self, seen = Set<UUID>()
+        let moment = { (t: Double?) in t.flatMap { $0 >= 0 && $0 < 1e11 ? $0 : nil } }
+        copy.tabs = tabs.filter { seen.insert($0.id).inserted }.map { tab in
+            var tab = tab
+            tab.time = SafeDecode.seconds(tab.time); tab.duration = SafeDecode.seconds(tab.duration); tab.active = moment(tab.active)
+            return tab
+        }
+        copy.handoffTime = SafeDecode.seconds(handoffTime)
+        copy.closed = closed?.compactMapValues(moment)
+        copy.playStamp = playStamp.flatMap { $0 <= Self.highestVersion ? $0 : nil }
+        return copy
+    }
 
     /// Inhoud zonder versie/afzender/tijd: om te zien of er echt iets veranderde.
     var content: SyncContent { SyncContent(tabs: tabs, selectedID: selectedID, playingID: playingID, handoffID: handoffID) }
@@ -137,7 +153,21 @@ enum SyncMessage: Codable, Equatable, Sendable {
     case spotifyCommand(target: String, action: SpotifyAction, value: Double?, uri: String?)
 
     func encoded() -> Data? { try? JSONEncoder().encode(self) }
-    static func decode(_ data: Data) -> SyncMessage? { try? JSONDecoder().decode(SyncMessage.self, from: data) }
+    static func decode(_ data: Data) -> SyncMessage? { (try? JSONDecoder().decode(SyncMessage.self, from: data))?.checked }
+
+    /// V34.2: wat van een ander apparaat komt eerst nakijken. Een dubbele tab, een onmogelijke tijd of een reusachtig
+    /// versienummer liet de app crashen, en omdat de tijd bewaard werd kon dat bij elke start opnieuw.
+    private var checked: SyncMessage? {
+        func number(_ v: Double?) -> Double? { v.flatMap { abs($0) < 1e9 ? $0 : nil } }
+        switch self {
+        case .snapshot(let snapshot): return snapshot.checked.map(SyncMessage.snapshot)
+        case .command(var command):
+            command.value = number(command.value)
+            return .command(command)
+        case .spotifyCommand(let target, let action, let value, let uri): return .spotifyCommand(target: target, action: action, value: number(value), uri: uri)
+        default: return self
+        }
+    }
 }
 
 /// Lamport-klok + "laatste wint"-beslissing. Puur: geen netwerk, geen UI.
@@ -231,7 +261,8 @@ struct SyncDiff: Equatable {
         let remoteIDs = Set(remote.map(\.id))
         let localByID = Dictionary(local.map { ($0.id, $0.url) }, uniquingKeysWith: { a, _ in a })
         let remove = local.map(\.id).filter { !remoteIDs.contains($0) }
-        let add = remote.filter { localByID[$0.id] == nil }
+        var new = Set<UUID>()
+        let add = remote.filter { localByID[$0.id] == nil && new.insert($0.id).inserted }   // V34.2: nooit dubbel
         var navigate: [(UUID, URL)] = []
         for tab in remote {
             guard let existing = localByID[tab.id], let url = tab.url else { continue }
@@ -244,11 +275,18 @@ struct SyncDiff: Equatable {
     static func sameDestination(_ a: URL?, _ b: URL?) -> Bool {
         guard let a, let b else { return a == nil && b == nil }
         func key(_ u: URL) -> String {
-            let parts = URLComponents(url: u, resolvingAgainstBaseURL: false)
-            if let v = parts?.queryItems?.first(where: { $0.name == "v" })?.value { return "v:" + v }
+            // V34.2: `v`, `t` en `app` hebben alleen bij YouTube een vaste betekenis. Op andere sites was elk ander onderwerp op een
+            // forum "dezelfde pagina", en dan ging het andere apparaat niet mee. Volgcodes en een tijd als t=12s tellen nergens mee.
+            let youTube = NavigationPolicy.isYouTubeHost((u.host ?? "").lowercased())
+            let parts = URLComponents(url: youTube ? u : TrackingParameters.clean(u), resolvingAgainstBaseURL: false)
+            if youTube, let v = parts?.queryItems?.first(where: { $0.name == "v" })?.value { return "v:" + v }
             let host = (u.host ?? "").replacingOccurrences(of: "m.youtube.com", with: "www.youtube.com")
+            func ignored(_ item: URLQueryItem) -> Bool {
+                if youTube { return ["t", "pp", "si", "app"].contains(item.name) }
+                return item.name == "t" && item.value?.range(of: #"^(\d+[hms])+$"#, options: .regularExpression) != nil
+            }
             var path = u.path; if path.hasSuffix("/") && path.count > 1 { path.removeLast() }
-            return host + path + "?" + (parts?.queryItems?.filter { !["t", "pp", "si", "app"].contains($0.name) }
+            return host + path + "?" + (parts?.queryItems?.filter { !ignored($0) }
                 .map { "\($0.name)=\($0.value ?? "")" }.sorted().joined(separator: "&") ?? "")
         }
         return key(a) == key(b)
