@@ -46,6 +46,9 @@ function page(html = '', { url = 'https://www.voorbeeld.nl/pagina', prefix = '',
   const p = {
     dom, w, d, errors, timers, listeners,
     get now() { return now; },
+    /// Een taak van de browser zelf (telt niet mee als timer van een script).
+    task(fn) { timers.set(++serial, { at: now, fn, args: [], id: serial, browser: true }); },
+    get scriptTimers() { return [...timers.values()].filter(t => !t.browser).length; },
     install(...names) { for (const n of names) w.eval(read(n)); return p; },
     $: s => d.querySelector(s),
     /// Laat de microtaken (promises, MutationObservers) lopen.
@@ -72,6 +75,57 @@ function page(html = '', { url = 'https://www.voorbeeld.nl/pagina', prefix = '',
   before?.(p);
   p.install(...scripts);
   return p;
+}
+/// Nagebootste video zoals WebKit hem laat werken: de stand verandert meteen, de meldingen (play, pause, seeked …) komen daarna als losse taak.
+function media(p, defaults = {}) {
+  const w = p.w, store = new WeakMap(), ME = w.HTMLMediaElement.prototype, VE = w.HTMLVideoElement.prototype;
+  const base = { paused: true, ended: false, seeking: false, time: 0, duration: 600, ready: 4, rate: 1, defaultRate: 1, volume: 1, muted: false, mode: 'inline', seeks: 0, ...defaults };
+  const s = v => { if (!store.has(v)) store.set(v, { ...base }); return store.get(v); };
+  const send = (v, ...types) => { for (const type of types) p.task(() => v.dispatchEvent(new w.Event(type))); };
+  const def = (proto, key, get, set) => Object.defineProperty(proto, key, { configurable: true, get, set });
+  const finite = x => { if (!Number.isFinite(Number(x))) throw new w.TypeError('The provided value is non-finite.'); return Number(x); };
+  const end = v => Number.isFinite(s(v).duration) ? s(v).duration : 1e9;
+  def(ME, 'paused', function () { return s(this).paused; }); def(ME, 'ended', function () { return s(this).ended; });
+  def(ME, 'seeking', function () { return s(this).seeking; }); def(ME, 'readyState', function () { return s(this).ready; });
+  def(ME, 'duration', function () { return s(this).ready ? s(this).duration : NaN; });
+  def(ME, 'currentTime', function () { return s(this).time; }, function (x) {
+    const v = this, st = s(v); st.time = Math.max(0, Math.min(end(v), finite(x))); st.seeks++; st.seeking = true; st.ended = false;
+    send(v, 'seeking'); p.task(() => { st.seeking = false; v.dispatchEvent(new w.Event('timeupdate')); v.dispatchEvent(new w.Event('seeked')); });
+  });
+  def(ME, 'playbackRate', function () { return s(this).rate; }, function (x) { x = finite(x); if (s(this).rate !== x) { s(this).rate = x; send(this, 'ratechange'); } });
+  def(ME, 'defaultPlaybackRate', function () { return s(this).defaultRate; }, function (x) { s(this).defaultRate = finite(x); });
+  def(ME, 'volume', function () { return s(this).volume; }, function (x) { x = finite(x); if (x < 0 || x > 1) throw new w.DOMException('volume', 'IndexSizeError'); if (s(this).volume !== x) { s(this).volume = x; send(this, 'volumechange'); } });
+  def(ME, 'muted', function () { return s(this).muted; }, function (x) { x = Boolean(x); if (s(this).muted !== x) { s(this).muted = x; send(this, 'volumechange'); } });
+  def(ME, 'seekable', function () { const v = this; return { length: s(v).ready ? 1 : 0, start: () => 0, end: () => Number.isFinite(s(v).duration) ? s(v).duration : Math.max(s(v).time, 60) }; });
+  def(ME, 'textTracks', () => []);
+  def(VE, 'videoWidth', function () { return s(this).ready ? 1920 : 0; }); def(VE, 'videoHeight', function () { return s(this).ready ? 1080 : 0; });
+  def(VE, 'webkitPresentationMode', function () { return s(this).mode; }); def(VE, 'webkitDisplayingFullscreen', function () { return s(this).mode === 'fullscreen'; });
+  ME.play = function () { const st = s(this); if (st.ended) { st.ended = false; st.time = 0; } if (st.paused) { st.paused = false; send(this, 'play', ...(st.ready > 2 ? ['playing'] : ['waiting'])); } return w.Promise.resolve(); };
+  ME.pause = function () { const st = s(this); if (!st.paused) { st.paused = true; send(this, 'timeupdate', 'pause'); } };
+  ME.load = function () {};
+  VE.webkitSupportsPresentationMode = () => true;
+  const setMode = (v, mode) => {
+    const st = s(v), was = st.mode; if (was === mode) return; st.mode = mode;
+    send(v, 'webkitpresentationmodechanged', ...(mode === 'fullscreen' ? ['webkitbeginfullscreen'] : was === 'fullscreen' ? ['webkitendfullscreen'] : []));
+  };
+  VE.webkitSetPresentationMode = function (mode) { setMode(this, mode); };
+  VE.webkitEnterFullscreen = function () { setMode(this, 'fullscreen'); }; VE.webkitExitFullscreen = function () { setMode(this, 'inline'); };
+  return { s, send, setMode,
+    /// Het systeem (geen script, geen klik) start of pauzeert: belletje, AirPods uit, knoppen van Apple's speler.
+    systemPlay: v => { const st = s(v); if (st.paused) { st.paused = false; send(v, 'play', 'playing'); } },
+    systemPause: v => { const st = s(v); if (!st.paused) { st.paused = true; send(v, 'timeupdate', 'pause'); } },
+    /// Laat de tijd lopen met een `timeupdate` per kwart seconde, tot het einde van de video.
+    async run(v, ms) {
+      for (let t = 0; t < ms; t += 250) {
+        const st = s(v);
+        if (!st.paused && !st.ended && v.isConnected) {
+          st.time = Math.min(end(v), st.time + 0.25 * st.rate);
+          v.dispatchEvent(new w.Event('timeupdate'));
+          if (st.time >= end(v)) { st.ended = true; st.paused = true; send(v, 'pause', 'ended'); }
+        }
+        await p.advance(250);
+      }
+    } };
 }
 /// Telt hoe vaak elk element (op id) is aangeklikt.
 function clicks(p) { const n = {}; p.d.addEventListener('click', e => { n[e.target.id] = (n[e.target.id] || 0) + 1; e.preventDefault(); }, true); return n; }
@@ -191,6 +245,34 @@ test('links: a link inside a web component or a drawing is recognised', () => {
   const icon = p.d.createElement('x-icoon'); p.$('#tekst').innerHTML = '<a href="/om">'; p.$('#tekst a').append(icon); icon.attachShadow({ mode: 'open' }).innerHTML = '<i></i>';
   assert.equal(menu(icon.shadowRoot.firstChild).url, 'https://www.voorbeeld.nl/om', 'web component binnen een gewone link');
   assert.equal(posts.length, 5); p.clean();
+});
+
+// ── SponsorBlock ────────────────────────────────────────────────────────────────────────────────────────
+const YT = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+const player = '<div id="movie_player" class="html5-video-player"><video class="html5-main-video"></video><div class="ytp-progress-bar"></div></div>';
+const sponsorOptions = { modes: { sponsor: 'skip', selfpromo: 'ask', hook: 'show', filler: 'show', music_offtopic: 'mute' }, colors: {}, titles: {}, notice: true, noticeMs: 4000, markers: true, minimum: 1, once: true };
+const seg = (category, start, end, action = 'skip') => ({ category, start, end, action, uuid: `${category}-${start}` });
+function sponsorPage(segments, options = {}, video = {}) {
+  const p = page(player, { url: YT }), m = media(p, video), v = p.$('video'); p.install('sponsorBlock');
+  const skipped = []; p.d.addEventListener('joetoep-sponsor-skipped', () => skipped.push(JSON.parse(p.d.documentElement.dataset.joetoepSponsorSkip)));
+  p.w.JoeToepSponsorBlock.set('dQw4w9WgXcQ', segments, { ...sponsorOptions, ...options });
+  return { p, m, v, skipped };
+}
+test('sponsor: a sponsor inside a longer segment that is only shown is still skipped', async () => {
+  // "Hook" en "filler" staan standaard op alleen tonen; samen met een sponsor komen ze vaak voor.
+  const { p, m, v, skipped } = sponsorPage([seg('hook', 2, 60), seg('sponsor', 10, 25)]);
+  v.play(); await m.run(v, 11_000);
+  assert.deepEqual(skipped.map(s => s.category), ['sponsor']); assert.ok(m.s(v).time >= 25, 'sprong naar het einde van de sponsor'); p.clean();
+});
+test('sponsor: overlapping segments that mute, ask or were undone do not get in each other\'s way', async () => {
+  // Stil stukje loopt door in een stuk dat alleen getoond wordt: het geluid komt gewoon terug.
+  const a = sponsorPage([seg('music_offtopic', 2, 6), seg('hook', 1, 30)]);
+  a.v.play(); await a.m.run(a.v, 4000); assert.equal(a.m.s(a.v).muted, true, 'gedempt tijdens het stukje');
+  await a.m.run(a.v, 4000); assert.equal(a.m.s(a.v).muted, false, 'daarna weer geluid'); a.p.clean();
+  // De vraag "Skip?" bij een lang stuk houdt de sponsor erbinnen niet tegen.
+  const b = sponsorPage([seg('selfpromo', 1, 60), seg('sponsor', 10, 25)]);
+  b.v.play(); await b.m.run(b.v, 5000); assert.equal(b.p.$('#joetoep-sponsorblock-toast button').textContent, 'Skip ▸'); assert.equal(b.skipped.length, 0);
+  await b.m.run(b.v, 6000); assert.deepEqual(b.skipped.map(s => s.category), ['sponsor']); b.p.clean();
 });
 
 (async () => {
