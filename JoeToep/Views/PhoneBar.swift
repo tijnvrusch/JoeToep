@@ -11,6 +11,12 @@ enum PhoneLayout {
     static func simple(_ setting: Bool) -> Bool { setting && UIDevice.current.userInterfaceIdiom == .phone }
 }
 
+/// V34.1: wat dit veeggebaar is; een klasse, zodat bijhouden de balk niet opnieuw tekent.
+@MainActor private final class BarGrip {
+    var axis = OverviewMath.Axis.undecided, follows = false
+    func reset() { axis = .undecided; follows = false }
+}
+
 struct PhoneBar: View {
     @ObservedObject var workspace: BrowserWorkspace
     @ObservedObject var session: WebSession
@@ -22,6 +28,8 @@ struct PhoneBar: View {
     @AppStorage("phoneMediaStripV29") private var mediaStrip = false
     @State private var drag: CGSize = .zero
     @State private var lastDrag = Date.distantPast
+    @State private var grip = BarGrip()         // V34.1
+    @GestureState private var touching = false  // V34.1
     @State private var feedback = 0
     @State private var tabsNudge: CGFloat = 0   // V29.3
     @State private var showingMedia = false     // V30
@@ -132,26 +140,44 @@ struct PhoneBar: View {
             // Een korte veeg telt voor iOS soms ook als tik: dan opende de zoekbalk boven op het overzicht.
             // V29.2: even wachten tot het gebaar af is; iOS meldt de tik soms vóór het einde van de veeg.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
-                guard Date().timeIntervalSince(lastDrag) > 0.35, !workspace.showTabGrid, !workspace.showCommandBar else { return }
+                guard grip.axis == .undecided, Date().timeIntervalSince(lastDrag) > 0.35, !workspace.showTabGrid, !workspace.showCommandBar else { return }
                 workspace.requestEditAddress()
             }
         }
+        // V34.1: één keer kiezen tussen omhoog (overzicht) en opzij (andere tab); daarna blijft het gebaar dat.
         .simultaneousGesture(DragGesture(minimumDistance: 12)
+            .updating($touching) { _, state, _ in state = true }
             .onChanged { value in
-                drag = value.translation; lastDrag = Date()
-                // V30.1: de pagina volgt je vinger (Safari).
-                if drag == value.translation, abs(value.translation.width) > 0 || value.translation.height < 0 {
-                    if PhoneTabSwipe.shared.dx == 0 && PhoneTabSwipe.shared.dy == 0 { TabPreviewStore.shared.capture(workspace.selected) }
-                    PhoneTabSwipe.shared.track(dx: value.translation.width, dy: value.translation.height, canSwitch: workspace.visibleTabs.count > 1)
+                lastDrag = Date()
+                if grip.axis == .undecided {
+                    grip.axis = OverviewMath.axis(dx: value.translation.width, dy: value.translation.height)
+                    guard grip.axis != .undecided else { return }
+                    PhoneTabSwipe.shared.settle()
+                    TabPreviewStore.shared.capture(workspace.selected)
+                    grip.follows = grip.axis == .up && PhoneOverview.shared.begin()
                 }
+                if grip.axis == .sideways {   // V30.1: de pagina volgt je vinger (Safari).
+                    drag = value.translation
+                    PhoneTabSwipe.shared.track(dx: value.translation.width, canSwitch: workspace.visibleTabs.count > 1)
+                } else if grip.follows { PhoneOverview.shared.drag(up: -value.translation.height, dx: value.translation.width) }
             }
             .onEnded { value in
+                // Stilgehouden voor het loslaten: iOS meldt dan nog de vaart van de laatste beweging.
+                let still = Date().timeIntervalSince(lastDrag) > 0.1
                 lastDrag = Date()
-                let choice = BarSwipe.decide(dx: value.translation.width, dy: value.translation.height, predictedX: value.predictedEndTranslation.width, predictedY: value.predictedEndTranslation.height)
+                let speed = still ? 0 : -value.velocity.height, side = still ? 0 : value.velocity.width
+                let axis = grip.axis, follows = grip.follows
+                grip.reset()
+                if axis == .up {
+                    if follows { if PhoneOverview.shared.release(speed: speed, side: side) { feedback += 1 } }
+                    else if OverviewMath.opens(up: -value.translation.height, speed: speed) { workspace.toggleTabOverview(); feedback += 1 }
+                    return
+                }
+                guard axis == .sideways else { return }
                 withAnimation(reduceMotion ? nil : Motion.quick()) { drag = .zero }
                 let swipe = PhoneTabSwipe.shared
-                switch choice {
-                case .none: swipe.cancel(velocity: value.velocity.width); return
+                switch BarSwipe.decide(dx: value.translation.width, dy: 0, predictedX: value.predictedEndTranslation.width) {
+                case .none, .overview: swipe.cancel(velocity: value.velocity.width); return
                 case .nextTab:
                     guard workspace.visibleTabs.count > 1 else { swipe.cancel(); return }
                     if reduceMotion { swipe.cancel(); workspace.selectNext() }
@@ -160,11 +186,16 @@ struct PhoneBar: View {
                     guard workspace.visibleTabs.count > 1 else { swipe.cancel(); return }
                     if reduceMotion { swipe.cancel(); workspace.selectPrevious() }
                     else { swipe.commit(step: -1, velocity: value.velocity.width) { workspace.selectPrevious() } }
-                case .overview:
-                    swipe.cancel(); workspace.toggleTabOverview()
                 }
                 feedback += 1
             })
+        // V34.1: het systeem brak het gebaar af (melding, telefoontje); dan komt onEnded niet.
+        .onChange(of: touching) { _, now in
+            guard !now, grip.axis != .undecided else { return }
+            if grip.follows { PhoneOverview.shared.abort() }
+            if grip.axis == .sideways { PhoneTabSwipe.shared.cancel(); drag = .zero }
+            grip.reset()
+        }
         .contextMenu {
             if let url = session.currentURL {
                 Button { Clipboard.copy(url) } label: { Label("Copy Link", systemImage: "link") }

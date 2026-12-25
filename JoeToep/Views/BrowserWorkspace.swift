@@ -1083,7 +1083,14 @@ final class BrowserWorkspace: ObservableObject {
     /// V28: hetzelfde overzicht zonder Ctrl vast te houden (⌥⌘T): blijft open tot je klikt of Esc geeft.
     private var switcherSticky = false
     /// V29 (iPhone/iPad): schermvullend tabbladoverzicht met aanraakbediening.
-    @Published var showTabGrid = false { didSet { if showTabGrid && showCommandBar { showCommandBar = false } } }   // V29.2: nooit beide tegelijk
+    @Published var showTabGrid = false {
+        didSet {
+            if showTabGrid && showCommandBar { showCommandBar = false }   // V29.2: nooit beide tegelijk
+            #if os(iOS)
+            if showTabGrid != oldValue { PhoneOverview.shared.gridChanged(showTabGrid, in: self) }   // V34.1: de vlucht van Safari
+            #endif
+        }
+    }
     /// V29: panelen die vanuit menu's en de zoekbalk opengaan.
     @Published var panel: WorkspacePanel?
     /// V34.1: een link van buiten de app moet je meteen zien. Voorheen opende hij achter het tabbladoverzicht of een paneel.
@@ -2036,6 +2043,7 @@ struct PlayerShellView: View {
             // V29: op de iPhone loopt de pagina met ronde hoeken uit boven de balk.
             .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: phoneCorner, bottomTrailingRadius: phoneCorner, style: .continuous))
             .modifier(PhoneSwipeEffectIf(enabled: phoneBar, workspace: workspace))   // V30.1: Safari-vegen
+            .background { if phoneBar { OverviewMarker() } }   // V34.1: waar de pagina staat
             #endif
             .padding(.vertical, pageFloats ? pageGutter : 0).padding(.trailing, pageFloats ? pageGutter : 0)
             .animation(theme.anim(.tabs), value: workspace.selectedID)
@@ -2097,11 +2105,13 @@ struct PlayerShellView: View {
         #if os(iOS)
         // V29: tabbladoverzicht.
         .overlay {
-            if workspace.showTabGrid {
-                TabGrid(workspace: workspace).accessibilityAddTraits(.isModal).transition(.opacity.combined(with: .scale(scale: 0.97))).zIndex(25)
+            // V34.1: op de iPhone vliegt de pagina naar haar kaart en terug (PhoneOverview.swift); de iPad houdt zijn overgang.
+            ZStack {
+                TabGridLayer(workspace: workspace)
+                if phoneBar { PhoneOverviewLayer(workspace: workspace, theme: theme).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
             }
+            .zIndex(25)
         }
-        .animation(Motion.quick(0.22), value: workspace.showTabGrid)
         #endif
         // V29: hernoemen, notitie, site-instellingen.
         .sheet(item: $workspace.panel) { panel in

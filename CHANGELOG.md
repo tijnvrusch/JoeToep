@@ -7,7 +7,10 @@
 - Hij blijft gladjes lopen als de app het druk heeft, en ✕ of een tegengehouden adres laat hem rustig wegvallen.
 
 **Omhoog vegen naar je tabs, zoals in Safari (iPhone)**
-- @@OVERZICHT@@
+- Wat je merkte: de pagina kromp maar een klein stukje en daarna schoof het overzicht er ineens overheen.
+- Nu volgt de pagina je vinger, met ronde hoeken en ook opzij. Laat je los, dan vliegt hij met de vaart van je vinger naar zijn eigen kaart. Veeg je te weinig, dan veert hij terug.
+- De tabsknop, een kaart openen en "Done" gebruiken dezelfde beweging, en je kunt halverwege van gedachten veranderen. Snelheid en veer zijn afgestemd op beeldopnames van Safari.
+- Kies je voor "Beweging verminderen", dan blijft de rustige overgang van eerst.
 
 **Tabs zonder pagina leggen uit wat er is (Mac, iPhone en iPad)**
 - Wat je merkte: een link die door een focusfilter werd tegengehouden (Shorts, posts) of niet kon laden, gaf een zwarte tab.

@@ -83,3 +83,4 @@
 - **Lege hashtag-pagina's**: `privacyShield.js` moet `Node.prototype.appendChild` aanpassen, niet `Element.prototype`; YouTube past die van Node zelf aan.
 - **Meten in de simulator**: `SIMCTL_CHILD_JT_EVAL=<bestand.js>` draait een script na elke pagina (alleen DEBUG).
 - **UI-tests op deze Mac**: runner en testapp starten opgeschort en worden niet hervat; stuur ze `kill -CONT`. Oorzaak onbekend.
+- **Overzicht (iPhone)**: `Models/OverviewMath.swift` (formules) en `Views/PhoneOverview.swift`. De pagina is een losse laag ("held") met een live spiegel (`_UIPortalView`, terugval op een foto). `finish()` ruimt altijd alles op. Alleen `showTabGrid` veranderen is genoeg; `gridChanged` start de vlucht. Weggelaten: vaag raster en buurtabs tijdens het vegen.

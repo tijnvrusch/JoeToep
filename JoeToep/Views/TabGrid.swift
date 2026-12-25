@@ -136,7 +136,7 @@ struct TabGrid: View {
                 }
                 .scrollIndicators(.never)
             } else { Spacer() }
-            icon("plus", "New tab") { dismiss(); workspace.requestNewTab() }.accessibilityIdentifier("tabGrid.new")
+            icon("plus", "New tab") { PhoneOverview.shared.plainExit = true; dismiss(); workspace.requestNewTab() }.accessibilityIdentifier("tabGrid.new")
             Button { dismiss() } label: { Text("Done").font(.callout.weight(.semibold)).padding(.horizontal, 18).frame(height: 44).background(Capsule().fill(theme.foreground.opacity(0.08))).contentShape(Capsule()) }
                 .buttonStyle(PressStyle(scale: 0.94)).accessibilityIdentifier("tabGrid.done")
         }
@@ -152,7 +152,15 @@ struct TabGrid: View {
         Button(action: action) { iconImage(symbol) }.buttonStyle(PressStyle()).accessibilityLabel(label)
     }
     private func dismiss() { workspace.showTabGrid = false }
-    private func open(_ tab: BrowserTab) { workspace.select(tab); dismiss() }
+    private func open(_ tab: BrowserTab) { workspace.openFromGrid(tab) }
+}
+
+extension BrowserWorkspace {
+    /// V34.1: kaart openen. De wissel eronder gaat zonder eigen animatie; de zwevende pagina doet het werk.
+    func openFromGrid(_ tab: BrowserTab) {
+        var t = Transaction(); t.disablesAnimations = PhoneOverview.shared.animates
+        withTransaction(t) { select(tab); showTabGrid = false }
+    }
 }
 
 /// V29.3: de kaarten van één Space (of de zoekresultaten over alle Spaces).
@@ -224,7 +232,7 @@ private struct TabGridPage: View {
         }
         .foregroundStyle(theme.foreground).padding(.horizontal, 4).padding(.top, 10).padding(.bottom, 28)
     }
-    private func open(_ tab: BrowserTab) { workspace.select(tab); workspace.showTabGrid = false }
+    private func open(_ tab: BrowserTab) { workspace.openFromGrid(tab) }
     private func close(_ tab: BrowserTab) { closed += 1; workspace.close(tab) }
 }
 
@@ -279,6 +287,7 @@ private struct TabCard: View {
                     }
                     .buttonStyle(.plain).accessibilityLabel("Close \(tab.title)")
                 }
+                .modifier(OverviewSlot(id: tab.id))   // V34.1: leeg zolang de pagina nog hierheen vliegt
             HStack(spacing: 5) {
                 if session.isPlaying && !session.isTabMuted { Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(theme.accent) }
                 if session.isTabMuted { Image(systemName: "speaker.slash.fill").font(.caption2).foregroundStyle(theme.secondary).accessibilityLabel("Muted") }   // V34
@@ -299,6 +308,7 @@ private struct TabCard: View {
                 withAnimation(Motion.quick()) { drag = 0 }
             })
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(tab.title.isEmpty ? "New Tab" : tab.title).accessibilityAddTraits(selected ? .isSelected : [])   // V34.1
         .accessibilityIdentifier("tabGrid.card")
         .accessibilityAction(named: "Open", open)
     }
