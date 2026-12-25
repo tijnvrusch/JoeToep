@@ -54,6 +54,30 @@
   // Woorden die verraden dat een blok over cookies/toestemming gaat.
   const contextText = /(cookie|consent|toestemming|privacy|gdpr|tracking|datenschutz|confidentialit)/i;
 
+  // V34.2: één los woord ("Afwijzen", "Decline", "Deny") staat ook onder een betaling, een inlogverzoek of een uitnodiging.
+  // JoeToep klikte dat aan zodra er ergens "privacy" of "consent" in de buurt stond en wees zo een betaling voor je af.
+  // Zo'n knop telt nu alleen als het eerste blok met gewone tekst eromheen zelf over cookies gaat. Een link
+  // "Cookies" onderaan de pagina is geen uitleg bij de knop en telt dus niet mee.
+  const bareText = /^(weiger|afwijzen|niet akkoord|reject|decline|deny|refuse|disagree|ablehnen|refuser|rechazar)$/i;
+  const cookieText = /(cookie|tracking|tracker|gdpr)/i;
+  const plainText = node => {
+    let out = "";
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) out += child.nodeValue + " ";
+      else if (child.nodeType === 1 && !child.matches("a, button, [role='button'], input, select, nav, footer, script, style")) out += plainText(child);
+    }
+    return out;
+  };
+  const dialogAboutCookies = button => {
+    for (let box = button.parentElement; box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      if (cookieText.test((box.id || "") + " " + (box.className || ""))) return true;
+      const text = plainText(box).replace(/\s+/g, " ").trim();
+      if (cookieText.test(text)) return true;
+      if (text.length >= 20) return false;
+    }
+    return false;
+  };
+
   // Is dit element echt zichtbaar (niet verborgen of 0×0 pixels)?
   const visible = el => {
     if (!el || !el.isConnected) return false;
@@ -87,9 +111,12 @@
       if (!label || label.length > 60 || !rejectText.test(label) || !visible(el)) continue;
       // … maar alleen als een omliggend blok over cookies/privacy gaat (veiligheid: we willen
       // nooit per ongeluk op "weigeren" in een heel ander formulier klikken).
+      if (bareText.test(label)) { if (dialogAboutCookies(el)) { el.click(); return true; } continue; }   // V34.2
       let box = el, ok = false;
       for (let depth = 0; box && depth < 8; depth++, box = box.parentElement) {
-        if (contextText.test((box.id || "") + " " + (box.className || "") + " " + (box.innerText || box.textContent || "").slice(0, 600))) { ok = true; break; }
+        // V34.2: op de hele pagina staat onderaan bijna altijd wel "Privacy". Daar telt alleen het woord cookie zelf.
+        const words = box === document.body || box === document.documentElement ? cookieText : contextText;
+        if (words.test((box.id || "") + " " + (box.className || "") + " " + (box.innerText || box.textContent || "").slice(0, 600))) { ok = true; break; }
       }
       if (ok) { el.click(); return true; }
     }

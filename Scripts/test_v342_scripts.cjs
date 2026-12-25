@@ -1,0 +1,115 @@
+// V34.2: de scripts die JoeToep in elke webpagina zet, op rare pagina's en in willekeurige volgorde (jsdom).
+// De klok, de timers en de video zijn nagebootst; "echte" aanrakingen (isTrusted) kan jsdom niet maken, die geeft `trusted` door.
+// Alleen één groep draaien:  ONLY=cookies node Scripts/test_v342_scripts.cjs     Andere reeks:  SEED=123 node Scripts/test_v342_scripts.cjs
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const read = name => fs.readFileSync(path.join(__dirname, '../JoeToep/Resources/', name + '.js'), 'utf8');
+const tests = [];
+const test = (name, body) => tests.push([name, body]);
+
+/// Een pagina met nagebootste klok en timers. Alles wat een script fout laat gaan (ook in een timer) komt in `errors`.
+function page(html = '', { url = 'https://www.voorbeeld.nl/pagina', prefix = '', scripts = [], before, whole, contentType } = {}) {
+  const errors = [];
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on('jsdomError', e => errors.push(e.detail || e));
+  const dom = new JSDOM(whole ?? `<!doctype html><html><head></head><body>${html}</body></html>`,
+    { url, runScripts: 'outside-only', pretendToBeVisual: false, virtualConsole, ...(contentType ? { contentType } : {}) });
+  const w = dom.window, d = w.document;
+  let now = 1_000_000, serial = 0;
+  const timers = new Map();
+  w.Date.now = () => now;
+  w.setTimeout = (fn, ms = 0, ...args) => { timers.set(++serial, { at: now + Math.max(0, Number(ms) || 0), fn, args, id: serial }); return serial; };
+  w.clearTimeout = id => { timers.delete(id); };
+  w.setInterval = (fn, ms) => { timers.set(++serial, { at: now + ms, every: Math.max(1, ms), fn, args: [], id: serial }); return serial; };
+  w.clearInterval = w.clearTimeout;
+  w.requestAnimationFrame = fn => w.setTimeout(() => fn(now), 16);
+  w.cancelAnimationFrame = w.clearTimeout;
+  w.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  // jsdom rekent geen opmaak uit: alles is zichtbaar en even groot, behalve wat display:none heeft.
+  w.Element.prototype.getBoundingClientRect = function () { return { x: 0, y: 0, left: 0, top: 0, width: 120, height: 40, right: 120, bottom: 40 }; };
+  w.Element.prototype.scrollIntoView = function () {};
+  // Echte (trusted) gebeurtenissen: dezelfde gebeurtenis, maar elke luisteraar ziet isTrusted = true.
+  const real = new WeakSet(), wrappers = new WeakMap(), ET = w.EventTarget.prototype;
+  const nativeAdd = ET.addEventListener, nativeRemove = ET.removeEventListener;
+  const wrap = fn => {
+    if (typeof fn !== 'function') return fn;
+    if (!wrappers.has(fn)) wrappers.set(fn, function (e) {
+      return fn.call(this, !real.has(e) ? e : new Proxy(e, { get: (t, k) => { if (k === 'isTrusted') return true; const v = Reflect.get(t, k, t); return typeof v === 'function' ? v.bind(t) : v; } }));
+    });
+    return wrappers.get(fn);
+  };
+  const listeners = { total: 0 };
+  ET.addEventListener = function (type, fn, options) { listeners.total++; return nativeAdd.call(this ?? w, type, wrap(fn), options); };
+  ET.removeEventListener = function (type, fn, options) { listeners.total--; return nativeRemove.call(this ?? w, type, wrap(fn), options); };
+  const p = {
+    dom, w, d, errors, timers, listeners,
+    get now() { return now; },
+    install(...names) { for (const n of names) w.eval(read(n)); return p; },
+    $: s => d.querySelector(s),
+    /// Laat de microtaken (promises, MutationObservers) lopen.
+    settle: async () => { for (let i = 0; i < 4; i++) await new Promise(r => setImmediate(r)); },
+    /// Zet de klok vooruit; timers lopen op volgorde, met microtaken ertussen.
+    async advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        await p.settle();
+        const next = [...timers.values()].filter(t => t.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+        if (!next) break;
+        now = Math.max(now, next.at);
+        if (next.every) next.at += next.every; else timers.delete(next.id);
+        try { next.fn(...next.args); } catch (e) { errors.push(e); }
+      }
+      now = end; await p.settle();
+    },
+    fire(target, type, init = {}, Kind = 'Event') { const e = new w[Kind](type, { bubbles: true, cancelable: true, composed: true, ...init }); target.dispatchEvent(e); return e; },
+    trusted(target, type, init = {}, Kind = 'MouseEvent') { const e = new w[Kind](type, { bubbles: true, cancelable: true, composed: true, ...init }); real.add(e); target.dispatchEvent(e); return e; },
+    clean() { assert.deepEqual(errors.map(e => String(e?.stack || e)), [], 'een script gaf een fout'); },
+    close() { w.close(); }
+  };
+  if (prefix) w.eval(prefix);
+  before?.(p);
+  p.install(...scripts);
+  return p;
+}
+/// Telt hoe vaak elk element (op id) is aangeklikt.
+function clicks(p) { const n = {}; p.d.addEventListener('click', e => { n[e.target.id] = (n[e.target.id] || 0) + 1; e.preventDefault(); }, true); return n; }
+const start = async p => { p.fire(p.d, 'DOMContentLoaded'); await p.advance(300); };
+
+// ── cookieConsent: nooit een antwoord geven dat niet over cookies gaat ───────────────────────────────────
+const cookiePage = async html => { const p = page(html, { scripts: ['cookieConsent'] }); const n = clicks(p); await start(p); p.clean(); return n; };
+test('cookies: a payment, a login request and an invitation are never declined for you', async () => {
+  const links = '<footer><a href="/privacy">Privacy</a> <a href="/cookies">Cookies</a></footer>';
+  const bank = `<div id="app"><header>Mijn Bank</header><section><h1>Betaling bevestigen</h1><p>Je betaalt € 249,00 aan Webwinkel BV.</p>
+    <div class="knoppen"><button id="ja">Goedkeuren</button><button id="nee">Afwijzen</button></div></section>${links}</div>`;
+  const oauth = `<main class="oauth-consent"><h1>Notes wants to access your account</h1><p>By allowing this you consent to share your profile. See the privacy policy.</p>
+    <form><button id="ja">Allow</button><button id="nee">Deny</button></form></main>`;
+  const invite = `<div id="root"><p>Privacy first</p><article><p>Sam invites you to a meeting on Monday at ten.</p><button id="ja">Accept</button><a id="nee" href="/no">Decline</a></article>${links}</div>`;
+  for (const [name, html] of Object.entries({ bank, oauth, invite })) assert.deepEqual(await cookiePage(html), {}, name);
+});
+test('cookies: a payment stays untouched even while the page also shows a cookie banner', async () => {
+  const n = await cookiePage(`<div id="app"><section><p>Je betaalt € 249,00 aan Webwinkel BV.</p><button id="ja">Goedkeuren</button><button id="nee">Afwijzen</button></section>
+    <div class="melding"><p>Wij gebruiken cookies om de site te verbeteren.</p><button id="ok">Prima</button><button id="weiger">Weiger</button></div></div>`);
+  assert.deepEqual(n, { weiger: 1 });
+});
+test('cookies: ordinary banners are still refused, with a short or a long button text', async () => {
+  const banner = (label, text = 'We use cookies to improve this site.') => `<div class="x"><div><h2>Hi</h2><p>${text}</p></div><div class="b"><button id="ja">OK</button><button id="nee">${label}</button></div></div>`;
+  for (const label of ['Decline', 'Reject', 'Deny', 'Weiger', 'Afwijzen', 'Ablehnen', 'Refuser', 'Rechazar', 'Reject all', 'Alles weigeren', 'Only necessary', 'Weiger cookies'])
+    assert.deepEqual(await cookiePage(banner(label)), { nee: 1 }, label);
+  // "Alles weigeren" is op zichzelf al duidelijk: dan is een privacyblok genoeg, zoals voorheen.
+  assert.deepEqual(await cookiePage(banner('Reject all', 'We value your privacy.')), { nee: 1 });
+  // Een hele pagina die alleen over cookies gaat (zoals die van YouTube en Google).
+  assert.deepEqual(await cookiePage('<h1>Voordat je verdergaat</h1><p>We gebruiken cookies en gegevens.</p><form><button id="nee">Alles afwijzen</button></form>'), { nee: 1 });
+});
+
+(async () => {
+  const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
+  let failed = 0;
+  for (const [name, body] of chosen) {
+    try { await body(); console.log('PASS ' + name); } catch (error) { failed++; console.error('FAIL ' + name); console.error(error); }
+  }
+  if (failed) { console.error(failed + ' failed'); process.exit(1); }
+  console.log(`PASS ${chosen.length} V34.2 page-script scenarios (jsdom; media and clock simulated)`);
+  process.exit(0);
+})();
