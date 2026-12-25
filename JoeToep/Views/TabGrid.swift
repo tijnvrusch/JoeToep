@@ -19,7 +19,11 @@ final class TabGridModel {
         hide?.cancel()
         hide = Task { [weak self] in
             // Met VoiceOver duurt het langer voor je bij de knop bent.
-            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 20 : 6))
+            var seconds = UIAccessibility.isVoiceOverRunning ? 20.0 : 6
+            #if DEBUG
+            let test = UserDefaults.standard.double(forKey: "testUndoSecondsV343"); if test > 0 { seconds = test }   // V34.3.1: een trage testmachine kijkt soms pas na 7 s
+            #endif
+            try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             self?.forget()
         }

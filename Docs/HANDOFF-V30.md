@@ -107,7 +107,7 @@
 ## V34.3.1 (64) — 25-12-2026
 
 - **`AppleSpeech` vertrouwt niet op `isSpeaking`/`isPaused`** maar houdt zelf een `Phase` bij: pas na `didStart`/`didContinue` heeft pauzeren effect; daarvoor (en na een pauze) krijgt hij een nieuwe `AVSpeechSynthesizer`. Gevonden doordat GitHub's trage Mac bleef hangen; tests met de echte stem: `testTheRealVoiceNeverGetsStuck` en `testPauseIsReallyQuietAndNextSkipsTheOldLine`.
-- **iPhone-tests op GitHub**: lees meerdere elementen in één `app.snapshot()`; element voor element gaat op een trage machine mis als er net iets verdwijnt.
+- **iPhone-tests op GitHub**: lees meerdere elementen in één `app.snapshot()`; element voor element gaat op een trage machine mis als er net iets verdwijnt. "Ongedaan maken" staat er 6 s; de tests rekken dat op met `-testUndoSecondsV343`, want één blik duurde daar soms 7 s.
 
 ## V34.3 (63) — 25-12-2026
 - **Voor later**: regels in `Models/LaterList.swift` (alleen Foundation), opslag in `BrowserLibrary` (`laterV343`), handelingen in `BrowserWorkspace` (`saveForLater`, `openLater`, `videoFinished`). Vergelijken via `BrowserLibrary.sameLater`: bij YouTube telt de video, ook bij `youtu.be`.

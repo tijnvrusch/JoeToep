@@ -5,6 +5,8 @@ import UIKit
 /// V34.3 — op de iPhone: sluiten ongedaan maken, meerdere tabs kiezen, vasthouden op +, voor later, de leesweergave en voorlezen (met een stille stem).
 final class V343PhoneTests: V341Robot {
     private let stilleStem = ["-testQuietVoiceV343", "YES", "-laterV343", "<data></data>"]
+    /// Genoeg tijd om de knop te bekijken, ook als één blik op GitHub seconden duurt. De echte zes seconden: `testOngedaanMakenVerdwijntVanzelf`.
+    private let ruimeTijd = ["-testUndoSecondsV343", "60"]
     @MainActor private var ongedaan: XCUIElement { app.buttons["tabGrid.undo"].firstMatch }
     /// Midden op de knop. XCUITest zelf wijkt soms uit naar een hoek, omdat de balk onder het overzicht in de schermboom blijft staan.
     @MainActor private func tik(_ e: XCUIElement) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: e.frame.midX, dy: e.frame.midY)).tap() }
@@ -33,7 +35,7 @@ final class V343PhoneTests: V341Robot {
     // MARK: Tab-overzicht
 
     @MainActor func testSluitenOngedaanMaken() throws {
-        try start(["Appel", "Banaan", "Citroen", "Druif"], gekozen: 1)
+        try start(["Appel", "Banaan", "Citroen", "Druif"], gekozen: 1, extra: ruimeTijd)
         overzicht(); let voor = namen(); XCTAssertEqual(voor.count, 4)
         sluit("Banaan"); wacht("Ongedaan maken hoort te verschijnen") { ongedaan.exists }; XCTAssertTrue(app.staticTexts["Tab closed"].exists)
         sluit("Druif"); wacht("Twee tegelijk") { app.staticTexts["2 tabs closed"].exists }; plaat("ongedaan")
@@ -43,18 +45,18 @@ final class V343PhoneTests: V341Robot {
         reageert("Banaan", "Na ongedaan maken")
     }
     @MainActor func testOngedaanMakenVerdwijntVanzelf() throws {
-        try start(["Appel", "Banaan"]); overzicht(); sluit("Banaan"); wacht("de knop") { ongedaan.exists }
-        wacht("Na een tel of zes hoort hij te verdwijnen", tot: 12) { !ongedaan.exists }
+        try start(["Appel", "Banaan"]); overzicht(); app.buttons["Close Banaan"].firstMatch.tap(); wacht("de knop") { ongedaan.exists }
+        wacht("Na een tel of zes hoort hij te verdwijnen", tot: 20) { !ongedaan.exists }
         XCTAssertEqual(namen(), ["Appel"]); klaarknop.tap(); staatVoor("Appel", "Daarna")
     }
     @MainActor func testVegenOmTeSluitenIsOokTerugTeHalen() throws {
-        try start(["Appel", "Banaan", "Citroen", "Druif"], ruimtes: [0, 0, 0, 1]); overzicht(); let voor = namen()
+        try start(["Appel", "Banaan", "Citroen", "Druif"], ruimtes: [0, 0, 0, 1], extra: ruimeTijd); overzicht(); let voor = namen()
         let k = kaart("Banaan").frame, y = k.midY; var v = Vinger(); v.sleep(CGPoint(x: k.midX, y: y), [(CGPoint(x: k.midX - 150, y: y), 0.2)]); try v.speel()
         wacht("Wegvegen sluit") { !kaart("Banaan").exists }
         XCTAssertTrue(kaart("Appel").exists && kaart("Appel").isHittable, "je blijft in dezelfde Space"); wacht("de knop") { ongedaan.exists }; ongedaan.tap(); wacht("en ongedaan maken haalt hem terug") { namen() == voor }
     }
     @MainActor func testMeerdereTabsKiezenEnSluiten() throws {
-        try start(["Appel", "Banaan", "Citroen", "Druif"]); overzicht(); let voor = namen()
+        try start(["Appel", "Banaan", "Citroen", "Druif"], extra: ruimeTijd); overzicht(); let voor = namen()
         app.buttons["Tab actions"].tap(); app.buttons["Select Tabs"].firstMatch.tap()
         let telling = app.staticTexts["tabGrid.selected"].firstMatch; XCTAssertTrue(telling.waitForExistence(timeout: 5)); XCTAssertFalse(app.buttons["Close Appel"].exists, "tijdens het kiezen geen kruisjes")
         kaart(op: "Banaan").tap(); kaart(op: "Druif").tap(); wacht("Twee gekozen") { telling.label == "2 selected" }
