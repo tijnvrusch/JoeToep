@@ -382,6 +382,18 @@ test('assistant: a page that sits inside one big form is still readable', () => 
   assert.equal(q.w.JoeToepPageReader.extract(5000).text, 'Artikel.', 'een gewoon formulier blijft weg'); p.clean(); q.clean();
 });
 
+// ── mediaCompatibility: YouTube vervangt het video-element ────────────────────────────────────────────────
+const phone = 'window.JOETOEP_NATIVE_HOST=true;window.JOETOEP_MOBILE=true;';
+const replaceVideo = p => { const v = p.d.createElement('video'); v.className = 'html5-main-video'; p.$('#movie_player video').replaceWith(v); return v; };
+test('media: after a video was replaced in fullscreen, taking out your AirPods still pauses the next one', async () => {
+  const p = page(player, { url: YT, prefix: phone }), m = media(p); p.install('mediaCompatibility'); await p.advance(5000);
+  const a = p.$('video'); m.systemPlay(a); m.setMode(a, 'fullscreen'); await p.advance(5000);
+  const b = replaceVideo(p); m.setMode(a, 'inline'); await p.advance(3000);
+  b.play(); await m.run(b, 5000); assert.equal(b.paused, false);
+  m.systemPause(b); await p.advance(2000);
+  assert.equal(b.paused, true, 'JoeToep startte hem weer, hard door de luidspreker'); p.clean();
+});
+
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
   let failed = 0;
