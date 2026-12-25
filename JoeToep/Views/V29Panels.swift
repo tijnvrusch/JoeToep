@@ -29,8 +29,9 @@ extension BrowserWorkspace {
     }
     @discardableResult func closeDuplicateTabs() -> Int {
         // Vastgezette en spelende tabs sluiten we nooit; ze tellen wel mee als het origineel.
+        // V34.2: privétabs doen niet mee: die zijn niet terug te halen, en een gewone tab is er geen kopie van.
         let safe = Set(visibleTabs.filter { $0.pinned || $0.session.isPlaying || $0.session.isInPictureInPicture || split?.contains($0.id) == true }.map(\.id))
-        let ids = TidyLogic.duplicates(visibleTabs.filter { !$0.session.showsNewTabPage }.map { TidyTab(id: $0.id, url: $0.currentURL, lastActive: safe.contains($0.id) ? .distantFuture : $0.lastActive) }, keep: selectedID)
+        let ids = TidyLogic.duplicates(visibleTabs.filter { !$0.session.showsNewTabPage && !$0.isPrivate }.map { TidyTab(id: $0.id, url: $0.currentURL, lastActive: safe.contains($0.id) ? .distantFuture : $0.lastActive) }, keep: selectedID)
             .filter { !safe.contains($0) && $0 != selectedID }
         batching { for id in ids { if let tab = tabs.first(where: { $0.id == id }) { close(tab) } } }
         selected.session.showNotice(.information, ids.isEmpty ? "No duplicates" : "\(ids.count) duplicate\(ids.count == 1 ? "" : "s") closed", ids.isEmpty ? "" : "Reopen them from Recently closed.")

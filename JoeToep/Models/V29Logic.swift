@@ -177,9 +177,13 @@ enum FileNames {
         var name = suggested.components(separatedBy: CharacterSet(charactersIn: "/\\:\0").union(.newlines)).joined(separator: "-")
         name = name.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.controlCharacters))
         if name.isEmpty { name = "download" }
-        if name.count > 150 {
+        // V34.2: de schijf telt 255 UTF-16-tekens, en één emoji telt er 2 tot 11. Met 150 "letters" paste zo'n naam niet
+        // en mislukte de download. De marge is voor " 2" en verder.
+        if name.count > 150 || name.utf16.count > 240 {
             let ext = (name as NSString).pathExtension
-            name = String(name.prefix(140)) + (ext.isEmpty || ext.count > 8 ? "" : "." + ext)
+            var stem = String(name.prefix(140))
+            while stem.utf16.count > 225 { stem.removeLast() }
+            name = stem + (ext.isEmpty || ext.utf16.count > 8 ? "" : "." + ext)
         }
         guard exists(name) else { return name }
         let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension

@@ -406,6 +406,9 @@ enum SearchEngine: String, CaseIterable, Identifiable, Sendable {
             parts = URLComponents(string: "https://www.startpage.com/do/search")
             parts?.queryItems = [URLQueryItem(name: "query", value: query)]
         }
+        // V34.2: een plus blijft anders staan en betekent in een adres "spatie": "C++" werd "C".
+        let query = parts?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        parts?.percentEncodedQuery = query
         return parts?.url
     }
 }

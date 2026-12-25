@@ -112,7 +112,17 @@ final class BrowserWorkspace: ObservableObject {
     /// volgt mee en Split View eindigt als de nieuwe tab er geen deel van is.
     @Published var selectedID: UUID { didSet { if selectedID != oldValue { selectionChanged(from: oldValue) } } }
     /// V29: blijft na een herstart bewaard (nooit privétabs) — Library › Recently closed.
-    @Published private(set) var closedTabs: [SavedBrowserTab] = [] { didSet { if closedTabs != oldValue { store.saveClosed(closedTabs) } } }
+    /// V34.2: één lijst voor alle vensters. Elk venster had zijn eigen kopie, en wie het laatst iets sloot, wiste die van de rest.
+    @Published private(set) var closedTabs: [SavedBrowserTab] = [] {
+        didSet {
+            guard closedTabs != oldValue, !receivingClosedTabs else { return }
+            store.saveClosed(closedTabs)
+            for other in Self.registry.allObjects where other !== self && other.store === store && !other.isClosed {
+                other.receivingClosedTabs = true; other.closedTabs = closedTabs; other.receivingClosedTabs = false
+            }
+        }
+    }
+    private var receivingClosedTabs = false
     func clearClosedTabs() { closedTabs = [] }
     /// V16: most-recently-used order for Ctrl+Tab.
     private var recent: [UUID] = []
@@ -168,7 +178,7 @@ final class BrowserWorkspace: ObservableObject {
     func adopt(_ saved: [SavedBrowserTab]) {
         let known = Set(tabs.map(\.id))
         for item in saved where !known.contains(item.id) {
-            let tab = BrowserTab(saved: item); tabs.append(tab); observe(tab)
+            let tab = BrowserTab(saved: item); insertAtEnd(tab); observe(tab)
         }
         persist()
     }
@@ -906,6 +916,7 @@ final class BrowserWorkspace: ObservableObject {
         #endif
     }
     private func leaveCurrent() {
+        closePeek()   // V34.2: je kiest of opent een andere tab; Peek bleef er anders overheen liggen
         TabPreviewStore.shared.capture(selected)   // V28: voorbeeld voor het Ctrl-Tab-overzicht
         selected.lastActive = Date()
         recent.removeAll { $0 == selectedID }; recent.append(selectedID)
@@ -1141,7 +1152,7 @@ final class BrowserWorkspace: ObservableObject {
         Self.active = self
         // V29: "deze site altijd in die Space" — alleen voor nieuwe bestemmingen, niet voor links binnen een pagina.
         let ruled = anchor == nil && !privateMode && V26Prefs.spacesEnabled() ? SiteRules.space(for: url, in: SiteRules.load()).flatMap { id in spaces.contains { $0.id == id } ? id : nil } : nil
-        let tab = BrowserTab(saved: SavedBrowserTab(url: url, spaceID: ruled ?? anchor?.spaceID ?? activeSpaceID), privateMode: privateMode)
+        let tab = BrowserTab(saved: SavedBrowserTab(url: url, spaceID: ruled ?? anchor.map(spaceForTab(from:)) ?? activeSpaceID), privateMode: privateMode)
         tab.session.userActivatedAt = Date()   // V22.2: zelf geopend → een video mag meteen spelen
         if url == nil {
             // V19.2: nieuwe-tab-pagina (standaard aan); anders zoals voorheen YouTube's zoekveld.
@@ -1160,6 +1171,11 @@ final class BrowserWorkspace: ObservableObject {
         tabs.insert(tab, at: min(index, tabs.count)); observe(tab)
         if activate { selectedID = tab.id }
         persist()
+    }
+    /// V34.2: in welke Space hoort iets dat je uit deze tab opent? Een vastgezette tab zie je in elke Space: dan de Space
+    /// waar je nu bent, niet die waar hij ooit gemaakt werd (je sprong daar dan ineens naartoe).
+    private func spaceForTab(from source: BrowserTab) -> UUID {
+        source.pinned && isInActiveSpace(source) ? activeSpaceID : source.spaceID ?? activeSpaceID
     }
     func openInNewTab(_ url: URL, activate: Bool, from source: BrowserTab?) {
         // V17: met "Nieuwe tabs meteen tonen" aan (standaard) schakelt JoeToep altijd naar de
@@ -1218,14 +1234,19 @@ final class BrowserWorkspace: ObservableObject {
     func newGroup(named name: String = "New group", with tab: BrowserTab? = nil) -> TabGroup {
         let colors = TabGroup.palette
         var group = TabGroup(name: name, color: colors[groups.count % colors.count])
-        group.spaceID = tab?.spaceID ?? activeSpaceID   // V26: groep hoort bij de Space waarin hij gemaakt werd
+        group.spaceID = tab.map(spaceForTab(from:)) ?? activeSpaceID   // V26: groep hoort bij de Space waarin hij gemaakt werd
         groups.append(group)
-        if let tab { tab.groupID = group.id; tab.pinned = false; persist() }
+        if let tab { setGroup(tab, to: group.id) }
         return group
     }
     func setGroup(_ tab: BrowserTab, to id: UUID?) {
         tab.groupID = id
-        if id != nil { tab.pinned = false }
+        // V34.2: een vastgezette tab echt losmaken (ook van plek) en in de Space van de groep zetten; hij stond anders
+        // tussen de vastgezette tabs en was in geen enkele Space meer in de zijbalk te vinden.
+        if let group = groups.first(where: { $0.id == id }), tab.pinned {
+            tab.spaceID = SpaceLogic.resolve(group.spaceID, in: spaces)
+            togglePin(tab)
+        }
         persist()
     }
     func renameGroup(_ id: UUID, to name: String) {
@@ -1328,6 +1349,8 @@ final class BrowserWorkspace: ObservableObject {
         UserDefaults.standard.set(all, forKey: "closedSyncIDsV22")
     }
     func close(_ tab: BrowserTab) { close(tab, remember: true) }
+    /// V34.2: ⌘W sluit wat je ziet: eerst Peek, en pas daarna de tab eronder.
+    func closeFront() { if peekTab != nil { closePeek() } else { close(selected) } }
     func close(_ tab: BrowserTab, remember: Bool) {
         TabPreviewStore.shared.forget(tab.id)   // V28
         // V24: een tab die al weg is (dubbel sluiten: sync + klik, of twee snelle ⌘W's) → niets doen.
@@ -1391,24 +1414,30 @@ final class BrowserWorkspace: ObservableObject {
         saved.lastActive = Date()
         Self.unmarkClosed(saved.id)
         leaveCurrent()
-        let tab = BrowserTab(saved: saved)
+        let tab = BrowserTab(saved: saved); leaveForeignGroup(tab)
         // V22.3: speelde hij toen je hem sloot, dan speelt hij weer; stond hij op pauze, dan blijft dat zo.
         if saved.playing == true { tab.session.userActivatedAt = Date() }
-        tabs.append(tab); observe(tab); selectedID = tab.id; persist()
+        insertAtEnd(tab); observe(tab); selectedID = tab.id; persist()
     }
+    /// V34.2: achteraan, maar vastgezette tabs altijd vóór de gewone (anders klopten ⌘1–9 en slepen niet meer).
+    private func insertAtEnd(_ tab: BrowserTab) { tabs.insert(tab, at: tab.pinned ? tabs.filter(\.pinned).count : tabs.count) }
     func duplicate(_ tab: BrowserTab) {
-        var copy = Self.saved(tab); copy.id = UUID(); copy.pinned = nil
+        var copy = Self.saved(tab); copy.id = UUID(); copy.pinned = nil; copy.spaceID = spaceForTab(from: tab)
         leaveCurrent()
-        let clone = BrowserTab(saved: copy, privateMode: tab.isPrivate)
+        let clone = BrowserTab(saved: copy, privateMode: tab.isPrivate); leaveForeignGroup(clone)
         let index = (tabs.firstIndex(where: { $0.id == tab.id }) ?? tabs.count - 1) + 1
-        tabs.insert(clone, at: index); observe(clone); selectedID = clone.id; persist()
+        tabs.insert(clone, at: max(index, tabs.filter(\.pinned).count)); observe(clone); selectedID = clone.id; persist()
+    }
+    /// V34.2: een groep hoort bij één Space. Een tab met een groep uit een andere Space stond nergens meer in de zijbalk.
+    private func leaveForeignGroup(_ tab: BrowserTab) {
+        if let group = groups.first(where: { $0.id == tab.groupID }), SpaceLogic.resolve(group.spaceID, in: spaces) != spaceID(of: tab) { tab.groupID = nil }
     }
     func togglePin(_ tab: BrowserTab) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         tab.pinned.toggle()
         // V29: een losgemaakte tab die je nu ziet blijft in de huidige Space (anders verdween hij uit de zijbalk
         // terwijl hij nog in beeld stond — vastgezette tabs zijn in elke Space zichtbaar, losse niet).
-        if !tab.pinned, V26Prefs.spacesEnabled(), isOnScreen(tab), spaceID(of: tab) != activeSpaceID { tab.spaceID = activeSpaceID }
+        if !tab.pinned, V26Prefs.spacesEnabled(), isOnScreen(tab), spaceID(of: tab) != activeSpaceID { tab.spaceID = activeSpaceID; leaveForeignGroup(tab) }
         tabs.remove(at: index)
         let pinnedCount = tabs.filter(\.pinned).count
         tabs.insert(tab, at: min(pinnedCount, tabs.count))
@@ -1651,7 +1680,7 @@ final class BrowserWorkspace: ObservableObject {
             partner = tabs.first { $0.id == id }
         }
         if partner == nil || partner?.id == current.id {
-            let blank = BrowserTab(saved: SavedBrowserTab(spaceID: current.spaceID ?? activeSpaceID))
+            let blank = BrowserTab(saved: SavedBrowserTab(spaceID: spaceForTab(from: current)))
             if Self.newTabPageEnabled { blank.session.showsNewTabPage = true } else { blank.session.focusSearchWhenReady = true }
             let index = (tabs.firstIndex { $0.id == current.id } ?? tabs.count - 1) + 1
             tabs.insert(blank, at: min(max(index, tabs.filter(\.pinned).count), tabs.count)); observe(blank)
@@ -1659,7 +1688,8 @@ final class BrowserWorkspace: ObservableObject {
             splitBlankID = blank.id   // V26.1: door de split gemaakt → bij sluiten weer opruimen als hij leeg bleef
         }
         guard let partner, partner.id != current.id else { return }
-        if spaceID(of: partner) != spaceID(of: current) && !(partner.pinned && V26Prefs.pinnedEverywhere()) { partner.spaceID = current.spaceID }
+        let home = SpaceLogic.resolve(spaceForTab(from: current), in: spaces)   // V34.2: naast een favoriet blijft de tab in deze Space
+        if spaceID(of: partner) != home && !(partner.pinned && V26Prefs.pinnedEverywhere()) { partner.spaceID = home; leaveForeignGroup(partner) }
         split = SplitPair(primary: current.id, secondary: partner.id, fraction: V26Prefs.splitFraction(), vertical: V26Prefs.splitVertical())
         partner.lastActive = Date()
         persist()
@@ -1713,7 +1743,7 @@ final class BrowserWorkspace: ObservableObject {
         Self.active = self
         if peekTab != nil { closePeek() }
         let opener = source ?? selected
-        let tab = BrowserTab(saved: SavedBrowserTab(url: url, spaceID: opener.spaceID ?? activeSpaceID), privateMode: opener.isPrivate)
+        let tab = BrowserTab(saved: SavedBrowserTab(url: url, spaceID: spaceForTab(from: opener)), privateMode: opener.isPrivate)
         tab.session.userActivatedAt = Date()
         tab.openerID = opener.id
         tab.session.onOpenInNewTab = { [weak self] url, activate in self?.openInNewTab(url, activate: activate, from: opener) }
@@ -1891,7 +1921,7 @@ struct PlayerShellView: View {
 
     private var actions: WorkspaceActions {
         WorkspaceActions(
-            newTab: workspace.requestNewTab, closeTab: { workspace.close(workspace.selected) },
+            newTab: workspace.requestNewTab, closeTab: { workspace.closeFront() },
             pictureInPicture: { workspace.selected.session.togglePictureInPicture() },
             closeWindow: { dismissWindow() }, reload: { workspace.selected.session.reload() },
             openSettings: { workspace.showCommandBar = false; NotificationCenter.default.post(name: .joeToepOpenSettings, object: workspace.selected.session) },
@@ -2269,7 +2299,7 @@ struct PlayerShellView: View {
                 Button("Reopen Closed Tab") { workspace.reopenClosedTab() }.keyboardShortcut("t", modifiers: [.command, .shift])
                 Button("Reload") { workspace.selected.session.reload() }.keyboardShortcut("r", modifiers: .command)
                 Button("New window") { openWindow(id: "main") }.keyboardShortcut("n", modifiers: .command)
-                Button("Close tab") { workspace.close(workspace.selected) }.keyboardShortcut("w", modifiers: .command)
+                Button("Close tab") { workspace.closeFront() }.keyboardShortcut("w", modifiers: .command)
                 Button("Close window") { dismissWindow() }.keyboardShortcut("w", modifiers: [.command, .shift])
                 Button("Picture in Picture") { workspace.selected.session.togglePictureInPicture() }.keyboardShortcut("z", modifiers: .option)
                 Button("Settings") { actions.openSettings() }.keyboardShortcut(",", modifiers: .command)

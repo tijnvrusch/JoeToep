@@ -28,7 +28,20 @@ final class FileDownloads: NSObject, ObservableObject {
     private var active: [ObjectIdentifier: (download: WKDownload, id: UUID, watcher: NSKeyValueObservation?)] = [:]
     private weak var lastSession: WebSession?
 
+    #if DEBUG
+    /// V34.2: tests schrijven nooit in je eigen map Downloads. (De testapp heeft een eigen bundel-id: macOS vroeg daardoor
+    /// toestemming voor die map, en de testrun stond stil tot iemand antwoordde.)
+    static var testFolder: URL? = {
+        guard WidgetShared.isTesting else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("test-downloads")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }()
+    #endif
     static var folder: URL {
+        #if DEBUG
+        if let testFolder { return testFolder }
+        #endif
         #if os(macOS)
         let kind = FileManager.SearchPathDirectory.downloadsDirectory
         #else

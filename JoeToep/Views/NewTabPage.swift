@@ -37,7 +37,8 @@ enum MediaPlatform: String, CaseIterable, Identifiable, Sendable {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return nil }
         if let direct = Self.directURL(q) { return direct }
-        let e = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
+        // V34.2: ook & + = / ? en # omzetten; anders zocht "R&B" naar "R" en brak "AC/DC" het adres.
+        let e = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=/?#;"))) ?? q
         switch self {
         case .youtube: return URL(string: "https://www.youtube.com/results?search_query=\(e)")
         case .youtubeMusic: return URL(string: "https://music.youtube.com/search?q=\(e)")
@@ -68,8 +69,10 @@ enum MediaPlatform: String, CaseIterable, Identifiable, Sendable {
     static func directURL(_ text: String) -> URL? {
         if text.contains(" ") { return nil }
         if let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil { return url }
-        let parts = text.split(separator: "/", maxSplits: 1)
-        guard let host = parts.first, host.contains("."), !host.hasPrefix("."), !host.hasSuffix("."),
+        // V34.2: ook met een poort, of met ? of # direct achter het domein; een e-mailadres is geen website.
+        var host = text.prefix { !"/?#".contains($0) }
+        if let colon = host.lastIndex(of: ":"), let port = Int(host[host.index(after: colon)...]), (1...65_535).contains(port) { host = host[..<colon] }
+        guard !host.contains(where: { "@:".contains($0) }), !text.hasSuffix("?"), host.contains("."), !host.hasPrefix("."), !host.hasSuffix("."),
               host.split(separator: ".").last.map({ $0.count >= 2 && $0.allSatisfy(\.isLetter) }) == true else { return nil }
         return URL(string: "https://" + text)
     }
