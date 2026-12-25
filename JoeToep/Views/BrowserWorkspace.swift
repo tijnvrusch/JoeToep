@@ -1216,7 +1216,7 @@ final class BrowserWorkspace: ObservableObject {
             tab.session.showNotice(.information, "No previous page", "This is the first page in this tab.")
             return
         }
-        guard tabs.count > 1 else { tab.session.goHome(); return }
+        guard tabs.count > 1 else { tab.session.goHomeInsteadOfClosing(); return }
         let opener = tab.openerID.flatMap { id in tabs.first { $0.id == id } }
         close(tab)                                   // wordt onthouden: ⌘⇧T opent hem weer
         if let opener { select(opener) }
@@ -1390,7 +1390,7 @@ final class BrowserWorkspace: ObservableObject {
         // Voorheen crashte de geforceerde index hieronder.
         guard tabs.contains(where: { $0.id == tab.id }) else { return }
         guard tabs.count > 1 else {
-            tab.session.goHome(); return
+            tab.session.goHomeInsteadOfClosing(); return
         }
         if remember && !tab.isPrivate && tab.currentURL != nil && !tab.session.showsNewTabPage {   // V29: lege tabs valt niets terug te halen
             // V22.3: "speelde hij?" = speelde hij op het moment van sluiten (niet een oude opgeslagen stand).

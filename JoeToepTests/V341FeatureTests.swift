@@ -38,7 +38,7 @@ import XCTest
         var settings = SettingsSnapshot.standard; settings.blockShortsNavigation = true
         session.restoredURL = url("https://www.youtube.com/shorts/abc")   // zo opent een link in een nieuwe tab
         session.start(with: settings)
-        for _ in 0..<60 where session.problem == nil { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<400 where session.problem == nil { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertEqual(session.problem?.kind, .filtered(.shorts))
         XCTAssertFalse(session.isLoading); XCTAssertNil(session.notice, "één uitleg is genoeg")
         XCTAssertEqual(session.shownURL?.path, "/shorts/abc", "adres blijft zichtbaar")

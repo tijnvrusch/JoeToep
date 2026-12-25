@@ -104,6 +104,14 @@ final class V342MediaTests: V341Robot {
         try openOverzicht(); sluitKaart("FilmA")
         stil("FilmA", "Na het sluiten van de laatste tab")
     }
+    /// V34.2.1: zonder (of met traag) internet blijft de oude pagina staan tot de startpagina er is; de film hoort dan toch meteen stil te zijn.
+    @MainActor private func laatsteTabWeg(_ hoe: () throws -> Void) throws {
+        try start(["FilmA"], extra: ["-testHomeV3421", "http://192.0.2.1/"])   // dit adres bestaat nergens en antwoordt nooit
+        startFilm("FilmA"); try hoe()
+        stil("FilmA", "Terwijl de startpagina op zich laat wachten")
+    }
+    @MainActor func testDeLaatsteTabSluitenZonderInternetStoptDeFilm() throws { try laatsteTabWeg { try openOverzicht(); sluitKaart("FilmA") } }
+    @MainActor func testTerugUitDeLaatsteTabZonderInternetStoptDeFilm() throws { try laatsteTabWeg { try XCTUnwrap(app.buttons.matching(NSPredicate(format: "label == %@", "Back")).allElementsBoundByIndex.first { $0.isHittable }).tap() } }
     @MainActor func testPauzeBlijftPauze() throws {
         try start(["FilmA", "Appel"], extra: ["-portraitLockForRotationV15", "NO"]); startFilm("FilmA")
         wacht("De film hoort een eind op weg te zijn", tot: 15) { (server.film("FilmA").last?.tijd ?? 0) > 3 }

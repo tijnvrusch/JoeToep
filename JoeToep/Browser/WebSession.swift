@@ -536,6 +536,17 @@ final class WebSession: NSObject, ObservableObject {
         navigate { [weak self] in self?.webView.load(URLRequest(url: url, timeoutInterval: 30)) }
     }
     func goHome() { load(StartPage.home.url) }
+    /// V34.2.1: de laatste tab sluiten is "naar de startpagina". De oude pagina blijft staan tot die er is; met traag internet speelde
+    /// de film dus nog seconden door, en zonder internet stopte hij nooit.
+    func goHomeInsteadOfClosing() {
+        pauseForTabSwitch()                               // YouTube: als opdracht van jou, anders speelt de bescherming hem weer af
+        webView.pauseAllMediaPlayback(completionHandler: nil)   // elke andere site, ook in een ingesloten speler
+        #if DEBUG
+        // V34.2.1, alleen voor tests: een startpagina die nooit antwoordt (geen of traag internet).
+        if let test = UserDefaults.standard.string(forKey: "testHomeV3421").flatMap(URL.init(string:)) { load(test); return }
+        #endif
+        goHome()
+    }
     /// V17: wordt door BrowserWorkspace ingevuld. Wordt aangeroepen als je "terug" doet terwijl er
     /// geen vorige pagina is: dan sluit de werkruimte deze tab (en toont de tab waar je vandaan kwam).
     var onCannotGoBack: (() -> Void)?

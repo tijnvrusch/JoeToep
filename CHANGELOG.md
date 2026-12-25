@@ -1,3 +1,7 @@
+# 34.2.1 (62)
+
+- **De film stopt meteen als je de laatste tab sluit.** Wat je merkte: met traag internet hoorde je de video nog seconden doorspelen, en zonder internet bleef hij spelen. Oorzaak: je laatste tab sluiten is eigenlijk "naar de startpagina", en de oude pagina blijft staan tot die binnen is. Nu wordt de video eerst stilgezet. Dat geldt ook als je met "terug" uit je laatste tab gaat.
+
 # 34.2.0 (61)
 
 Een versie zonder nieuwe knoppen: de hele app is nagelopen met honderden nieuwe tests, en alles wat fout ging is opgelost. Elke fout hieronder is eerst nagemaakt in een test en daarna verholpen.
