@@ -113,7 +113,7 @@
     const candidates = document.querySelectorAll("button, [role='button'], a, input[type='button'], input[type='submit']");
     for (const el of candidates) {
       if (el.textContent && !rejectHint.test(el.textContent)) continue;   // V34.2
-      const label = (el.innerText || el.textContent || el.value || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ");
+      const label = String(el.innerText || el.textContent || el.value || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ");
       if (!label || label.length > 60 || !rejectText.test(label) || !visible(el)) continue;
       // … maar alleen als een omliggend blok over cookies/privacy gaat (veiligheid: we willen
       // nooit per ongeluk op "weigeren" in een heel ander formulier klikken).

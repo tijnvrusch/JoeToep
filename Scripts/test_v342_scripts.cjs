@@ -114,6 +114,12 @@ test('cookies: looking for a banner on a big, busy page stays cheap', async () =
   assert.ok(layout < 20, `${layout}x om de opmaak gevraagd voor knoppen die er niet op lijken`);
   p.clean();
 });
+test('cookies: a numbered list item used as a button does not stop the search', async () => {
+  const p = page('<ol><li role="button" value="3"></li></ol>', { scripts: ['cookieConsent'] }), n = clicks(p);
+  await start(p); p.clean();
+  p.$('ol').insertAdjacentHTML('afterend', '<div class="cookie-melding">Wij gebruiken cookies.<button id="nee">Alles weigeren</button></div>');
+  await p.advance(400); p.clean(); assert.deepEqual(n, { nee: 1 });
+});
 test('cookies: a banner inside a web component is refused too', async () => {
   const p = page('<x-banner></x-banner>', { scripts: ['cookieConsent'] });
   let refused = 0; const root = p.$('x-banner').attachShadow({ mode: 'open' }), inner = p.d.createElement('x-inner'); root.append(inner);
