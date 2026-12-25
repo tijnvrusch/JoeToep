@@ -29,7 +29,7 @@ if [ "$(uname)" = Darwin ]; then
 fi
 # Tests die alleen deze bestanden gebruiken (lijst bijhouden bij nieuwe pure tests).
 for test in ForegroundReturnGateTests PiPStateMachineTests \
-            ExperimentalFilterParserTests WebBridgeEventTests LinuxV26Tests PowerProfileTests V29LogicTests V31LogicTests V32LogicTests V33LogicTests V34LogicTests V34FuzzTests LoadProgressTests OverviewMathTests; do
+            ExperimentalFilterParserTests WebBridgeEventTests LinuxV26Tests PowerProfileTests V29LogicTests V31LogicTests V32LogicTests V33LogicTests V34LogicTests V34FuzzTests LoadProgressTests OverviewMathTests V342LinkCleaningTests; do
   [ -f "$ROOT/JoeToepTests/$test.swift" ] && cp "$ROOT/JoeToepTests/$test.swift" "$WORK/pkg/Tests/JoeToepTests/"
 done
 cat > "$WORK/pkg/Package.swift" <<'PKG'

@@ -47,16 +47,18 @@ enum TrackingParameters {
     static func clean(_ url: URL) -> URL {
         // URLComponents knipt een URL in stukjes (host, pad, parameters …).
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let items = parts.queryItems, !items.isEmpty else { return url }
+              // V34.2: de gecodeerde vorm. queryItems maakt van %2B een kale +, en die leest een site als spatie: een
+              // bevestigingslink uit een mail (code plus utm_source) werd zo ongeldig.
+              let items = parts.percentEncodedQueryItems, !items.isEmpty else { return url }
         // `filter` houdt alleen de parameters over die NIET op de volglijst staan.
         let kept = items.filter { item in
-            let name = item.name.lowercased()
+            let name = (item.name.removingPercentEncoding ?? item.name).lowercased()
             return !exact.contains(name) && !prefixes.contains { name.hasPrefix($0) }
         }
         // Niets veranderd? Dan de originele URL teruggeven (sneller, geen nieuwe navigatie).
         guard kept.count != items.count else { return url }
-        // Geen parameters meer over → zet queryItems op nil zodat er geen losse "?" achterblijft.
-        parts.queryItems = kept.isEmpty ? nil : kept
+        // Geen parameters meer over → zet de lijst op nil zodat er geen losse "?" achterblijft.
+        parts.percentEncodedQueryItems = kept.isEmpty ? nil : kept
         return parts.url ?? url
     }
 }
