@@ -339,7 +339,10 @@ final class V342MacBrowsingTests: V342MacCase {
         s.stopLoading(); XCTAssertFalse(s.isLoading); try await Task.sleep(for: .milliseconds(300))
         XCTAssertFalse(s.isLoading); XCTAssertEqual(s.webView.url?.path, "/drie", "de pagina die er stond blijft")
         _ = await js(s, "document.body.dataset.oud=1;1"); s.reload()
-        await until(15, "vernieuwd") { !s.isLoading && (await self.js(s, "document.body.dataset.oud||'nieuw'")) as? String == "nieuw" }
+        await until(15, "vernieuwd") {
+            guard !s.isLoading else { return false }
+            return await self.js(s, "document.body.dataset.oud||'nieuw'") as? String == "nieuw"
+        }
         s.goBack(); await until(15, "terug 1") { s.currentURL?.path == "/twee" && !s.isLoading }
         s.goBack(); await until(15, "terug 2") { s.currentURL?.path == "/een" && !s.isLoading }
         s.goBack(); XCTAssertFalse(ws.tabs.contains { $0.id == tab.id }, "terug op de eerste pagina sluit de tab")

@@ -17,22 +17,25 @@ import UIKit
 final class MediaExtras: ObservableObject {
     static let shared = MediaExtras()
     struct State: Equatable { var boost: Double = 1; var audioOnly = false; var loop = false }
-    @Published private(set) var states: [ObjectIdentifier: State] = [:]
+    @Published private(set) var states: [UUID: State] = [:]
 
-    func state(for session: WebSession) -> State { states[ObjectIdentifier(session)] ?? State() }
+    func state(for session: WebSession) -> State { states[session.extrasID] ?? State() }
 
     func setBoost(_ value: Double, on session: WebSession) {
-        var s = state(for: session); s.boost = value.clamped(1, 3); states[ObjectIdentifier(session)] = s
+        var s = state(for: session); s.boost = value.clamped(1, 3); states[session.extrasID] = s
         apply(s, to: session)
     }
     func toggleAudioOnly(on session: WebSession) {
-        var s = state(for: session); s.audioOnly.toggle(); states[ObjectIdentifier(session)] = s
+        var s = state(for: session); s.audioOnly.toggle(); states[session.extrasID] = s
         apply(s, to: session)
     }
     func toggleLoop(on session: WebSession) {
-        var s = state(for: session); s.loop.toggle(); states[ObjectIdentifier(session)] = s
+        var s = state(for: session); s.loop.toggle(); states[session.extrasID] = s
         apply(s, to: session)
     }
+    /// V34.2: de tab is dicht. (De sleutel was het geheugenadres van de tab. Een nieuwe tab kreeg soms hetzelfde adres en
+    /// erfde dan "Audio Only": zijn video bleef zwart.)
+    func forget(_ session: WebSession) { if states[session.extrasID] != nil { states[session.extrasID] = nil } }
     /// Na een nieuwe pagina opnieuw toepassen (alleen als er iets aan staat).
     func reapply(to session: WebSession) {
         let s = state(for: session)

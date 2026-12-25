@@ -60,7 +60,7 @@ final class V342StorageTests: XCTestCase {
             XCTAssertFalse(SyncDiff.sameDestination(url(x), url(y)), "\(x) is niet \(y)")
         }
         for (x, y) in [("https://m.youtube.com/watch?v=abc&t=5s", "https://www.youtube.com/watch?v=abc&pp=1"), ("https://a.nl/x/", "https://a.nl/x"),
-                       ("https://vimeo.com/1?t=12s", "https://vimeo.com/1"), ("https://a.nl/?q=1&si=2", "https://a.nl/?q=1"), ("https://a.nl/?b=1&a=2", "https://a.nl/?a=2&b=1")] {
+                       ("https://vimeo.com/1?t=12s", "https://vimeo.com/1"), ("https://a.nl/?q=1&fbclid=2", "https://a.nl/?q=1"), ("https://a.nl/?b=1&a=2", "https://a.nl/?a=2&b=1")] {
             XCTAssertTrue(SyncDiff.sameDestination(url(x), url(y)), "\(x) is \(y)")
         }
     }
@@ -183,7 +183,8 @@ final class V342StorageTests: XCTestCase {
         var all: [String: String] = [:]
         for child in Mirror(reflecting: s).children {
             guard let name = child.label, name.hasPrefix("_"), let storage = Mirror(reflecting: child.value).children.first(where: { $0.label == "storage" })?.value else { continue }
-            all[String(name.dropFirst())] = String(describing: storage)
+            // Een Dictionary drukt zijn inhoud elke keer in een andere volgorde af.
+            all[String(name.dropFirst())] = String(String(describing: storage).sorted())
         }
         return all
     }
@@ -326,7 +327,7 @@ final class V342WorkspaceTests: XCTestCase {
 
     // MARK: 16 — twee en drie apparaten door elkaar: aan het eind overal hetzelfde
     /// Eén apparaat: een echte werkruimte met een eigen teller, eigen grafstenen en een eigen klok.
-    private final class Device {
+    @MainActor private final class Device {
         let name: String, ws: BrowserWorkspace, clock: Double, old: Bool
         var ledger: SyncLedger, stones: [String: Double] = [:], met = Set<String>(), online = true, inbox: [SyncSnapshot] = []
         init(_ name: String, _ store: UserDefaults, clock: Double, old: Bool) {

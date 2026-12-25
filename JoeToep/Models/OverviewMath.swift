@@ -69,7 +69,7 @@ enum OverviewMath {
     static func scale(up: Double) -> Double { 1 - 0.59 * tanh(max(0, up - slack) / 302) }
     static func rise(up: Double) -> Double { max(0, up - slack) / 3 }
     /// Verandering van de schaal per punt.
-    static func slope(up: Double) -> Double { up <= slack ? 0 : -0.59 / 302 / pow(cosh((up - slack) / 302), 2) }
+    static func slope(up: Double) -> Double { !(up > slack) ? 0 : -0.59 / 302 / pow(cosh((up - slack) / 302), 2) }
 
     /// Eén keer per gebaar gekozen: omhoog of opzij, met een duidelijke voorkeur.
     static func axis(dx: Double, dy: Double) -> Axis {

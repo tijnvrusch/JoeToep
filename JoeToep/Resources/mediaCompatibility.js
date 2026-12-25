@@ -845,7 +845,7 @@
     return { status: "ok", url: isURLSource(v) ? v.currentSrc : null, blob: Boolean(v.currentSrc?.startsWith("blob:")),
       time: v.currentTime || 0, duration: Number.isFinite(v.duration) ? v.duration : 0, rate: v.playbackRate || 1, playing: !v.paused && !v.ended, userPause, ended: v.ended,
       fullscreen: Boolean(platform && (v.webkitPresentationMode === "fullscreen" || v.webkitDisplayingFullscreen)),
-      pip: isPiP(v), media: isMediaPage(), ready: v.readyState, width: v.videoWidth || 0,
+      pip: isPiP(v), media: isMediaPage(), ready: v.readyState, width: v.videoWidth | 0,
       wireless: Boolean(v.webkitCurrentPlaybackTargetIsWireless), ua: navigator.userAgent };
   }
   // Native presenter became audible: silence the web video without recording user intent.

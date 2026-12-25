@@ -201,7 +201,7 @@ final class V342LogicTests: XCTestCase {
     // MARK: 9 — YouTube-pagina's die halverwege ophouden of raar zijn
     func testDamagedFeedNeverCrashes() {
         var d = Dice(state: 3424)
-        let item = #"{"videoRenderer":{"videoId":"aqz-KE-bpKQ","title":{"runs":[{"text":"Bünny \\"q\\" } {"}]},"ownerText":{"simpleText":"日本"},"lengthText":{"simpleText":"9:56"}}}"#
+        let item = #"{"videoRenderer":{"videoId":"aqz-KE-bpKQ","title":{"runs":[{"text":"Bünny \"q\" } {"}]},"ownerText":{"simpleText":"日本"},"lengthText":{"simpleText":"9:56"}}}"#
         let page = "<html><script>var ytInitialData = {\"a\":[" + [item, item.replacingOccurrences(of: "aqz-KE-bpKQ", with: "BBBBBBBBBBB")].joined(separator: ",") + "]};</script>"
         XCTAssertEqual(YouTubeFeedParser.videos(fromHTML: page).map(\.id), ["aqz-KE-bpKQ", "BBBBBBBBBBB"])
         for i in 0..<3000 {

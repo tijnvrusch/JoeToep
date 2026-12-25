@@ -9,7 +9,8 @@
 #           SWIFT_IMAGE=mirror.gcr.io/library/swift:6.1-noble Scripts/linux_swift_tests.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WORK="${WORK:-$(mktemp -d)}"
+# V34.2: een eigen tijdelijke map na afloop weer weg; elke keer bleef er 130 MB staan.
+[ -n "${WORK:-}" ] || { WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT; }
 IMAGE="${SWIFT_IMAGE:-mirror.gcr.io/library/swift:6.1-noble}"
 
 rm -rf "$WORK/pkg"; mkdir -p "$WORK/pkg/Sources/JoeToep" "$WORK/pkg/Tests/JoeToepTests"

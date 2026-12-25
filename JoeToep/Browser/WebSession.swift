@@ -49,6 +49,7 @@ final class WebSession: NSObject, ObservableObject {
     @Published private(set) var sitePresentationOverride: SitePresentation?
     @Published private(set) var zoomOverride: Double?
     let isPrivate: Bool
+    let extrasID = UUID()   // V34.2: sleutel voor MediaExtras
     /// URL, switch-to-it. Set by the workspace (context menus, target=_blank links).
     var onOpenInNewTab: ((URL, Bool) -> Void)?
     /// V26: link openen in Peek (zwevend voorbeeld). Gezet door de werkruimte.
@@ -1928,6 +1929,7 @@ final class WebSession: NSObject, ObservableObject {
     }
     func closeTab() {
         pauseForTabSwitch()
+        MediaExtras.shared.forget(self)   // V34.2
         pipWatchdog?.cancel(); exitTask?.cancel(); automaticHandoffTask?.cancel()
         fullscreenReturnTask?.cancel(); orientationTask?.cancel(); qualityTask?.cancel()
         navigationTask?.cancel(); macReturnTask?.cancel(); resetPiPTask?.cancel(); networkRetryTask?.cancel(); endHandoff()

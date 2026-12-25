@@ -15,7 +15,7 @@
     return all.find(m => !m.paused) || all.sort((a, b) => (b.clientWidth * b.clientHeight) - (a.clientWidth * a.clientHeight))[0] || null;
   };
   // V34.2: alleen gewone getallen naar de app. Een livestream duurt oneindig, en daar crashte het paneel op bij "Set A".
-  const finite = (n, other = 0) => typeof n === "number" && Math.abs(n) <= 1e9 ? n : other;
+  const finite = (n, other = 0) => typeof n === "number" && Math.abs(n) < 1e9 ? n : other;
   let loop = null;                 // {a: seconden, b: seconden} of null
   // V34.2: bij welke video hoort de loop? YouTube zet de volgende video in hetzelfde element: die sprong dan naar punt A
   // van de vorige en bleef daar hangen. Op andere sites zegt het adres van het bestand of het nog dezelfde is.

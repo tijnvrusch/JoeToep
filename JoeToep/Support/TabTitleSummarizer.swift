@@ -126,6 +126,10 @@ enum TabTitleSummarizer {
     ]
     private static let keepWhenShort: Set<String> = ["vs", "live", "trailer", "review", "reaction", "explained", "episode", "part"]
 
+    /// V34.2: wat er van een emoji overblijft (❤️, 👨‍👩‍👧) is onzichtbaar maar telde als woord: "❤️ Amsterdam by night" werd " Amsterdam".
+    /// Alleen aan de rand van een woord; in het Perzisch of Arabisch horen zulke tekens midden in een woord.
+    private static let invisible = CharacterSet(charactersIn: "\u{FE0F}\u{FE0E}\u{200D}\u{200C}\u{200B}\u{20E3}\u{2060}\u{FEFF}\u{202E}\u{0}").union(.whitespacesAndNewlines)
+
     /// Deterministic shortener (also used when Apple Intelligence is unavailable).
     static func heuristicSummary(_ title: String, maxWords: Int) -> String {
         var text = title
@@ -147,7 +151,7 @@ enum TabTitleSummarizer {
             if tail.split(separator: " ").count >= 2 { text = tail }
         }
         let rawWords = text.replacingOccurrences(of: #"[\"“”‘’!?¿¡,.;…*]+"#, with: " ", options: .regularExpression)
-            .split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init).filter { !$0.isEmpty && $0 != "-" && $0 != "&" }
+            .split(whereSeparator: { $0 == " " || $0 == "\t" }).map { $0.trimmingCharacters(in: invisible) }.filter { !$0.isEmpty && $0 != "-" && $0 != "&" }
         guard !rawWords.isEmpty else { return title }
         if rawWords.count <= maxWords { return rawWords.joined(separator: " ") }
         var kept: [String] = []

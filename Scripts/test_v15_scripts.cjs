@@ -46,7 +46,8 @@ test('V31 iPhone: a promo that still opens and pauses the video is closed and pl
   layer.innerHTML = '<div class="dialog-container"><button aria-label="Close"></button><p>Watch in YouTube app</p></div>';
   layer.querySelector('button').addEventListener('click', () => { closes++; layer.remove(); });
   p.v.dispatchEvent(new p.w.Event('pause', { bubbles: true })); p.d.body.append(layer);
-  await new Promise(r => setTimeout(r, 400)); assert.equal(closes, 1); assert.equal(plays, 1);
+  for (let i = 0; i < 60 && !(closes && plays); i++) await new Promise(r => setTimeout(r, 50));   // V34.2: niet op de klok, op een drukke computer duurt het langer
+  assert.equal(closes, 1); assert.equal(plays, 1);
   paused = true; p.v.dispatchEvent(new p.w.Event('pause', { bubbles: true }));   // gewone pauze, geen venster
   await new Promise(r => setTimeout(r, 1500)); assert.equal(plays, 1, 'a normal pause is never undone'); p.close();
 });

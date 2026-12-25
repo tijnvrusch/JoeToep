@@ -127,8 +127,8 @@
       fullscreen: isFullscreen(active),
       stage: Boolean(active && document.documentElement?.hasAttribute?.("data-joetoep-stage")),
       pip: isPiP(active),
-      width: Math.max(0, Number(active?.videoWidth || 0)),
-      height: Math.max(0, Number(active?.videoHeight || 0))
+      width: Math.max(0, active?.videoWidth | 0),
+      height: Math.max(0, active?.videoHeight | 0)
     };
     if (result.pip) requestToken = null;
     return result;
