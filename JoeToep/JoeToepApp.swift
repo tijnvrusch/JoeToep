@@ -178,6 +178,9 @@ struct BrowserCommands: Commands {
             Button("Close Tab") { actions?.closeTab() }.keyboardShortcut("w", modifiers: .command).disabled(actions == nil)
             Button("Close Window") { actions?.closeWindow() }.keyboardShortcut("w", modifiers: [.command, .shift]).disabled(actions == nil)
         }
+        // V34.2: macOS' eigen "Close All" nam ⌥⌘W over: dat sloot al je vensters, in plaats van de andere tabs (Tabs › Close Other Tabs).
+        // "Close Tab" en "Close Window" hierboven vervangen dit groepje.
+        CommandGroup(replacing: .saveItem) {}
         // Vervangt het standaard "Instellingen"-menu-item.
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { actions?.openSettings() }.keyboardShortcut(",", modifiers: .command).disabled(actions == nil)
