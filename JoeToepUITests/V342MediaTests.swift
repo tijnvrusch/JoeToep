@@ -33,6 +33,10 @@ final class V342MediaTests: V341Robot {
     @MainActor private func stand(_ naam: String) -> String { server.film(naam).last.map { "\($0.speelt ? "speelt" : "stil") op \($0.tijd)" } ?? "niets" }
     @MainActor private func knop(_ naam: String) -> XCUIElement { app.webViews.buttons[naam].firstMatch }
     @MainActor private func startFilm(_ naam: String, file: StaticString = #filePath, line: UInt = #line) { knop("Speel").tap(); speelt(naam, "Na een tik op Speel", tot: 15, file: file, line: line) }
+    /// Zo lang mag de volgende pagina na een film op zich laten wachten. JoeToep vraagt hem binnen een tiende tel op, maar op de virtuele Mac
+    /// van GitHub (geen echt geluid of beeld) loopt WebKits grafische proces soms vast door de film ("became unresponsive, terminating it").
+    /// Tot WebKit dat herstart heeft, tekent geen enkele pagina; dat duurde daar zeven tellen en langer.
+    private let naFilm: TimeInterval = 30
     /// Hoe lang de film sinds `klok` langer stilstond dan de wandelklok: een gat in beeld én geluid.
     private func gat(_ naam: String, sinds klok: Double) -> Double {
         let deel = server.film(naam).filter { $0.klok >= klok }
@@ -79,7 +83,7 @@ final class V342MediaTests: V341Robot {
     /// Of film A bij het wisselen zelf al stopt of doorspeelt, laat deze test open; zodra film B speelt, hoort A stil te zijn.
     @MainActor func testWisselenTussenTweeFilms() throws {
         try start(["FilmA", "FilmB"]); startFilm("FilmA")
-        try opzij(-150); staatVoor("FilmB", "Na opzij vegen")
+        try opzij(-150); staatVoor("FilmB", "Na opzij vegen", tot: naFilm)
         startFilm("FilmB"); stil("FilmA", "Terwijl de andere film speelt")
         try opzij(150); staatVoor("FilmA", "Na terugvegen")
         stil("FilmB", "Na terugvegen"); stil("FilmA", "Na terugvegen")
@@ -110,7 +114,7 @@ final class V342MediaTests: V341Robot {
             XCTAssertEqual(server.film("FilmA").last!.tijd, tijd, accuracy: 0.3, "\(na): hij hoort op dezelfde plek te staan. Verloop: \(verloop("FilmA"))", line: line)
         }
         try openOverzicht(); klaarknop.tap(); staatVoor("FilmA", "Na Done"); nogSteeds("Na het overzicht")
-        try opzij(-150); staatVoor("Appel", "Na opzij vegen"); try opzij(150); staatVoor("FilmA", "Na terugvegen"); nogSteeds("Na een tabwissel")
+        try opzij(-150); staatVoor("Appel", "Na opzij vegen", tot: naFilm); try opzij(150); staatVoor("FilmA", "Na terugvegen", tot: naFilm); nogSteeds("Na een tabwissel")
         XCUIDevice.shared.orientation = .landscapeLeft; wacht("Het scherm hoort te draaien") { app.frame.width > app.frame.height }
         XCUIDevice.shared.orientation = .portrait; wacht("Het scherm hoort terug te draaien") { app.frame.width < app.frame.height }
         nogSteeds("Na draaien")
@@ -127,7 +131,7 @@ final class V342MediaTests: V341Robot {
         knop("Eind").tap()
         wacht("De film hoort af te lopen", tot: 15) { server.film("FilmA").last?.klaar == true }
         try openOverzicht(); klaarknop.tap(); staatVoor("FilmA", "Na Done"); stil("FilmA", "Na het overzicht")
-        try opzij(-150); staatVoor("Appel", "Na opzij vegen"); try opzij(150); staatVoor("FilmA", "Na terugvegen")
+        try opzij(-150); staatVoor("Appel", "Na opzij vegen", tot: naFilm); try opzij(150); staatVoor("FilmA", "Na terugvegen", tot: naFilm)
         evenWeg(2); stil("FilmA", "Na alles")
         XCTAssertTrue(server.film("FilmA").last!.klaar, "de film hoort afgelopen te blijven")
         startFilm("FilmA")
@@ -149,7 +153,7 @@ final class V342MediaTests: V341Robot {
         wacht("De pagina hoort te melden dat de film niet laadt") { server.film("FilmKapot").last?.kapot == true }
         knop("Speel").tap()
         reageert("FilmKapot", "Na Speel op een kapotte film")
-        try opzij(-150); staatVoor("FilmB", "Na opzij vegen"); startFilm("FilmB")
+        try opzij(-150); staatVoor("FilmB", "Na opzij vegen", tot: naFilm); startFilm("FilmB")
     }
 
     // MARK: - Ingebouwde proefspeler (gedraagt zich als YouTube)

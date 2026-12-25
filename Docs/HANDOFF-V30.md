@@ -99,5 +99,6 @@
 - **Minispeler** (`PhoneNowPlaying`): PiP-stand rechtstreeks aan de tab vragen; `PlayingTabs.inPiP` loopt één beeld achter.
 - **Voorproefjes van YouTube's startpagina** zijn geen afspelende video: zelfde regel in `playerBridge.js` (`isFeedPreview`) en `MediaHub.probeScript`.
 - **Robottests**: XCUITest ziet ook verborgen tabs (`accessibilityHidden`); lees `debug.state` van de zichtbare tab. De eerste start na installeren krijgt soms de testinstellingen niet mee; `nogEensAlsDatMoet` start dan opnieuw.
+- **Mediatests op GitHub**: de eerste tabwissel na een film duurde daar 7 tot 18 s (lokaal 1,5 s). Gemeten met `sample` en het WebKit-logboek: `GPUProcessProxy::didBecomeUnresponsive`, dus WebKits grafische proces op een virtuele Mac zonder geluids- en videokaart, niet JoeToep. Daarom `naFilm` = 30 s in `V342MediaTests`.
 - **Bekende grens**: loopt de klok van een apparaat minuten voor, dan kan een net gesloten tab op alle apparaten terugkomen ("nieuwste wint").
 - **Schijf**: houd minstens 3 GB vrij; een bouwmap is 0,5–0,8 GB.
