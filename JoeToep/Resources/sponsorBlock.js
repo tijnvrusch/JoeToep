@@ -98,7 +98,12 @@
       && s.end - s.start >= (state.options.minimum || 0) && !allowed.has(s.uuid));
     const mutes = s => modeOf(s) === 'mute' || (modeOf(s) === 'skip' && s.action === 'mute');
     const jump = here.find(s => modeOf(s) === 'skip' && s.action !== 'mute' && !(state.options.once && skipped.has(s.uuid)));
-    if (jump) { skip(jump, true); return; }
+    if (jump) {
+      // V34.2: springen we ook uit het stuk met de vraag, dan is die vraag klaar. Anders sloot hij zo meteen de melding
+      // "Skipped" met de Undo-knop, voor je die kon lezen.
+      if (askSegment && jump.end >= askSegment.end - 0.2) askSegment = null;
+      skip(jump, true); return;
+    }
     if (!here.some(mutes)) restoreMute();
     else if (!muting) { muting = { wasMuted: v.muted }; v.muted = true; }
     const ask = here.find(s => modeOf(s) === 'ask');

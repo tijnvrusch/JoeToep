@@ -274,6 +274,14 @@ test('sponsor: overlapping segments that mute, ask or were undone do not get in 
   b.v.play(); await b.m.run(b.v, 5000); assert.equal(b.p.$('#joetoep-sponsorblock-toast button').textContent, 'Skip ▸'); assert.equal(b.skipped.length, 0);
   await b.m.run(b.v, 6000); assert.deepEqual(b.skipped.map(s => s.category), ['sponsor']); b.p.clean();
 });
+test('sponsor: "Undo" stays on screen when a sponsor directly follows a segment that asks', async () => {
+  const { p, m, v, skipped } = sponsorPage([seg('selfpromo', 1, 10), seg('sponsor', 10, 25)]);
+  v.play(); await m.run(v, 11_000); assert.equal(skipped.length, 1);
+  const toast = p.$('#joetoep-sponsorblock-toast');
+  assert.equal(toast.hidden, false); assert.equal(toast.querySelector('button').textContent, 'Undo');
+  toast.querySelector('button').click(); await m.run(v, 1000);
+  assert.ok(m.s(v).time >= 10 && m.s(v).time < 12, 'terug in de sponsor, en daar blijven'); assert.equal(skipped.length, 1); p.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
