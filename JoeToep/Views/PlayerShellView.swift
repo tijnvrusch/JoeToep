@@ -170,6 +170,13 @@ struct TabPlayerView: View {
             if session.isZapping { ZapBanner(session: session).transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .animation(Motion.quick(), value: session.isZapping)
+        // V34.3: leesweergave — letters, kleur en voorlezen.
+        .overlay(alignment: .bottom) {
+            if session.isReaderActive && !session.showsNewTabPage {
+                ReaderBar(session: session).padding(.bottom, 14).transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(Motion.spring(0.36), value: session.isReaderActive)
         .background(theme.background.ignoresSafeArea())
         // .task draait automatisch zodra deze view voor het eerst verschijnt.
         .task {

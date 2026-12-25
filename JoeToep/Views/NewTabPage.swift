@@ -75,7 +75,7 @@ enum MediaPlatform: String, CaseIterable, Identifiable, Sendable {
 /// Eén onderdeel van de nieuwe-tab-pagina.
 enum NewTabSection: String, CaseIterable, Codable, Identifiable, Sendable {
     case greeting, search, platforms, spotify, nowPlaying, shortcuts, continueWatching, favourites,
-         otherDevices, recentlyClosed, history, quickLinks, openTabs, topSites
+         otherDevices, recentlyClosed, history, quickLinks, openTabs, topSites, later   // V34.3: later
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -93,6 +93,7 @@ enum NewTabSection: String, CaseIterable, Codable, Identifiable, Sendable {
         case .quickLinks: "Quick links"
         case .openTabs: "Open tabs"
         case .topSites: "Most visited"
+        case .later: "Saved for later"
         }
     }
     var symbol: String {
@@ -111,11 +112,12 @@ enum NewTabSection: String, CaseIterable, Codable, Identifiable, Sendable {
         case .quickLinks: "link"
         case .openTabs: "square.on.square"
         case .topSites: "star.circle"
+        case .later: "clock.badge.checkmark"
         }
     }
     /// Standaardvolgorde en wat standaard aan staat.
     static let defaultOrder: [NewTabSection] = [.greeting, .search, .platforms, .spotify, .nowPlaying, .shortcuts,
-                                                .continueWatching, .favourites, .otherDevices, .recentlyClosed, .quickLinks, .history,
+                                                .continueWatching, .later, .favourites, .otherDevices, .recentlyClosed, .quickLinks, .history,
                                                 .openTabs, .topSites]
     static let defaultOff: Set<NewTabSection> = [.history, .greeting, .openTabs]
 }
@@ -207,7 +209,10 @@ struct NewTabLayout: Codable, Equatable {
     mutating func normalize() {
         let present = Set(items.map(\.section))
         for s in NewTabSection.defaultOrder where !present.contains(s) {
-            items.append(Item(section: s, enabled: !NewTabSection.defaultOff.contains(s)))
+            let item = Item(section: s, enabled: !NewTabSection.defaultOff.contains(s))
+            // V34.3: naast zijn vaste buur in plaats van helemaal onderaan, waar je hem niet vindt.
+            let before = NewTabSection.defaultOrder.prefix { $0 != s }
+            if s == .later, let near = items.lastIndex(where: { $0.section == before.last }) { items.insert(item, at: near + 1) } else { items.append(item) }
         }
         var seen = Set<NewTabSection>(); items = items.filter { seen.insert($0.section).inserted }
         itemsPerSection = itemsPerSection.clamped(1, 20); tileColumns = tileColumns.clamped(2, 8)
@@ -362,6 +367,13 @@ struct NewTabPage: View {
         case .quickLinks: quickLinks
         case .openTabs: openTabs
         case .topSites: topSites
+        case .later:   // V34.3
+            let waiting = Array(library.later.waiting.prefix(limit))
+            if !waiting.isEmpty || editing {
+                list("Saved for later", items: waiting.map { LibraryItem(id: $0.id, title: $0.title, url: $0.url, date: $0.added) }, symbol: "clock.badge.checkmark") { picked in
+                    if let item = library.later.items.first(where: { $0.id == picked.id }) { library.setLater(item, opened: true) }
+                }
+            }
         }
     }
 
@@ -587,12 +599,12 @@ struct NewTabPage: View {
         }
     }
 
-    private func list(_ title: String, items: [LibraryItem], symbol: String) -> some View {
+    private func list(_ title: String, items: [LibraryItem], symbol: String, picked: @escaping (LibraryItem) -> Void = { _ in }) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             heading(title, symbol)
             if items.isEmpty { Text("Empty").font(.caption).foregroundStyle(theme.secondary) }
             ForEach(items) { item in
-                Button { open(item.url) } label: {
+                Button { picked(item); open(item.url) } label: {
                     HStack {
                         Text(item.title).lineLimit(1)
                         Spacer()

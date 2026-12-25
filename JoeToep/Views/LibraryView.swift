@@ -22,7 +22,7 @@ struct LibraryView: View {
     // Een eigen enum (opsomming van vaste keuzes) voor de drie secties
     // bovenin: Bladwijzers, Geschiedenis, Recent gesloten.
     enum Section: String, CaseIterable, Identifiable {
-        case bookmarks = "Bookmarks", history = "History", closed = "Recently closed"
+        case bookmarks = "Bookmarks", later = "Later", history = "History", closed = "Closed"   // V34.3: Later
         // Identifiable vereist een "id"; hier gebruiken we gewoon de tekstwaarde zelf.
         var id: String { rawValue }
     }
@@ -58,6 +58,7 @@ struct LibraryView: View {
                 // switch kiest precies één van de gevallen hieronder, op basis
                 // van de huidige waarde van "section".
                 switch section {
+                case .later: laterSections   // V34.3
                 case .bookmarks:
                     // "let items = ..." maakt een tijdelijke, lokale lijst met
                     // alleen de bladwijzers die bij de zoekterm passen.
@@ -101,6 +102,7 @@ struct LibraryView: View {
             // .searchable voegt automatisch een zoekbalk toe die aan $query gekoppeld is.
             .searchable(text: $query, prompt: "Search \(section.rawValue.lowercased())")
             .navigationTitle("Library")
+            .onAppear { if workspace.libraryOpensLater { workspace.libraryOpensLater = false; section = .later } }   // V34.3
             // .toolbar voegt knoppen toe aan de navigatiebalk.
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -123,6 +125,62 @@ struct LibraryView: View {
                 Button("All history", role: .destructive) { library.clearHistory(); workspace.clearClosedTabs(); TabPreviewStore.shared.forgetAll() }   // V29: ook de gesloten tabs
                 Button("Cancel", role: .cancel) {}
             }
+        }
+    }
+
+    // MARK: V34.3 — voor later
+
+    private func matches(_ item: LaterItem) -> Bool { search.matches(item.id, title: item.title, url: item.url, query: query) }
+    @AppStorage(LaterPlayback.key) private var playsNext = false
+    @ViewBuilder private var laterSections: some View {
+        let waiting = library.later.waiting.filter(matches), done = library.later.done.filter(matches)
+        if waiting.isEmpty && done.isEmpty {
+            empty(query.isEmpty ? "Nothing saved for later" : "Nothing found", Self.hint("Use ⇧⌘L on any page, or right-click a link.", phone: "Tap ⋯ › Save for Later on any page, or hold a link."))
+        }
+        if !waiting.isEmpty {
+            SwiftUI.Section {
+                // Slepen verandert de volgorde: de bovenste is aan de beurt. Tijdens het zoeken niet, dan zie je maar een deel.
+                ForEach(waiting) { item in laterRow(item) }.onMove(perform: query.isEmpty ? { library.moveLater(from: $0, to: $1) } : nil)
+            }
+        }
+        if query.isEmpty, library.later.waiting.contains(where: { NavigationPolicy.isPlaybackPage($0.url) }) || playsNext {
+            SwiftUI.Section {
+                Toggle("Play Next Automatically", isOn: $playsNext).tint(theme.accent).accessibilityIdentifier("later.playsNext")
+            } footer: { Text("When a video ends, the next one from this list starts in the same tab.") }
+        }
+        if !done.isEmpty {
+            SwiftUI.Section {
+                ForEach(done) { item in laterRow(item) }
+            } header: {
+                HStack { Text("Opened"); Spacer(); Button("Clear") { withAnimation { library.clearOpenedLater() } }.font(.caption).buttonStyle(.borderless) }
+            } footer: { Text("Opened pages leave this list after 30 days.") }
+        }
+    }
+    private func laterRow(_ item: LaterItem) -> some View {
+        Button { workspace.openLater(item); dismiss() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: NavigationPolicy.isPlaybackPage(item.url) ? "play.rectangle" : "doc.plaintext").foregroundStyle(item.opened == nil ? theme.accent : .secondary).frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).lineLimit(2).foregroundStyle(item.opened == nil ? .primary : .secondary)
+                    Text(item.url.host?.replacingOccurrences(of: "www.", with: "") ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityIdentifier("later.row")
+        .contextMenu {
+            Button { BrowserLibrary.shared.setLater(item, opened: true); workspace.addTab(url: item.url); dismiss() } label: { Label("Open in New Tab", systemImage: "plus.square") }
+            if item.opened == nil, library.later.waiting.first?.id != item.id {
+                Button { if let i = library.later.waiting.firstIndex(where: { $0.id == item.id }) { withAnimation { library.moveLater(from: [i], to: 0) } } } label: { Label("Move to Top", systemImage: "arrow.up.to.line") }
+            }
+            Button { library.setLater(item, opened: item.opened == nil) } label: { Label(item.opened == nil ? "Mark as Opened" : "Mark as Not Opened", systemImage: item.opened == nil ? "checkmark.circle" : "circle") }
+            Button { Clipboard.copy(item.url) } label: { Label("Copy Link", systemImage: "link") }
+            Button(role: .destructive) { library.removeLater(item) } label: { Label("Delete", systemImage: "trash") }
+        }
+        .swipeActions { Button(role: .destructive) { library.removeLater(item) } label: { Label("Delete", systemImage: "trash") } }
+        .swipeActions(edge: .leading) {
+            Button { library.setLater(item, opened: item.opened == nil) } label: { Label(item.opened == nil ? "Opened" : "Not opened", systemImage: item.opened == nil ? "checkmark" : "arrow.uturn.backward") }.tint(theme.accent)
         }
     }
 

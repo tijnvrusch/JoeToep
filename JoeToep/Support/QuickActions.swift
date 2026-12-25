@@ -21,7 +21,6 @@ enum QuickAction: String {
         }
     }
 }
-extension Notification.Name { static let joeToepShowLibrary = Notification.Name("JoeToepShowLibraryV34") }
 
 final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
     func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {

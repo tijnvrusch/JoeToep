@@ -51,6 +51,20 @@
     // { once: true } zorgt dat deze listener zichzelf na één keer weer opruimt.
     install(); document.addEventListener('DOMContentLoaded', install, { once: true });
   }
+  // V34.3: de naam van een link die je bewaart voor later. Een video heeft twee links naar hetzelfde adres: het plaatje (met alleen
+  // "12:34") en de titel; de langste tekst is de titel.
+  window.JoeToepLinkTitle = href => {
+    const key = h => String(h || '').replace(/[?&](pp|si|t|start)=[^&#]*/g, '').replace(/#.*$/, '');
+    let best = '';
+    for (const a of document.links) {
+      if (key(a.href) !== key(href)) continue;
+      for (const raw of [a.getAttribute('title'), a.querySelector('h1,h2,h3,h4,[role=heading],#video-title')?.textContent, a.textContent]) {
+        const text = String(raw || '').replace(/\s+/g, ' ').trim();
+        if (text.length > best.length && text.length <= 200 && !/^[\d:.\s]+$/.test(text)) best = text;
+      }
+    }
+    return best;
+  };
   // Zet een vlaggetje zodat een volgende keer dat dit script per ongeluk wordt geladen
   // (regel hierboven bij "if (window.JoeToepLinks) return") niets dubbel gebeurt.
   window.JoeToepLinks = true;

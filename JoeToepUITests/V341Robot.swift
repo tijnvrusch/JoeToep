@@ -69,7 +69,7 @@ final class Proefserver: @unchecked Sendable {
     private func antwoord(_ v: NWConnection, _ pad: String, bereik: ClosedRange<Int>? = nil) {
         let deel = (pad.split(separator: "?").first ?? "").split(separator: "/").map(String.init), sleutel = deel.count > 1 ? deel[1] : ""
         switch deel.first {
-        case "p": bezoeken[sleutel, default: 0] += 1; stuur(v, sleutel.hasPrefix("Film") ? Self.filmpagina(sleutel) : Self.pagina(sleutel))
+        case "p": bezoeken[sleutel, default: 0] += 1; stuur(v, sleutel.hasPrefix("Film") ? Self.filmpagina(sleutel) : sleutel.hasPrefix("Artikel") ? Self.artikel(sleutel) : Self.pagina(sleutel))
         case "film.mp4": stuurFilm(v, bereik)
         case "meld": noteer(sleutel, URLComponents(string: pad)?.queryItems ?? []); stuur(v, type: "text/plain", Data())
         case "traag": stuur(v, Self.pagina("Traag", extra: "<img src=\"/plaatje/\(sleutel)\" width=40 height=40 alt=\"\">"))
@@ -136,6 +136,10 @@ final class Proefserver: @unchecked Sendable {
         if (film.error) meld();
         </script>
         """)
+    }
+    /// V34.3: een pagina met een verhaal erin, voor de leesweergave.
+    private static func artikel(_ naam: String) -> Data {
+        pagina(naam, links: false, extra: "<article><p><a href=\"/p/Vervolg\">verder</a> met het verhaal, dat hierna nog een flink stuk doorgaat over van alles.</p>" + (1...12).map { "<p>Alinea \($0). " + String(repeating: "Een gewone zin met genoeg woorden erin. ", count: 5) + "</p>" }.joined() + "</article>")
     }
     /// Een kleine pagina met een eigen kleur en grote links. Bewust weinig tekst: elke regel maakt het uitlezen van het scherm trager.
     private static func pagina(_ naam: String, links toonLinks: Bool = true, extra: String = "") -> Data {

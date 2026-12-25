@@ -36,10 +36,12 @@ struct PhoneBar: View {
     @State private var tabsNudge: CGFloat = 0   // V29.3
     @State private var showingMedia = false     // V30
     @ObservedObject private var fileDownloads = FileDownloads.shared   // V30.2
+    @ObservedObject private var voice = ReaderVoice.shared   // V34.3
     @Environment(\.joeToepTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var hasMedia: Bool { session.isPlaying || session.isInPictureInPicture || NavigationPolicy.isPlaybackPage(session.currentURL) }
+    private var speaking: Bool { voice.state == .speaking }
+    private var hasMedia: Bool { voice.isActive || session.isPlaying || session.isInPictureInPicture || NavigationPolicy.isPlaybackPage(session.currentURL) }
 
     var body: some View {
         VStack(spacing: 4) {
@@ -61,8 +63,8 @@ struct PhoneBar: View {
                     // V30: tik = meteen het mediapaneel met de afspeelbediening (geen extra balk meer),
                     // vasthouden = instellingen.
                     HoldButton(action: { feedback &+= 1; showingMedia = true }, hold: { actions.openSettings() }) {
-                        Image(systemName: session.isPlaying ? "waveform" : "play.circle").font(.system(size: 16, weight: .medium))
-                            .symbolEffect(.variableColor.iterative, isActive: session.isPlaying && !reduceMotion)
+                        Image(systemName: session.isPlaying || speaking ? "waveform" : "play.circle").font(.system(size: 16, weight: .medium))
+                            .symbolEffect(.variableColor.iterative, isActive: (session.isPlaying || speaking) && !reduceMotion)
                             .contentTransition(.symbolEffect(.replace))
                             .frame(width: 44, height: 44)
                             .background(Circle().fill(theme.foreground.opacity(0.08))).contentShape(Circle())
@@ -301,7 +303,10 @@ struct PhoneMenu: View {
             }
             Section("Page") {
                 let desktop = session.effectivePresentation == .desktop, page = session.hasPage   // V34.1
-                row("Reader View", "doc.plaintext", enabled: page) { session.toggleReader() }
+                row(session.isReaderActive ? "Close Reader" : "Reader View", "doc.plaintext", enabled: page) { session.toggleReader() }
+                row("Read Aloud", "speaker.wave.2", enabled: page) { session.readAloud() }   // V34.3
+                let waiting = library.isSavedForLater(session.shownURL)
+                row(waiting ? "Saved for Later" : "Save for Later", waiting ? "clock.fill" : "clock.badge.checkmark", enabled: page && !waiting) { workspace.saveForLater() }
                 row(desktop ? "Mobile Website" : "Desktop Website", desktop ? "iphone" : "desktopcomputer") { session.requestSite(desktop ? .mobile : .desktop) }
                 HStack {
                     Label("Zoom", systemImage: "textformat.size").foregroundStyle(theme.foreground)
@@ -351,6 +356,7 @@ struct PhoneMenu: View {
             }
             Section("JoeToep") {
                 row("Bookmarks & History", "books.vertical") { actions.showLibrary() }
+                row("Later", "clock") { actions.showLater() }   // V34.3
                 row("Downloads", "arrow.down.circle") { workspace.showDownloads = true }
                 row("Force Refresh", "arrow.triangle.2.circlepath") { session.forceRefresh() }
             }

@@ -84,6 +84,7 @@ struct V28Settings: View {
                 LabeledContent("Show all tabs", value: "⌥⌘T")
                 LabeledContent("Mute / unmute tab", value: "⌃M")
                 LabeledContent("Reader view", value: "⌥⌘R")
+                LabeledContent("Save for later", value: "⇧⌘L")
                 LabeledContent("Loop video", value: "⌥L")
                 LabeledContent("Close other tabs", value: "⌥⌘W")
                 LabeledContent("Downloads", value: "⌥⌘L")

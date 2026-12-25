@@ -14,9 +14,11 @@ final class BrowserLibrary: ObservableObject {
     static let shared = BrowserLibrary()
     @Published private(set) var bookmarks: [LibraryItem] = []
     @Published private(set) var history: [LibraryItem] = []
+    @Published private(set) var later = LaterList()   // V34.3
     private let defaults: UserDefaults
     private static let bookmarksKey = "bookmarksV15"
     private static let historyKey = "historyV15"
+    private static let laterKey = "laterV343"
     private static let historyLimit = 3000
     private var saveTask: Task<Void, Never>?
 
@@ -37,6 +39,8 @@ final class BrowserLibrary: ObservableObject {
         self.defaults = defaults
         bookmarks = Self.load(Self.bookmarksKey, defaults)
         history = Self.load(Self.historyKey, defaults)
+        later = LaterList(SafeDecode.list(LaterItem.self, defaults.data(forKey: Self.laterKey)) ?? [])
+        later.trim()
     }
     private static func load(_ key: String, _ defaults: UserDefaults) -> [LibraryItem] {
         SafeDecode.list(LibraryItem.self, defaults.data(forKey: key)) ?? []
@@ -56,7 +60,33 @@ final class BrowserLibrary: ObservableObject {
         saveTask?.cancel(); saveTask = nil
         if let data = try? JSONEncoder().encode(bookmarks) { defaults.set(data, forKey: Self.bookmarksKey) }
         if let data = try? JSONEncoder().encode(history) { defaults.set(data, forKey: Self.historyKey) }
+        if let data = try? JSONEncoder().encode(later.items) { defaults.set(data, forKey: Self.laterKey) }
     }
+
+    // MARK: V34.3 — voor later
+
+    /// Bij YouTube telt de video, niet de tijd of volgcode in het adres.
+    static let sameLater: LaterList.Same = { SyncDiff.sameDestination(fullAddress($0), fullAddress($1)) }
+    /// Een korte link (youtu.be/…) is dezelfde video; met het hele adres kan hij ook vanzelf afspelen.
+    static func fullAddress(_ url: URL) -> URL {
+        guard url.host?.lowercased() == "youtu.be", let id = url.pathComponents.dropFirst().first, !id.isEmpty else { return url }
+        var parts = URLComponents(string: "https://www.youtube.com/watch")!
+        parts.queryItems = [URLQueryItem(name: "v", value: id)] + (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
+        return parts.url ?? url
+    }
+    func isSavedForLater(_ url: URL?) -> Bool { url.flatMap { later.item(for: $0, same: Self.sameLater) }.map { $0.opened == nil } ?? false }
+    @discardableResult func saveForLater(title: String, url: URL?) -> Bool {
+        guard let url else { return false }
+        let clean = Self.withoutTimestamp(Self.fullAddress(url))
+        guard later.add(title: title.isEmpty ? TabTitleSummarizer.fallbackTitle(for: clean) : title, url: clean, same: Self.sameLater) else { return false }
+        persist(); return true
+    }
+    func removeLater(_ item: LaterItem) { later.remove(item.id); persist() }
+    func removeLater(_ url: URL?) { if let url, let item = later.item(for: url, same: Self.sameLater) { removeLater(item) } }
+    func setLater(_ item: LaterItem, opened: Bool) { later.setOpened(item.id, opened ? Date() : nil); persist() }
+    func moveLater(from source: IndexSet, to target: Int) { later.moveWaiting(from: source, to: target); persist() }
+    func clearOpenedLater() { later.clearOpened(); persist() }
+    func nextLater(after url: URL?, where fits: (URL) -> Bool = { _ in true }) -> LaterItem? { later.next(after: url, same: Self.sameLater, where: fits) }
 
     func isBookmarked(_ url: URL?) -> Bool {
         guard let url else { return false }

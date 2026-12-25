@@ -9,7 +9,7 @@ import UIKit
 #endif
 
 struct MediaSourceState: Identifiable, Equatable {
-    enum Kind: Equatable { case tab(UUID), spotify }
+    enum Kind: Equatable { case tab(UUID), spotify, voice }   // V34.3: voorlezen
     var id: String
     var kind: Kind
     var title: String
@@ -134,6 +134,12 @@ final class MediaHub: ObservableObject {
                                          subtitle: s.artist, site: where_, playing: s.playing, volume: s.volume / 100,
                                          muted: false, position: s.livePosition(), duration: s.duration, artworkURL: s.artworkURL))
         }
+        let voice = ReaderVoice.shared   // V34.3
+        if voice.isActive, let session = voice.session {
+            list.append(MediaSourceState(id: "voice", kind: .voice, title: voice.title, subtitle: "Reading aloud",
+                                         site: session.currentURL?.host?.replacingOccurrences(of: "www.", with: "") ?? "", playing: voice.state == .speaking,
+                                         volume: 1, muted: false, position: Double(voice.index + 1), duration: Double(voice.parts.count), artworkURL: nil))
+        }
         // Spelend eerst, dan Spotify, dan de rest op titel.
         list.sort { a, b in
             if a.playing != b.playing { return a.playing }
@@ -143,11 +149,15 @@ final class MediaHub: ObservableObject {
         if list != sources { sources = list }
     }
 
+    /// V34.3: voorlezen begon, pauzeerde of stopte.
+    func voiceChanged() { rebuild() }
+
     // MARK: Bediening
 
     func toggle(_ source: MediaSourceState) {
         switch source.kind {
         case .spotify: SpotifyController.shared.perform(.playPause)
+        case .voice: ReaderVoice.shared.toggle()
         case .tab(let id):
             guard let tab = tab(id) else { return }
             run(tab, source.playing ? "pause" : "play")
@@ -162,6 +172,7 @@ final class MediaHub: ObservableObject {
     /// V22.2: pauzeert ÉCHT alles — ook een video die net begon en nog niet in de (asynchrone) scan zit.
     func pauseAll() {
         sources.filter(\.playing).forEach(pauseSource)
+        ReaderVoice.shared.pause()   // V34.3: ook voor de slaaptimer
         for (tab, _) in allTabs where tab.session.currentURL != nil {
             // V22.2: ook een lopend PiP-verzoek / startende native PiP telt als PiP.
             if tab.session.isPlaying || tab.session.isInPictureInPicture || tab.session.isPiPRequesting ||
@@ -174,6 +185,7 @@ final class MediaHub: ObservableObject {
     private func pauseSource(_ source: MediaSourceState) {
         switch source.kind {
         case .spotify: SpotifyController.shared.perform(.pause)
+        case .voice: ReaderVoice.shared.pause()
         case .tab(let id):
             if let tab = tab(id) { run(tab, "pause") }
             update(id) { $0.playing = false }
@@ -182,6 +194,7 @@ final class MediaHub: ObservableObject {
     func setVolume(_ source: MediaSourceState, _ value: Double) {
         switch source.kind {
         case .spotify: SpotifyController.shared.perform(.setVolume, value: (value * 100).rounded())
+        case .voice: break
         case .tab(let id):
             guard let tab = tab(id) else { return }
             let v = value.clamped(0, 1)
@@ -200,12 +213,16 @@ final class MediaHub: ObservableObject {
     func skip(_ source: MediaSourceState, forward: Bool) {
         switch source.kind {
         case .spotify: SpotifyController.shared.perform(forward ? .next : .previous)
+        case .voice: ReaderVoice.shared.skip(forward ? 1 : -1)
         case .tab(let id): if let tab = tab(id) { tab.session.webView.evaluateJavaScript("(\(Self.helpers))('skip',\(forward ? 10 : -10))", completionHandler: nil) }
         }
     }
     func show(_ source: MediaSourceState) {
         switch source.kind {
         case .spotify: SpotifyController.shared.perform(.launch)
+        case .voice:
+            guard let session = ReaderVoice.shared.session else { return }
+            for ws in BrowserWorkspace.registry.allObjects { if let tab = ws.tabs.first(where: { $0.session === session }) { ws.select(tab); return } }
         case .tab(let id):
             for ws in BrowserWorkspace.registry.allObjects {
                 if let tab = ws.tabs.first(where: { $0.id == id }) { ws.select(tab); return }

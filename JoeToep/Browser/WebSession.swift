@@ -54,6 +54,8 @@ final class WebSession: NSObject, ObservableObject {
     var onOpenInNewTab: ((URL, Bool) -> Void)?
     /// V26: link openen in Peek (zwevend voorbeeld). Gezet door de werkruimte.
     var onPeek: ((URL) -> Void)?
+    /// V34.3: de video is uitgespeeld (en begint niet opnieuw) → volgende uit "Later".
+    var onVideoFinished: (() -> Void)?
     /// V30.1: knijpen om samen te vatten.
     var onPinchSummarize: (() -> Void)?
     #if os(iOS)
@@ -91,7 +93,7 @@ final class WebSession: NSObject, ObservableObject {
     private let playbackSession: PlaybackSessionController
     private let contentController: WKUserContentController
     private let filters = ContentFilterController()
-    private static let bridgeWorld = WKContentWorld.world(name: "JoeToepBridgeWorld")
+    static let bridgeWorld = WKContentWorld.world(name: "JoeToepBridgeWorld")
     private var settings = SettingsSnapshot.standard
     var restoredURL: URL?
     /// V11: position to continue after relaunch (per tab), and the live resumable position.
@@ -358,6 +360,7 @@ final class WebSession: NSObject, ObservableObject {
                 return link.url
             }
             custom.openInNewTab = { [weak self] url, activate in self?.onOpenInNewTab?(url, activate) }
+            custom.saveForLater = { [weak self] url in self?.saveLinkForLater(url) }   // V34.3
             custom.openInPeek = { [weak self] url in self?.onPeek?(url) }      // V26
             custom.openInNewWindow = { [isPrivate] url in WindowOpener.open(url, isPrivate: isPrivate) }      // V17.1, V34.2: privé blijft privé
         }
@@ -1781,7 +1784,7 @@ final class WebSession: NSObject, ObservableObject {
 
     /// Doet deze tab iets waardoor hij wakker moet blijven?
     var isBusyForSleep: Bool {
-        isPlaying || isInPictureInPicture || pip.isRequesting || nativePiPActive || isNativePiPStarting || isLoading || isBuffering || isFullscreen || isZapping || goingToSleep ||
+        isPlaying || ReaderVoice.shared.reads(self) || isInPictureInPicture || pip.isRequesting || nativePiPActive || isNativePiPStarting || isLoading || isBuffering || isFullscreen || isZapping || goingToSleep ||
             webView.cameraCaptureState != .none || webView.microphoneCaptureState != .none || !hasStarted || currentURL == nil || failedNavigationURL != nil
     }
     /// Staat er iets half ingevuld, of speelt er toch nog iets? (Zoekvelden tellen niet.)
@@ -1941,6 +1944,7 @@ final class WebSession: NSObject, ObservableObject {
     func closeTab() {
         pauseForTabSwitch()
         MediaExtras.shared.forget(self)   // V34.2
+        if ReaderVoice.shared.reads(self) { ReaderVoice.shared.stop() }   // V34.3
         pipWatchdog?.cancel(); exitTask?.cancel(); automaticHandoffTask?.cancel()
         fullscreenReturnTask?.cancel(); orientationTask?.cancel(); qualityTask?.cancel()
         navigationTask?.cancel(); macReturnTask?.cancel(); resetPiPTask?.cancel(); networkRetryTask?.cancel(); endHandoff()
@@ -2508,6 +2512,7 @@ final class WebSession: NSObject, ObservableObject {
         // V26: Boosts (eigen CSS/Zap per site) en de paginalezer voor de pagina-assistent (alleen op verzoek actief).
         installScript("boosts", world: Self.bridgeWorld, time: .atDocumentStart, prefix: "window.JOETOEP_BOOSTS_ALL = \(boosts);\n")
         installScript("pageReader", world: Self.bridgeWorld)
+        installScript("reader", world: Self.bridgeWorld)   // V34.3
     }
 
     // MARK: - V26 Boosts, Zap en de pagina-assistent
@@ -2914,6 +2919,7 @@ final class WebSession: NSObject, ObservableObject {
             fulfillAutomaticFullscreen()
             return
         }
+        if event.name == .finished { confirmFinished(); return }   // V34.3
         if event.name == .exitWindowFullscreen {
             #if os(macOS)
             // V25: jij wilde eruit (fullscreen-knop of dubbelklik) → nakijken dat WebKit er ook echt uit gaat.
@@ -3274,6 +3280,13 @@ extension WebSession: WKScriptMessageHandler {
                 if event == "boostZap" { handleZap(body) } else if event == "boostZapEnded" { isZapping = false }
                 return
             }
+            // V34.3: de leesweergave (reader.js, zelfde afgeschermde wereld).
+            if let body = message.body as? [String: Any], let event = body["event"] as? String, event.hasPrefix("reader") {
+                guard message.frameInfo.isMainFrame else { return }
+                if event == "readerClosed" { readerDidClose() }
+                else if event == "readerTap", let i = body["index"] as? Int, ReaderVoice.shared.reads(self) { ReaderVoice.shared.jump(to: i) }
+                return
+            }
             guard let body = message.body as? [String: Any], let raw = body["url"] as? String, raw.count < 4000,
                   let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
                 contextLink = nil; return
@@ -3396,6 +3409,7 @@ extension WebSession: WKNavigationDelegate {
             navigatingAway = false; explain(.failed("This address can’t be opened in a browser."), asked); return
         }
         hasPage = true; problem = nil
+        readerDidClose()    // V34.3: hier, niet bij didFinish: wie hem al tijdens het laden opende, raakte de knoppen kwijt
         isZapping = false   // V34.2: Zap hoort bij de pagina waar je hem aanzette; de balk bleef anders staan
         uncover(after: 0.35)           // V33: de eerste tekening volgt vlak na het vastleggen van de pagina
         navigatingAway = false
@@ -3419,7 +3433,7 @@ extension WebSession: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         guard webView === self.webView else { return }
         isLoading = false; failedNavigationURL = nil; networkRetryCount = 0
-        isReaderActive = false; reapplyTabMuteIfNeeded()   // V28
+        reapplyTabMuteIfNeeded()   // V28
         refreshNavigationState(); configureCompatibility()
         scheduleHistoryRecord(delay: 0.3)
         if suppressAutoFullscreenOnce {
@@ -3621,6 +3635,7 @@ extension WebSession: WKUIDelegate {
                 self?.onOpenInNewTab?(url, false)
             }
             let copy = UIAction(title: "Copy Link", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.url = url }
+            let later = UIAction(title: "Save for Later", image: UIImage(systemName: "clock.badge.checkmark")) { _ in self?.saveLinkForLater(url) }   // V34.3
             // V26: Peek — de link in een zwevend voorbeeld boven deze pagina.
             let peek = UIAction(title: "Open in Peek", image: UIImage(systemName: "eye")) { _ in self?.onPeek?(url) }
             // V17.1: op iPad (meerdere vensters mogelijk) ook "Open in nieuw venster".
@@ -3635,7 +3650,7 @@ extension WebSession: WKUIDelegate {
                 return !action.title.localizedCaseInsensitiveContains("reading list") && !action.title.localizedCaseInsensitiveContains("copy link")
             }
             return UIMenu(children: [UIMenu(options: .displayInline, children: openers),
-                                     UIMenu(options: .displayInline, children: ([copy] as [UIMenuElement]) + others)])
+                                     UIMenu(options: .displayInline, children: ([later, copy] as [UIMenuElement]) + others)])
         })
     }
     #endif

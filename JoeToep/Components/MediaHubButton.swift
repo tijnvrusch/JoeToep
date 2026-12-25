@@ -96,6 +96,8 @@ struct MediaHubPanel: View {
 
 struct MediaSourceRow: View {
     let source: MediaSourceState
+    /// V34.3: Spotify en voorlezen gaan per nummer of alinea, een video per 10 seconden.
+    private var steps: Bool { source.kind == .spotify || source.kind == .voice }
     @ObservedObject private var hub = MediaHub.shared
     @State private var volume: Double = 1
     @State private var editing = false
@@ -114,8 +116,8 @@ struct MediaSourceRow: View {
                 .contentShape(Rectangle())
                 .onTapGesture { hub.show(source) }
                 Button { hub.skip(source, forward: false) } label: {
-                    Image(systemName: source.kind == .spotify ? "backward.fill" : "gobackward.10")
-                }.buttonStyle(.borderless).help(source.kind == .spotify ? "Previous" : "Back 10 s")
+                    Image(systemName: steps ? "backward.fill" : "gobackward.10")
+                }.buttonStyle(.borderless).help(steps ? "Previous" : "Back 10 s")
                 Button { hub.toggle(source) } label: {
                     Image(systemName: source.playing ? "pause.circle.fill" : "play.circle.fill").font(.title2)
                         .foregroundStyle(theme.accent)
@@ -123,9 +125,10 @@ struct MediaSourceRow: View {
                 .buttonStyle(.borderless)
                 .help(source.playing ? "Pause" : "Play")
                 Button { hub.skip(source, forward: true) } label: {
-                    Image(systemName: source.kind == .spotify ? "forward.fill" : "goforward.10")
-                }.buttonStyle(.borderless).help(source.kind == .spotify ? "Next" : "Forward 10 s")
+                    Image(systemName: steps ? "forward.fill" : "goforward.10")
+                }.buttonStyle(.borderless).help(steps ? "Next" : "Forward 10 s")
             }
+            if source.kind != .voice {   // V34.3: de stem volgt het volume van je apparaat
             HStack(spacing: 8) {
                 Button { hub.toggleMute(source) } label: {
                     Image(systemName: source.muted || volume == 0 ? "speaker.slash.fill" : volume < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.3.fill")
@@ -147,6 +150,7 @@ struct MediaSourceRow: View {
                     #endif
                     .fixedSize().help("Continue on another device")
                 }
+            }
             }
             if source.duration > 0 {
                 ProgressView(value: min(source.position, source.duration), total: source.duration).tint(theme.accent)
@@ -170,7 +174,7 @@ struct MediaSourceRow: View {
     private var placeholder: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 8).fill(source.kind == .spotify ? Color.green.opacity(0.25) : Color.primary.opacity(0.08))
-            Image(systemName: source.kind == .spotify ? "music.note" : "play.rectangle").foregroundStyle(.secondary)
+            Image(systemName: source.kind == .spotify ? "music.note" : source.kind == .voice ? "text.bubble" : "play.rectangle").foregroundStyle(.secondary)
         }
     }
 }

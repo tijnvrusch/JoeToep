@@ -51,6 +51,8 @@ final class TabPreviewStore: ObservableObject {
             }
         }
     }
+    /// V34.3: sluiten ongedaan gemaakt: het voorbeeld van daarnet klopt nog.
+    func bringBack(_ image: TabPreviewImage, for id: UUID) { store(image, for: id) }
     /// V34: één egale kleur, dus nog niets getekend. Kijkt naar een verkleinde versie van 12 × 12 punten.
     nonisolated static func isBlank(_ image: TabPreviewImage) -> Bool {
         #if os(macOS)

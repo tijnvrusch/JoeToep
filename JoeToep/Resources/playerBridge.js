@@ -147,6 +147,8 @@
       "loadedmetadata", "resize", "volumechange", "enterpictureinpicture", "leavepictureinpicture"]) {
       video.addEventListener(event, changed, { passive: true });
     }
+    // V34.3: de video is uit. De app kijkt even later of dat zo blijft (herhalen, reclame); hier staan bewust geen klokken.
+    video.addEventListener("ended", () => { if (video === active && !isFeedPreview(video)) emit("finished"); }, { passive: true });
     video.addEventListener("webkitpresentationmodechanged", () => {
       if (video.webkitPresentationMode !== "fullscreen") legacyFullscreen.delete(video);
       changed();

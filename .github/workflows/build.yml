@@ -129,6 +129,7 @@ jobs:
         include:
           - { deel: basis, tests: "-only-testing:JoeToepUITests/V29PhoneTests" }
           - { deel: tabs, tests: "-only-testing:JoeToepUITests/V341PhoneTests -only-testing:JoeToepUITests/V342PhoneTests" }
+          - { deel: lezen, tests: "-only-testing:JoeToepUITests/V343PhoneTests" }
           - { deel: media, tests: "-only-testing:JoeToepUITests/V342MediaTests" }
     steps:
       - uses: actions/checkout@v4

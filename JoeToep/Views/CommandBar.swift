@@ -646,6 +646,10 @@ struct PaletteCommand {
         PaletteCommand(title: "Volume Boost Off", symbol: "speaker", keywords: ["boost off", "normal volume"]) { MediaExtras.shared.setBoost(1, on: $0.selected.session) },
         PaletteCommand(title: "Save Current Frame", symbol: "camera", keywords: ["screenshot", "frame", "snapshot"]) { MediaExtras.shared.captureFrame(from: $0.selected.session) },
         PaletteCommand(title: "Reader Mode", symbol: "doc.plaintext", keywords: ["reader", "read"]) { $0.selected.session.toggleReader() },
+        PaletteCommand(title: "Read This Page Aloud", symbol: "speaker.wave.2", keywords: ["read aloud", "listen", "voice", "speak"]) { $0.selected.session.readAloud() },   // V34.3
+        PaletteCommand(title: "Save for Later", symbol: "clock.badge.checkmark", keywords: ["later", "read later", "watch later", "save"]) { $0.saveForLater() },
+        PaletteCommand(title: "Show Later", symbol: "clock", keywords: ["later", "saved", "queue"]) { ws in
+            ws.libraryOpensLater = true; NotificationCenter.default.post(name: .joeToepShowLibrary, object: nil) },
         PaletteCommand(title: "Reload Page", symbol: "arrow.clockwise", keywords: ["reload", "refresh"]) { $0.selected.session.reload() },
         PaletteCommand(title: "Force Refresh Player", symbol: "arrow.triangle.2.circlepath", keywords: ["force", "restart"]) { $0.selected.session.forceRefresh() },
         PaletteCommand(title: "Pause Everything", symbol: "pause.circle", keywords: ["pause all", "stop", "silence"]) { _ in MediaHub.shared.scan(); MediaHub.shared.pauseAll() },

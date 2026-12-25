@@ -124,6 +124,8 @@ final class BrowserWorkspace: ObservableObject {
     }
     private var receivingClosedTabs = false
     func clearClosedTabs() { closedTabs = [] }
+    /// V34.3: de bibliotheek opent op "Later" (menu, zoekbalk) in plaats van op de bladwijzers.
+    @Published var libraryOpensLater = false
     /// V16: most-recently-used order for Ctrl+Tab.
     private var recent: [UUID] = []
     private var playbackObservers: [UUID: AnyCancellable] = [:]
@@ -820,6 +822,7 @@ final class BrowserWorkspace: ObservableObject {
             guard let self, V26Prefs.assistantEnabled() else { return }
             withAnimation(Motion.spring()) { self.showAssistant = true }
         }
+        tab.session.onVideoFinished = { [weak self, weak tab] in if let self, let tab { self.videoFinished(in: tab) } }   // V34.3
         // V17: "terug" terwijl er geen vorige pagina is → deze tab sluiten (als dat aan staat).
         tab.session.onCannotGoBack = { [weak self, weak tab] in
             guard let self, let tab else { return }
@@ -862,6 +865,7 @@ final class BrowserWorkspace: ObservableObject {
                 self.localPlayStamp = TakeoverRules.playStamp(previous: self.localPlayStamp, fresh: TabSyncService.shared.playStamp(),
                                                           resumedAfterInterruption: tab.session.consumeInterruptionResume())
                 self.handOver(to: tab)                // pause / close PiP of every other tab
+                if !tab.session.isElementMuted, !tab.session.isTabMuted { ReaderVoice.shared.pause() }   // V34.3: niet door elkaar praten
                 self.pauseOtherWindows(for: tab)      // V22.2: ook in andere vensters + vanuit een extra venster
                 #if os(iOS)
                 if UIApplication.shared.applicationState == .active { self.localHandoff = nil }
@@ -1452,6 +1456,92 @@ final class BrowserWorkspace: ObservableObject {
         if saved.playing == true { tab.session.userActivatedAt = Date() }
         insertAtEnd(tab); observe(tab); selectedID = tab.id; persist()
     }
+    // MARK: V34.3 — ongedaan maken in het tabbladoverzicht
+
+    /// Wat één handeling sloot, met de plek van elke tab.
+    struct ClosedBatch: Identifiable {
+        let id = UUID()
+        /// `made`: de lege tab die er tijdens het sluiten voor in de plaats kwam.
+        var places: [UUID: Int], selected: UUID?, pictures: [UUID: TabPreviewImage], made: Set<UUID>
+        var count: Int { places.count }
+    }
+    /// Voert het sluiten uit en onthoudt wat er terug te halen is. Privétabs en lege tabs niet: daar is niets van bewaard.
+    func undoable(_ work: () -> Void) -> ClosedBatch? {
+        let order = Dictionary(uniqueKeysWithValues: tabs.enumerated().map { ($1.id, $0) }), before = Set(closedTabs.map(\.id)), wasSelected = selectedID
+        let pictures = TabPreviewStore.shared.images
+        work()
+        let left = Set(tabs.map(\.id))
+        let places = Dictionary(uniqueKeysWithValues: Set(closedTabs.map(\.id)).subtracting(before).compactMap { id in left.contains(id) ? nil : order[id].map { (id, $0) } })
+        return places.isEmpty ? nil : ClosedBatch(places: places, selected: places[wasSelected] == nil ? nil : wasSelected, pictures: pictures.filter { places[$0.key] != nil },
+                                                  made: left.subtracting(order.keys))
+    }
+    /// Alles van die handeling terug op zijn oude plek; je blijft in het overzicht. Geeft terug hoeveel er terugkwamen.
+    @discardableResult func restore(_ batch: ClosedBatch) -> Int {
+        var back = 0
+        for (id, place) in batch.places.sorted(by: { $0.value < $1.value }) {
+            guard !tabs.contains(where: { $0.id == id }), let index = closedTabs.firstIndex(where: { $0.id == id }) else { continue }   // elders al heropend
+            var saved = closedTabs.remove(at: index)
+            if let group = saved.groupID, !groups.contains(where: { $0.id == group }) { saved.groupID = nil }
+            saved.playing = false   // terug in de lijst, niet ineens geluid
+            Self.unmarkClosed(id)
+            let tab = BrowserTab(saved: saved); leaveForeignGroup(tab)
+            let pinned = tabs.filter(\.pinned).count
+            tabs.insert(tab, at: tab.pinned ? min(place, pinned) : min(max(place, pinned), tabs.count))
+            observe(tab); back += 1
+            if let picture = batch.pictures[id] { TabPreviewStore.shared.bringBack(picture, for: id) }
+        }
+        guard back > 0 else { return 0 }
+        // Was de laatste tab van deze Space ook dicht, dan stond er een lege in de plaats; die is nu niet meer nodig.
+        let empty = tabs.filter { batch.made.contains($0.id) && $0.currentURL == nil && !$0.pinned }
+        let first = batch.places.min { $0.value < $1.value }?.key, target = batch.selected ?? (empty.contains { $0.id == selectedID } ? first : nil)
+        if let tab = tabs.first(where: { $0.id == target }) { select(tab) }
+        for tab in empty where tab.id != selectedID { close(tab, remember: false) }
+        persist()
+        return back
+    }
+
+    // MARK: V34.3 — verder met de volgende uit "Later"
+
+    /// De video in deze tab is uit. Staat "Play Next Automatically" aan, dan komt de volgende uit de lijst in dezelfde tab.
+    func videoFinished(in tab: BrowserTab) {
+        guard let url = tab.currentURL, !tab.isPrivate else { return }   // wat je privé kijkt, laat ook hier geen spoor na
+        let library = BrowserLibrary.shared
+        if let item = library.later.item(for: url, same: BrowserLibrary.sameLater), item.opened == nil { library.setLater(item, opened: true) }
+        guard LaterPlayback.enabled(), LaterPlayback.finishes(url), !MediaExtras.shared.state(for: tab.session).loop,
+              let next = library.nextLater(after: url, where: { NavigationPolicy.isPlaybackPage($0) }) else { return }
+        openLater(next, in: tab)
+        tab.session.showNotice(.information, "Playing next", next.title)
+    }
+    /// Een bewaarde pagina openen; hij gaat naar "Opened".
+    func openLater(_ item: LaterItem, in tab: BrowserTab? = nil) {
+        let tab = tab ?? selected
+        BrowserLibrary.shared.setLater(item, opened: true)
+        tab.session.showsNewTabPage = false
+        tab.session.userActivatedAt = Date()   // jouw keuze: een video mag meteen spelen
+        tab.session.load(item.url)
+    }
+    func saveForLater(_ tab: BrowserTab? = nil) {
+        let tab = tab ?? selected
+        guard let url = tab.currentURL else { return }
+        tab.session.saveForLater(title: tab.fullTitle, url: url)
+    }
+    /// Bewaren en meteen opruimen (zoals "archiveren" in Arc). Geeft terug hoeveel er bewaard zijn.
+    @discardableResult func saveForLaterAndClose(_ list: [BrowserTab]) -> Int {
+        let web = list.filter { ["http", "https"].contains($0.currentURL?.scheme ?? "") }
+        web.forEach { BrowserLibrary.shared.saveForLater(title: $0.fullTitle, url: $0.currentURL) }
+        close(web)
+        return web.count
+    }
+    /// Meerdere tegelijk. Kies je ze allemaal, dan komt er één lege tab voor in de plaats; zo is ook de laatste terug te halen.
+    func close(_ list: [BrowserTab]) {
+        var list = list
+        if list.count >= tabs.count {
+            if let empty = list.first(where: { $0.currentURL == nil && !$0.pinned && !$0.isPrivate && isInActiveSpace($0) }) { list.removeAll { $0 === empty } }   // staat er al
+            else { makeBlankTab(in: activeSpaceID) }
+        }
+        batching { for tab in list { close(tab) } }
+    }
+
     /// V34.2: achteraan, maar vastgezette tabs altijd vóór de gewone (anders klopten ⌘1–9 en slepen niet meer).
     private func insertAtEnd(_ tab: BrowserTab) { tabs.insert(tab, at: tab.pinned ? tabs.filter(\.pinned).count : tabs.count) }
     func duplicate(_ tab: BrowserTab) {
@@ -1690,6 +1780,15 @@ final class BrowserWorkspace: ObservableObject {
         }
         persist()
     }
+    /// V34.3: meerdere tabs tegelijk; je blijft in deze Space als er hier nog tabs over zijn.
+    func moveTabs(_ list: [BrowserTab], toSpace id: UUID) {
+        let ids = Set(list.map(\.id))
+        batching {
+            if ids.contains(selectedID), let stay = tabs.first(where: { !ids.contains($0.id) && isInActiveSpace($0) }) { select(stay) }
+            list.filter { $0.id != selectedID }.forEach { moveTab($0, toSpace: id) }
+            if ids.contains(selectedID) { moveTab(selected, toSpace: id) }
+        }
+    }
     private func reloadSpacesFromStore() {
         reloadingSpaces = true
         spaces = SpaceStore.load()
@@ -1831,6 +1930,7 @@ struct WorkspaceActions {
     var editAddress: () -> Void = {}
     var find: () -> Void = {}
     var toggleBookmark: () -> Void = {}
+    var showLater: () -> Void = {}   // V34.3
     var showLibrary: () -> Void = {}
     var nextTab: () -> Void = {}
     var previousTab: () -> Void = {}
@@ -1858,6 +1958,7 @@ struct WorkspaceActions {
 extension Notification.Name {
     /// Object: the WebSession whose tab should present Settings (Cmd+,).
     static let joeToepOpenSettings = Notification.Name("nl.tijn.JoeToep.openSettings")
+    static let joeToepShowLibrary = Notification.Name("JoeToepShowLibraryV34")
     /// V21: zijbalk in-/uitklappen (⌘S / knop).
     static let joeToepToggleSidebar = Notification.Name("nl.tijn.JoeToep.toggleSidebar")
     /// V34.1: er komt een link van buiten binnen; open panelen en menu's gaan dicht.
@@ -1960,7 +2061,7 @@ struct PlayerShellView: View {
             openSettings: { workspace.showCommandBar = false; NotificationCenter.default.post(name: .joeToepOpenSettings, object: workspace.selected.session) },
             newPrivateTab: workspace.addPrivateTab, reopenClosedTab: workspace.reopenClosedTab,
             editAddress: { if CommandBarPrefs.overlayForAddress || phoneBar { workspace.requestEditAddress() } else { editingAddress = true } }, find: showFind,
-            toggleBookmark: toggleBookmark, showLibrary: { showingLibrary = true },
+            toggleBookmark: toggleBookmark, showLater: { workspace.libraryOpensLater = true; showingLibrary = true }, showLibrary: { workspace.libraryOpensLater = false; showingLibrary = true },
             nextTab: workspace.selectNext, previousTab: workspace.selectPrevious,
             selectTab: { index in index >= 8 ? workspace.select(index: workspace.visibleTabs.count - 1) : workspace.select(index: index) },
             goBack: { workspace.selected.session.goBack() }, goForward: { workspace.selected.session.goForward() },
@@ -2303,11 +2404,9 @@ struct PlayerShellView: View {
             if V29Prefs.opensExternalInPeek, url.scheme?.lowercased() != "file", V26Prefs.peekEnabled() { workspace.openPeek(url, from: nil) }   // V29 (Arc: Little Arc)
             else { workspace.addTab(url: url) }
         }
-        #if os(iOS)
-        .onReceive(NotificationCenter.default.publisher(for: .joeToepShowLibrary)) { _ in   // V34: snelle actie
+        .onReceive(NotificationCenter.default.publisher(for: .joeToepShowLibrary)) { _ in   // V34: snelle actie; V34.3: ook de zoekbalk
             if BrowserWorkspace.active === workspace { showingLibrary = true }
         }
-        #endif
         // V17.1: "Open in nieuw venster" — alleen het actieve venster opent het nieuwe venster.
         .onReceive(NotificationCenter.default.publisher(for: WindowOpener.notification)) { _ in
             guard BrowserWorkspace.active === workspace else { return }

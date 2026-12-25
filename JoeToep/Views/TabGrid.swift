@@ -3,8 +3,44 @@
 #if os(iOS)
 import SwiftUI
 
+/// V34.3: sluiten ongedaan maken en meerdere tabs tegelijk kiezen.
+@MainActor @Observable
+final class TabGridModel {
+    /// Wat je net sloot, laatste achteraan. Meer achter elkaar sluiten = in één keer terug.
+    private(set) var closed: [BrowserWorkspace.ClosedBatch] = []
+    var closedCount: Int { closed.reduce(0) { $0 + $1.count } }
+    private(set) var selecting = false
+    private(set) var picked: Set<UUID> = []
+    @ObservationIgnored private var hide: Task<Void, Never>?
+
+    func closing(in workspace: BrowserWorkspace, _ work: () -> Void) {
+        guard let batch = workspace.undoable(work) else { return }
+        withAnimation(Motion.spring(0.34)) { closed.append(batch) }
+        hide?.cancel()
+        hide = Task { [weak self] in
+            // Met VoiceOver duurt het langer voor je bij de knop bent.
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 20 : 6))
+            guard !Task.isCancelled else { return }
+            self?.forget()
+        }
+    }
+    func forget() { hide?.cancel(); withAnimation(Motion.quick()) { closed = [] } }
+    /// Laatste eerst: zo klopt elke plek weer precies.
+    func undo(in workspace: BrowserWorkspace) {
+        let batches = closed; hide?.cancel()
+        withAnimation(Motion.spring(0.34)) { closed = []; batches.reversed().forEach { workspace.restore($0) } }
+    }
+    func start(_ tab: UUID? = nil) { withAnimation(Motion.quick()) { selecting = true; picked = tab.map { [$0] } ?? [] } }
+    func stop() { withAnimation(Motion.quick()) { selecting = false; picked = [] } }
+    func toggle(_ id: UUID) { if picked.remove(id) == nil { picked.insert(id) } }
+    func pick(_ ids: [UUID]) { picked = Set(ids) }
+    /// Alleen wat er nog is (een ander apparaat kan er intussen een gesloten hebben).
+    func chosen(in workspace: BrowserWorkspace) -> [BrowserTab] { workspace.tabs.filter { picked.contains($0.id) } }
+}
+
 struct TabGrid: View {
     @ObservedObject var workspace: BrowserWorkspace
+    @State private var grid = TabGridModel()   // V34.3
     @AppStorage(V26Prefs.Key.spacesEnabled) private var spacesEnabled = true
     @State private var query = ""
     @State private var searching = false
@@ -13,10 +49,12 @@ struct TabGrid: View {
     @State private var pager = SpacePagerModel()
     @State private var spaceHaptic = 0
     @Namespace private var spaceDot
-    private var canSwipeSpaces: Bool { spacesEnabled && workspace.spaces.count > 1 && !searching }
+    private var canSwipeSpaces: Bool { spacesEnabled && workspace.spaces.count > 1 && !searching && !grid.selecting }
     private var spaceSwipe: some Gesture {
         DragGesture(minimumDistance: 28).onChanged { v in   // na de kaartveeg (24), zodat die eerst kan claimen
-            guard canSwipeSpaces, !pager.cardSwiping else { return }
+            // V34.3: bij een snelle veeg meldt de kaart zich soms net ná ons; dan ging de tab dicht én je naar een andere Space.
+            if pager.cardSwiping { if pager.tracking { pager.cancel() }; return }
+            guard canSwipeSpaces else { return }
             if !pager.tracking { pager.begin() }
             let was = pager.passedThreshold
             pager.drag(dx: v.translation.width, dy: v.translation.height)
@@ -24,7 +62,7 @@ struct TabGrid: View {
         }.onEnded { v in
             defer { pager.cardSwiping = false }
             guard pager.tracking else { return }
-            guard canSwipeSpaces else { pager.cancel(); return }
+            guard canSwipeSpaces, !pager.cardSwiping else { pager.cancel(); return }
             pager.end(velocity: v.velocity.width) { workspace.switchToNeighbourSpace($0) }
         }
     }
@@ -45,20 +83,27 @@ struct TabGrid: View {
             Group {
                 if query.trimmingCharacters(in: .whitespaces).isEmpty {
                     SpacePager(workspace: workspace, model: pager) { id in
-                        TabGridPage(workspace: workspace, space: id, query: "", wide: wide, pager: pager)
+                        TabGridPage(workspace: workspace, space: id, query: "", wide: wide, pager: pager, grid: grid)
                     }
                 } else {
-                    TabGridPage(workspace: workspace, space: workspace.activeSpaceID, query: query, wide: wide, pager: pager)
+                    TabGridPage(workspace: workspace, space: workspace.activeSpaceID, query: query, wide: wide, pager: pager, grid: grid)
                 }
             }
             // Een veeg op een kaart blijft "sluiten" (die kaart meldt zich); elders = andere Space.
             .simultaneousGesture(spaceSwipe)
-            footer
+            // V34.3: net gesloten → één tik terug.
+            .overlay(alignment: .bottom) { if grid.closedCount > 0 && !grid.selecting { undoPill.transition(.move(edge: .bottom).combined(with: .opacity)) } }
+            if grid.selecting { selectFooter.transition(.opacity) } else { footer.transition(.opacity) }
         }
-        .background { SidebarBackdrop(workspace: workspace).ignoresSafeArea() }
+        .background {
+            // V34.3: een tik naast een knop hoort hier te blijven; hij kwam bij de balk eronder terecht.
+            SidebarBackdrop(workspace: workspace).ignoresSafeArea()
+            Color.clear.contentShape(Rectangle()).onTapGesture {}.ignoresSafeArea().accessibilityHidden(true)
+        }
         .sensoryFeedback(.selection, trigger: spaceHaptic)
         .sensoryFeedback(.impact(weight: .medium), trigger: workspace.activeSpaceID)
-        .closesOnEscape { dismiss() }
+        .sensoryFeedback(.selection, trigger: grid.picked)
+        .closesOnEscape { if grid.selecting { grid.stop() } else { dismiss() } }
         // V29.2: een veld op de pagina eronder (bijv. van een nieuwe Space) mag hier geen toetsenbord tonen.
         .onAppear { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
         .accessibilityElement(children: .contain)
@@ -67,7 +112,7 @@ struct TabGrid: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            if searching {
+            if grid.selecting { selectHeader } else if searching {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(theme.secondary)
                     TextField("Search all tabs", text: $query).focused($searchFocused).autocorrectionDisabled().textInputAutocapitalization(.never)
@@ -92,8 +137,9 @@ struct TabGrid: View {
                 .frame(height: 44)
                 icon("magnifyingglass", "Search tabs") { withAnimation(Motion.quick()) { searching = true }; searchFocused = true }
                 Menu {
+                    Button { grid.start() } label: { Label("Select Tabs", systemImage: "checkmark.circle") }   // V34.3
                     Button { withAnimation(Motion.quick()) { _ = workspace.tidyTabs() } } label: { Label("Tidy Tabs by Site", systemImage: "wand.and.sparkles") }
-                    Button { withAnimation(Motion.quick()) { _ = workspace.closeDuplicateTabs() } } label: { Label("Close Duplicate Tabs", systemImage: "square.on.square.dashed") }
+                    Button { grid.closing(in: workspace) { withAnimation(Motion.quick()) { _ = workspace.closeDuplicateTabs() } } } label: { Label("Close Duplicate Tabs", systemImage: "square.on.square.dashed") }
                     // V34: ook hier slapen en taakbeheer.
                     Button { workspace.sleepIdleTabs() } label: { Label("Sleep Idle Tabs", systemImage: "moon.zzz") }
                     Button { workspace.panel = .tasks } label: { Label("Task Manager", systemImage: "gauge.with.dots.needle.33percent") }
@@ -105,7 +151,7 @@ struct TabGrid: View {
                         Button { withAnimation(Motion.quick()) { _ = workspace.addSpace() } } label: { Label("New Space", systemImage: "plus.square.on.square") }
                     }
                     Divider()
-                    Button(role: .destructive) { withAnimation(Motion.quick()) { workspace.closeOthers(workspace.selected) } } label: { Label("Close Other Tabs", systemImage: "xmark.square") }
+                    Button(role: .destructive) { grid.closing(in: workspace) { withAnimation(Motion.quick()) { workspace.closeOthers(workspace.selected) } } } label: { Label("Close Other Tabs", systemImage: "xmark.square") }
                 } label: { iconImage("ellipsis") }
                 .accessibilityLabel("Tab actions")
             }
@@ -137,12 +183,76 @@ struct TabGrid: View {
                 .scrollIndicators(.never)
             } else { Spacer() }
             icon("plus", "New tab") { PhoneOverview.shared.plainExit = true; dismiss(); workspace.requestNewTab() }.accessibilityIdentifier("tabGrid.new")
+                .contextMenu { plusMenu }   // V34.3
             Button { dismiss() } label: { Text("Done").font(.callout.weight(.semibold)).padding(.horizontal, 18).frame(height: 44).background(Capsule().fill(theme.foreground.opacity(0.08))).contentShape(Capsule()) }
                 .buttonStyle(PressStyle(scale: 0.94)).accessibilityIdentifier("tabGrid.done")
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 2)
         .contentShape(Rectangle()).simultaneousGesture(spaceSwipe)   // V29.2
     }
+
+    // MARK: V34.3 — vasthouden op +, ongedaan maken en meerdere tabs kiezen
+
+    @ViewBuilder private var plusMenu: some View {
+        Button { workspace.addPrivateTab(); dismiss() } label: { Label("New Private Tab", systemImage: "eyeglasses") }
+        if !workspace.closedTabs.isEmpty {
+            Section("Recently Closed") {
+                ForEach(Array(workspace.closedTabs.prefix(8).enumerated()), id: \.element.id) { index, saved in
+                    Button { grid.forget(); workspace.reopenClosedTab(at: index); dismiss() } label: {
+                        Text(saved.customTitle ?? saved.title ?? TabTitleSummarizer.fallbackTitle(for: saved.url))
+                    }
+                }
+            }
+        }
+    }
+    private var undoPill: some View {
+        HStack(spacing: 4) {
+            Text(grid.closedCount == 1 ? "Tab closed" : "\(grid.closedCount) tabs closed").font(.callout).contentTransition(.numericText()).padding(.leading, 18)
+            Button { grid.undo(in: workspace) } label: {
+                Text("Undo").font(.callout.weight(.semibold)).foregroundStyle(theme.accent).padding(.horizontal, 14).frame(height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle(scale: 0.94)).accessibilityIdentifier("tabGrid.undo")
+        }
+        .foregroundStyle(theme.foreground).joeToepGlass(in: Capsule()).shadow(color: .black.opacity(0.16), radius: 12, y: 4).padding(.bottom, 10)
+        .accessibilityElement(children: .contain)
+    }
+    private var selectHeader: some View {
+        let ids = workspace.visibleTabs.map(\.id), all = !ids.isEmpty && grid.picked.isSuperset(of: ids)
+        return HStack(spacing: 12) {
+            Text(grid.picked.isEmpty ? "Select Tabs" : "\(grid.picked.count) selected").font(.title2.weight(.semibold)).lineLimit(1)
+                .contentTransition(.numericText()).accessibilityIdentifier("tabGrid.selected")
+            Spacer(minLength: 8)
+            Button(all ? "Select None" : "Select All") { withAnimation(Motion.quick()) { grid.pick(all ? [] : ids) } }
+                .font(.callout.weight(.medium)).buttonStyle(.plain).frame(height: 44).contentShape(Rectangle()).accessibilityIdentifier("tabGrid.selectAll")
+        }
+        .foregroundStyle(theme.foreground)
+    }
+    private var selectFooter: some View {
+        let chosen = grid.chosen(in: workspace), none = chosen.isEmpty
+        return HStack(spacing: 12) {
+            icon("clock.badge.checkmark", "Save for later and close") { finish { workspace.saveForLaterAndClose(chosen) } }
+                .modifier(Dimmed(off: !chosen.contains { ["http", "https"].contains($0.currentURL?.scheme ?? "") })).accessibilityIdentifier("tabGrid.saveSelected")
+            if spacesEnabled && workspace.spaces.count > 1 {
+                Menu {
+                    ForEach(workspace.spaces.filter { $0.id != workspace.activeSpaceID }) { space in
+                        Button(space.name) { workspace.moveTabs(chosen, toSpace: space.id); grid.stop() }
+                    }
+                } label: { iconImage("square.stack.3d.up") }
+                .accessibilityLabel("Move to Space").modifier(Dimmed(off: none))
+            }
+            icon("xmark", "Close selected tabs") { finish { workspace.close(chosen) } }
+                .modifier(Dimmed(off: none)).accessibilityIdentifier("tabGrid.closeSelected")
+            Spacer()
+            Button { grid.stop() } label: { Text("Done").font(.callout.weight(.semibold)).padding(.horizontal, 18).frame(height: 44).background(Capsule().fill(theme.foreground.opacity(0.08))).contentShape(Capsule()) }
+                .buttonStyle(PressStyle(scale: 0.94)).accessibilityIdentifier("tabGrid.selectDone")
+        }
+        .foregroundStyle(theme.foreground).padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 2)
+    }
+    private struct Dimmed: ViewModifier {
+        let off: Bool
+        func body(content: Content) -> some View { content.disabled(off).opacity(off ? 0.35 : 1) }
+    }
+    private func finish(_ work: () -> Void) { grid.closing(in: workspace, work); grid.stop() }
 
     private func iconImage(_ symbol: String) -> some View {
         Image(systemName: symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(theme.foreground)
@@ -170,6 +280,7 @@ private struct TabGridPage: View {
     let query: String
     let wide: Bool
     let pager: SpacePagerModel
+    let grid: TabGridModel
     @ObservedObject private var previews = TabPreviewStore.shared
     @State private var closed = 0
     @Environment(\.joeToepTheme) private var theme
@@ -189,8 +300,14 @@ private struct TabGridPage: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 220 : 150), spacing: 16)], spacing: 20) {
                     ForEach(tabs) { tab in
                         TabCard(tab: tab, session: tab.session, image: previews.images[tab.id], selected: tab.id == workspace.selectedID,
-                                open: { open(tab) }, close: { close(tab) }, swiping: { pager.cardSwiping = true })
-                            .contextMenu { TabMenu(workspace: workspace, tab: tab) }
+                                picked: grid.selecting ? grid.picked.contains(tab.id) : nil,
+                                open: { if grid.selecting { grid.toggle(tab.id) } else { open(tab) } }, close: { close(tab) }, swiping: { pager.cardSwiping = true })
+                            .contextMenu {
+                                if !grid.selecting {
+                                    TabMenu(workspace: workspace, tab: tab, closing: { grid.closing(in: workspace, $0) })
+                                    Button { grid.start(tab.id) } label: { Label("Select Tabs", systemImage: "checkmark.circle") }   // V34.3
+                                }
+                            }
                             .draggable(tab.id.uuidString)
                             .dropDestination(for: String.self) { items, _ in
                                 guard let raw = items.first, let id = UUID(uuidString: raw) else { return false }
@@ -233,7 +350,7 @@ private struct TabGridPage: View {
         .foregroundStyle(theme.foreground).padding(.horizontal, 4).padding(.top, 10).padding(.bottom, 28)
     }
     private func open(_ tab: BrowserTab) { workspace.openFromGrid(tab) }
-    private func close(_ tab: BrowserTab) { closed += 1; workspace.close(tab) }
+    private func close(_ tab: BrowserTab) { closed += 1; grid.closing(in: workspace) { workspace.close(tab) } }
 }
 
 /// Eén kaart: voorbeeld met daaronder de titel.
@@ -242,6 +359,8 @@ private struct TabCard: View {
     @ObservedObject var session: WebSession
     let image: UIImage?
     let selected: Bool
+    /// V34.3: tijdens het kiezen van meerdere tabs: aangevinkt of niet (nil = gewoon overzicht).
+    var picked: Bool? = nil
     let open: () -> Void
     let close: () -> Void
     var swiping: () -> Void = {}
@@ -281,11 +400,18 @@ private struct TabCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(theme.foreground.opacity(selected ? 0.6 : 0.08), lineWidth: selected ? 1.5 : 0.5))
                 .overlay(alignment: .topTrailing) {
+                    if let picked {   // V34.3
+                        Image(systemName: picked ? "checkmark.circle.fill" : "circle").font(.system(size: 24, weight: .medium))
+                            .symbolRenderingMode(.palette).foregroundStyle(.white, picked ? theme.accent : .white)
+                            .background(Circle().fill(.black.opacity(picked ? 0 : 0.35))).contentTransition(.symbolEffect(.replace))
+                            .shadow(color: .black.opacity(0.3), radius: 3).padding(9).accessibilityHidden(true)
+                    } else {
                     Button(action: close) {
                         Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 24, height: 24).background(Circle().fill(.black.opacity(0.5))).frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).accessibilityLabel("Close \(tab.title)")
+                    }
                 }
                 .modifier(OverviewSlot(id: tab.id))   // V34.1: leeg zolang de pagina nog hierheen vliegt
             HStack(spacing: 5) {
@@ -302,13 +428,13 @@ private struct TabCard: View {
         .onTapGesture(perform: open)
         // Alleen duidelijk horizontale vegen, zodat verticaal scrollen altijd wint.
         .simultaneousGesture(DragGesture(minimumDistance: 24)
-            .onChanged { v in if abs(v.translation.width) > abs(v.translation.height) * 1.8 { drag = v.translation.width; swiping() } }
+            .onChanged { v in if picked == nil, abs(v.translation.width) > abs(v.translation.height) * 1.8 { drag = v.translation.width; swiping() } }
             .onEnded { v in
-                if abs(drag) > 90 { close() }
+                if picked == nil, abs(drag) > 90 { close() }
                 withAnimation(Motion.quick()) { drag = 0 }
             })
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(tab.title.isEmpty ? "New Tab" : tab.title).accessibilityAddTraits(selected ? .isSelected : [])   // V34.1
+        .accessibilityLabel(tab.title.isEmpty ? "New Tab" : tab.title).accessibilityAddTraits(picked ?? selected ? .isSelected : [])   // V34.1
         .accessibilityIdentifier("tabGrid.card")
         .accessibilityAction(named: "Open", open)
     }

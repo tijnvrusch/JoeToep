@@ -208,6 +208,10 @@ struct BrowserCommands: Commands {
             Divider()
             Button("Show Bookmarks & History") { actions?.showLibrary() }.keyboardShortcut("y", modifiers: .command).disabled(actions == nil)
             Button("Add / Remove Bookmark") { actions?.toggleBookmark() }.keyboardShortcut("d", modifiers: .command).disabled(actions == nil)
+            Divider()
+            Button("Save for Later") { BrowserWorkspace.active?.saveForLater() }.keyboardShortcut("l", modifiers: [.command, .shift]).disabled(actions == nil)   // V34.3
+            Button("Show Later") { actions?.showLater() }.disabled(actions == nil)
+            Divider()
             Button("Show Downloads") { BrowserWorkspace.active?.showDownloads = true }.keyboardShortcut("l", modifiers: [.command, .option]).disabled(actions == nil)   // V28
         }
         // Een apart menu voor alles wat met tabbladen te maken heeft.

@@ -55,6 +55,8 @@ struct TabMenu: View {
     @ObservedObject var tab: BrowserTab
     /// Zijbalk: een nieuwe groep meteen hernoemen.
     var onNewGroup: ((TabGroup) -> Void)? = nil
+    /// V34.3: het tab-overzicht kan sluiten hiermee ongedaan maken.
+    var closing: (() -> Void) -> Void = { $0() }
     @AppStorage(V26Prefs.Key.spacesEnabled) private var spacesEnabled = true
     @AppStorage(V26Prefs.Key.splitEnabled) private var splitEnabled = true
 
@@ -107,9 +109,15 @@ struct TabMenu: View {
                 ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
             }
         }
+        if let url = tab.currentURL, ["http", "https"].contains(url.scheme ?? "") {   // V34.3
+            Section {
+                Button { workspace.saveForLater(tab) } label: { Label("Save for Later", systemImage: "clock.badge.checkmark") }
+                Button { closing { workspace.saveForLaterAndClose([tab]) } } label: { Label("Save for Later & Close", systemImage: "archivebox") }
+            }
+        }
         Section {
-            Button(role: .destructive) { workspace.close(tab) } label: { Label("Close Tab", systemImage: "xmark") }
-            Button { workspace.closeOthers(tab) } label: { Label("Close Other Tabs", systemImage: "xmark.square") }
+            Button(role: .destructive) { closing { workspace.close(tab) } } label: { Label("Close Tab", systemImage: "xmark") }
+            Button { closing { workspace.closeOthers(tab) } } label: { Label("Close Other Tabs", systemImage: "xmark.square") }
         }
     }
 }

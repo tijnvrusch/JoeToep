@@ -1,3 +1,29 @@
+# 34.3.0 (63)
+
+Bewaren, lezen en luisteren: vier uitbreidingen voor de iPhone, de iPad en de Mac. 34.2.1 (hieronder) is niet apart uitgebracht en zit hier ook in.
+
+**Voor later (nieuw)**
+- Bewaar een video of artikel om straks te bekijken: iPhone via het menu › Save for Later, Mac met ⇧⌘L. Ook door een link vast te houden (Mac: rechtsklik), zonder de pagina te openen.
+- De lijst staat in de bibliotheek onder "Later" en op de nieuwe-tab-pagina onder "Saved for later". De bovenste is aan de beurt; sleep om de volgorde te veranderen.
+- Wat je opent gaat naar "Opened" en verdwijnt na 30 dagen. Wat je nog niet bekeek blijft altijd staan.
+- Zet "Play Next Automatically" aan (in die lijst) en na een video begint vanzelf de volgende, in dezelfde tab. Staat standaard uit. Afspeellijsten van YouTube, herhalen en privétabs blijven zoals ze waren.
+- "Save for Later & Close" in het menu van een tab bewaart de pagina en ruimt de tab op.
+
+**Leesweergave, helemaal vernieuwd**
+- Kies zelf de lettergrootte, het lettertype en de kleur (licht, sepia, donker of automatisch). Je keuze wordt onthouden.
+- Voorlezen: het artikel wordt voorgelezen vanaf waar je bent, in de taal van de tekst, met de stemmen van je eigen apparaat. De alinea licht op en schuift mee; tik op een andere alinea om daar verder te gaan. Tempo van 0,75× tot 2×.
+- Voorlezen loopt door in een andere tab en met je scherm op slot. Knoppen op je AirPods, het vergrendelscherm en in het mediapaneel werken, net als de slaaptimer. Begint er een video met geluid, valt er een telefoontje binnen of doe je je AirPods uit, dan pauzeert het.
+- Werkt nu ook op sites die eigen opmaak verbieden. Daar stond de tekst er zonder opmaak.
+- Een video in het artikel speelde in de leesweergave soms dubbel. Oorzaak: de video werd mee gekopieerd.
+- Sloot je de leesweergave met Esc, dan dacht de app dat hij nog open stond.
+
+**Tab-overzicht (iPhone en iPad)**
+- Per ongeluk gesloten? Er verschijnt even "Undo". Alles komt terug op precies dezelfde plek, ook als je er meer achter elkaar sloot.
+- Kies meerdere tabs tegelijk (⋯ › Select Tabs, of een kaart vasthouden) om ze te sluiten, te bewaren voor later of naar een andere Space te verplaatsen.
+- Houd + vast voor je laatst gesloten tabs en een nieuwe privétab.
+- Een snelle veeg om een tab te sluiten bracht je soms ook naar een andere Space. Oorzaak: beide gebaren begonnen tegelijk. Nu sluit alleen de tab.
+- Tikte je in het overzicht net naast een knop onderaan, dan opende soms het menu van de balk die eronder ligt. Oorzaak: de lege plekken lieten je tik door. Nu gebeurt er niets.
+
 # 34.2.1 (62)
 
 - **De film stopt meteen als je de laatste tab sluit.** Wat je merkte: met traag internet hoorde je de video nog seconden doorspelen, en zonder internet bleef hij spelen. Oorzaak: je laatste tab sluiten is eigenlijk "naar de startpagina", en de oude pagina blijft staan tot die binnen is. Nu wordt de video eerst stilgezet. Dat geldt ook als je met "terug" uit je laatste tab gaat.

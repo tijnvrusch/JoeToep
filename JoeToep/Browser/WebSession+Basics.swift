@@ -34,54 +34,83 @@ extension WebSession {
         """
     }
 
-    // MARK: Leesweergave (⌥⌘R) — rustige weergave van het artikel, op de pagina zelf (geen netwerk).
-    func toggleReader() {
-        webView.evaluateJavaScript(Self.readerScript) { [weak self] result, _ in
-            guard let self else { return }
-            MainActor.assumeIsolated {
-                switch (result as? Int) ?? -1 {
-                case 1: self.isReaderActive = true
-                case 0: self.isReaderActive = false
-                default: self.showNotice(.information, "No article found", "Reader view works on pages with a longer piece of text.")
-                }
+    // MARK: V34.3 — bewaren voor later
+
+    /// Een link op de pagina; zijn naam komt van de pagina zelf.
+    func saveLinkForLater(_ url: URL) {
+        let text = (try? JSONEncoder().encode(url.absoluteString)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        webView.evaluateJavaScript("window.JoeToepLinkTitle ? window.JoeToepLinkTitle(\(text)) : ''", in: nil, in: Self.bridgeWorld) { [weak self] result in
+            MainActor.assumeIsolated { self?.saveForLater(title: (try? result.get()) as? String ?? "", url: url) }
+        }
+    }
+    func saveForLater(title: String, url: URL) {
+        let library = BrowserLibrary.shared
+        let new = library.saveForLater(title: TabTitleSummarizer.cleanPageTitle(title, url: url), url: url)
+        let name = library.later.item(for: url, same: BrowserLibrary.sameLater)?.title ?? title
+        if new { showNotice(.success, "Saved for later", name, action: "Undo") { library.removeLater(url) } }
+        else { showNotice(.information, "Already saved for later", name) }
+    }
+
+    /// De video meldt dat hij uit is. Een herhaling begint meteen opnieuw en een reclame telt niet, dus even later nog eens kijken.
+    func confirmFinished() {
+        let page = currentURL
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard let self, self.hasPage, self.currentURL == page else { return }
+            self.webView.evaluateJavaScript(Self.finishedCheck, in: nil, in: Self.bridgeWorld) { result in
+                MainActor.assumeIsolated { if (try? result.get()) as? Bool == true, self.currentURL == page { self.onVideoFinished?() } }
             }
         }
     }
-    static let readerScript = #"""
-    (()=>{
-      const old=document.getElementById('joetoep-reader');
-      if(old){ old.remove(); document.documentElement.style.overflow=window.__joetoepReaderOverflow||''; return 0; }
-      // V29: het kleinste vak dat (bijna) alle lopende tekst bevat. Voorheen won één hoofdstuk als een artikel in
-      // losse secties is verdeeld (Wikipedia mobiel).
-      const size=new Map();
-      document.querySelectorAll('p').forEach(p=>{ if(p.closest('nav,footer,aside,form,[role=navigation]')) return;
-        const n=p.textContent.trim().length; if(n<=60) return; for(let e=p.parentElement;e;e=e.parentElement) size.set(e,(size.get(e)||0)+n); });
-      const len=e=>size.get(e)||0;
-      let best=document.body;
-      for(let next=best;next;){ best=next; next=[...best.children].find(c=>c.tagName!=='P'&&len(c)>=0.8*len(best)); }
-      if(len(best)<600) return -1;
-      const box=document.createElement('div'); box.id='joetoep-reader';
-      const dark=matchMedia('(prefers-color-scheme: dark)').matches;
-      box.style.cssText='position:fixed;inset:0;z-index:2147483646;overflow:auto;background:'+(dark?'#1c1c1e':'#fbfaf7')+';color:'+(dark?'#e8e6e1':'#1d1d1f')+';font:19px/1.65 -apple-system,"New York",Georgia,serif;';
-      const inner=document.createElement('div'); inner.style.cssText='max-width:680px;margin:0 auto;padding:56px 24px 120px;';
-      const h=document.createElement('h1'); h.textContent=(document.querySelector('h1')||{}).textContent||document.title; h.style.cssText='font:700 32px/1.2 -apple-system,sans-serif;margin:0 0 24px';
-      inner.appendChild(h);
-      const clone=best.cloneNode(true);
-      clone.querySelectorAll('script,style,nav,aside,footer,form,iframe,button,[aria-hidden=true],.ad,.ads,[class*=share],[class*=related],[role=navigation],.infobox,.navbox,.reflist,.mw-editsection,.hatnote').forEach(e=>e.remove());
-      clone.querySelectorAll('*').forEach(e=>{ e.removeAttribute('style'); e.removeAttribute('class'); });
-      clone.querySelectorAll('img').forEach(i=>{ i.style.cssText='max-width:100%;height:auto;border-radius:8px'; });
-      clone.querySelectorAll('a').forEach(a=>{ a.style.color='inherit'; });
-      inner.appendChild(clone);
-      const close=document.createElement('div'); close.textContent='✕'; close.title='Close reader view (⌥⌘R)';
-      close.style.cssText='position:fixed;top:14px;right:18px;cursor:pointer;font:600 16px -apple-system;opacity:.6;padding:6px 10px';
-      close.onclick=()=>{ box.remove(); document.documentElement.style.overflow=window.__joetoepReaderOverflow||''; };
-      box.appendChild(close); box.appendChild(inner);
-      const esc=e=>{ if(!box.isConnected) removeEventListener('keydown',esc,true); else if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); close.onclick(); removeEventListener('keydown',esc,true); } };
-      addEventListener('keydown',esc,true);
-      window.__joetoepReaderOverflow=document.documentElement.style.overflow; document.documentElement.style.overflow='hidden';
-      document.body.appendChild(box); return 1;
-    })()
-    """#
+    static let finishedCheck = """
+    (() => { const all = [...document.querySelectorAll('video')], main = all.find(v => v.classList.contains('html5-main-video')) || all[0];
+      return Boolean(main && main.ended && !document.querySelector('.ad-showing,.ad-interrupting')); })()
+    """
+
+    // MARK: Leesweergave (⌥⌘R) — het artikel zelf, rustig opgemaakt over de pagina heen (Resources/reader.js, geen netwerk).
+    func toggleReader(then: ((Bool) -> Void)? = nil) {
+        guard hasPage else { return }
+        reader("toggle(\(ReaderStyle.load().script))") { [weak self] result in
+            guard let self else { return }
+            switch (result as? Int) ?? -1 {
+            case 1: self.isReaderActive = true
+            case 0: self.readerDidClose()
+            default: self.showNotice(.information, "No article found", "Reader view works on pages with a longer piece of text.")
+            }
+            then?(self.isReaderActive)
+        }
+    }
+    func closeReader() { reader("close()") { [weak self] _ in self?.readerDidClose() } }
+    /// V34.3: dicht, hoe dan ook: knop, Esc, een andere pagina of de site zelf.
+    func readerDidClose() {
+        if ReaderVoice.shared.reads(self) { ReaderVoice.shared.stop() }
+        if isReaderActive { isReaderActive = false }
+    }
+    func applyReaderStyle(_ style: ReaderStyle) { reader("style(\(style.script))") }
+    func markInReader(_ index: Int) { reader("mark(\(index))") }
+    /// Eén opdracht: leesweergave open (als dat nog niet zo is) en meteen voorlezen.
+    func readAloud() {
+        if isReaderActive { listen() } else { toggleReader { [weak self] open in if open { self?.listen() } } }
+    }
+    /// Voorlezen vanaf de alinea die je nu bovenaan ziet.
+    func listen() {
+        reader("texts()") { [weak self] result in
+            guard let self, let parts = result as? [String], !parts.isEmpty else { return }
+            self.reader("first()") { [weak self] first in
+                guard let self, self.isReaderActive else { return }
+                MediaHub.shared.scan(); MediaHub.shared.pauseAll()   // geen twee stemmen door elkaar
+                ReaderVoice.shared.start(parts, from: (first as? Int) ?? 0, title: self.pageTitle ?? parts[0], in: self)
+            }
+        }
+    }
+    private func reader(_ call: String, then: ((Any?) -> Void)? = nil) {
+        guard hasPage else { then?(nil); return }
+        webView.evaluateJavaScript("window.JoeToepReader ? window.JoeToepReader.\(call) : null", in: nil, in: Self.bridgeWorld) { result in
+            MainActor.assumeIsolated { then?(try? result.get()) }
+        }
+    }
+    /// Los uit te voeren (tests): laadt de lezer en zet hem open of dicht.
+    static var readerScript: String { (bundledScript("reader") ?? "") + "\n;window.JoeToepReader.toggle()" }
 
     #if os(macOS)
     /// PDF bewaren met een bewaarvenster.

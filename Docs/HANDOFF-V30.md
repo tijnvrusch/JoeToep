@@ -103,3 +103,15 @@
 - **V34.2.1 (62)**: de laatste tab sluiten (`close`, `closeFromBack`) gaat via `goHomeInsteadOfClosing()`: eerst alles stil, dan pas naar de startpagina. Testen met `-testHomeV3421 http://192.0.2.1/` (alleen DEBUG): een startpagina die nooit antwoordt. Een losse XCTest kan dit niet controleren, want WebKit speelt zonder zichtbaar venster niets af.
 - **Bekende grens**: loopt de klok van een apparaat minuten voor, dan kan een net gesloten tab op alle apparaten terugkomen ("nieuwste wint").
 - **Schijf**: houd minstens 3 GB vrij; een bouwmap is 0,5–0,8 GB.
+
+## V34.3 (63) — 25-12-2026
+- **Voor later**: regels in `Models/LaterList.swift` (alleen Foundation), opslag in `BrowserLibrary` (`laterV343`), handelingen in `BrowserWorkspace` (`saveForLater`, `openLater`, `videoFinished`). Vergelijken via `BrowserLibrary.sameLater`: bij YouTube telt de video, ook bij `youtu.be`.
+- **Volgende afspelen**: `playerBridge.js` meldt `finished`; `WebSession.confirmFinished()` vraagt 1,2 s later na of de video echt uit is (herhalen, reclame). In `playerBridge.js` mogen geen timers staan: `validate_project.py` en `test_bridge.mjs` keuren dat af.
+- **Leesweergave**: `Resources/reader.js` (afgeschermde wereld, opmaak via `adoptedStyleSheets` zodat een strenge CSP niets tegenhoudt), knoppen in `Views/ReaderBar.swift`. `isReaderActive` gaat uit bij `didCommit`, niet bij `didFinish`: wie hem tijdens het laden opende, raakte anders de knoppen kwijt.
+- **Voorlezen**: `Support/ReaderVoice.swift`, één stem voor de hele app. `token` herkent antwoorden van een afgebroken opdracht. Tests gebruiken een stille `SpeechEngine`; robottests starten met `-testQuietVoiceV343 YES`. JoeToep zet de audiosessie niet zelf aan; dat doet `AVSpeechSynthesizer`.
+- **Ongedaan maken**: `BrowserWorkspace.undoable { … }` geeft een `ClosedBatch`, `restore` zet alles op zijn oude plek. Meer achter elkaar: laatste eerst terugzetten. `close([BrowserTab])` maakt eerst een lege tab als je alles sluit; anders is de laatste niet terug te halen.
+- **Tests**: `V343LogicTests` (ook Linux), `V343FeatureTests` (Mac), `test_v343_reader.cjs`, `V343PhoneTests` (robot, eigen deel "lezen" op GitHub).
+- **Simulator**: "Application failed preflight checks" bij het starten van een robottest = de simulator hangt; `simctl shutdown` en `boot` helpt.
+- **Gebaren in het tab-overzicht**: kaart en Space-veeg kunnen allebei beginnen; `pager.cardSwiping` wint ook als het later komt (`TabGrid`). De achtergrond vangt tikken op, anders komen ze bij `PhoneBar` eronder terecht.
+- **XCUITest**: ziet ook knoppen in verborgen tabs (gebruik `isHittable`), en tikt soms in een hoek van een knop als er iets onder ligt (`tik(_:)` in `V343PhoneTests` tikt in het midden).
+- **Nog niet op een echt toestel geprobeerd**: voorlezen met AirPods, op het vergrendelscherm en bij een telefoontje.

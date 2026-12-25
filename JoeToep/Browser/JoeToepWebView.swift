@@ -18,6 +18,7 @@ import AppKit
 final class JoeToepWebView: QuietWebView {
     var contextLink: (() -> URL?)?
     var openInNewTab: ((URL, Bool) -> Void)?
+    var saveForLater: ((URL) -> Void)?   // V34.3
     /// V17.1: "Open in nieuw venster".
     var openInNewWindow: ((URL) -> Void)?
     /// V26: "Open in Peek" (zwevend voorbeeld, zoals Arc).
@@ -52,10 +53,17 @@ final class JoeToepWebView: QuietWebView {
             peekItem.image = NSImage(systemSymbolName: "eye", accessibilityDescription: nil)
             menu.insertItem(peekItem, at: next); next += 1
         }
+        let laterItem = NSMenuItem(title: "Save for Later", action: #selector(saveItem(_:)), keyEquivalent: "")   // V34.3
+        laterItem.representedObject = url; laterItem.target = self
+        laterItem.image = NSImage(systemSymbolName: "clock.badge.checkmark", accessibilityDescription: nil)
+        menu.insertItem(laterItem, at: next); next += 1
         menu.insertItem(.separator(), at: next)
     }
     @objc private func openPeekItem(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { openInPeek?(url) }
+    }
+    @objc private func saveItem(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { saveForLater?(url) }
     }
     @objc private func openSwitching(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { openInNewTab?(url, true) }

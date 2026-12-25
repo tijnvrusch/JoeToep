@@ -431,6 +431,7 @@ struct PlayerControlBar: View {
                           systemImage: library.isBookmarked(session.currentURL) ? "bookmark.slash" : "bookmark")
                 }
                 Button { actions?.showLibrary() } label: { Label("Bookmarks & History", systemImage: "books.vertical") }
+                Button { BrowserWorkspace.active?.saveForLater() } label: { Label("Save for Later", systemImage: "clock.badge.checkmark") }.disabled(session.currentURL == nil)   // V34.3
             }
             Section {
                 Button { actions?.editAddress() } label: { Label("Open Address…", systemImage: "character.cursor.ibeam") }
