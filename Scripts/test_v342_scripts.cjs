@@ -158,6 +158,16 @@ test('privacy: a page that waits for a tracker gets "failed" instead of waiting 
   }
   p.clean();
 });
+test('privacy: removing a tracking code leaves the rest of the link exactly as it was', () => {
+  const p = page('<a id="l">x</a>', { url: 'https://forum.nl/', scripts: ['privacyShield'] }), a = p.$('#l');
+  const press = href => { a.href = href; p.trusted(a, 'pointerdown'); return a.href; };
+  // Een adres als pad, een lege waarde, een spatie als %20 en een handtekening: opnieuw opschrijven maakt ze stuk.
+  assert.equal(press('https://forum.nl/index.php?/topic/12-otters/&utm_source=mail'), 'https://forum.nl/index.php?/topic/12-otters/');
+  assert.equal(press('https://cdn.nl/f.pdf?download&fbclid=1&Signature=a%2Fb~c*%20d'), 'https://cdn.nl/f.pdf?download&Signature=a%2Fb~c*%20d');
+  assert.equal(press('https://x.nl/a?UTM_Medium=x&utm%5Fsource=y#kop'), 'https://x.nl/a#kop');
+  assert.equal(press('https://x.nl/a?b=1&&c=%zz'), 'https://x.nl/a?b=1&&c=%zz', 'niets te halen: niets veranderen');
+  p.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));

@@ -30,12 +30,18 @@
     let url;
     try { url = new URL(href, location.href); } catch (_) { return null; }   // ongeldige link
     if (!/^https?:$/.test(url.protocol)) return null;                         // alleen web-links
-    let changed = false;
-    for (const key of [...url.searchParams.keys()]) {
-      const k = key.toLowerCase();
-      if (exact.has(k) || prefixes.some(p => k.startsWith(p))) { url.searchParams.delete(key); changed = true; }
-    }
-    return changed ? url.toString() : null;
+    // V34.2: alleen het stukje zelf eruit knippen. searchParams schrijft de hele rest opnieuw op ("/" wordt %2F, een lege
+    // waarde krijgt "="), en dan werken een forumadres als "?/topic/12" of een ondertekende downloadlink niet meer.
+    const parts = url.search.slice(1).split("&");
+    const kept = parts.filter(part => {
+      let k = part.split("=")[0];
+      try { k = decodeURIComponent(k); } catch (_) {}
+      k = k.toLowerCase();
+      return !exact.has(k) && !prefixes.some(p => k.startsWith(p));
+    });
+    if (kept.length === parts.length) return null;
+    url.search = kept.join("&");
+    return url.toString();
   }
   if (cfg.strip) {
     // 1) Het adres van de pagina zelf: vervangen in de geschiedenis (geen herladen, geen flits).
