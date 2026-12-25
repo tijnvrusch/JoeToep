@@ -12,4 +12,10 @@ final class V342LinkCleaningTests: XCTestCase {
         XCTAssertEqual(try clean("https://site.nl/a?utm_medium=x&leeg&q=twee%20woorden#kop"), "https://site.nl/a?leeg&q=twee%20woorden#kop")
         XCTAssertEqual(try clean("https://site.nl/a?utm%5Fsource=x&b=1"), "https://site.nl/a?b=1")
     }
+    func testShortCodesAreOnlyTrackingOnYouTubeAndSpotify() throws {
+        for same in ["https://forum.nl/showthread.php?t=12&pp=40&page=3", "https://app.nl/?feature=agenda", "https://nietyoutube.com/a?si=1"] { XCTAssertEqual(try clean(same), same) }
+        XCTAssertEqual(try clean("https://m.youtube.com/watch?v=abc&pp=ygU&si=1&feature=share"), "https://m.youtube.com/watch?v=abc")
+        XCTAssertEqual(try clean("https://youtu.be/abc?si=1"), "https://youtu.be/abc")
+        XCTAssertEqual(try clean("https://open.spotify.com/track/1?si=2"), "https://open.spotify.com/track/1")
+    }
 }

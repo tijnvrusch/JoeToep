@@ -168,6 +168,15 @@ test('privacy: removing a tracking code leaves the rest of the link exactly as i
   assert.equal(press('https://x.nl/a?b=1&&c=%zz'), 'https://x.nl/a?b=1&&c=%zz', 'niets te halen: niets veranderen');
   p.clean();
 });
+test('privacy: "si" and "pp" are only tracking codes on YouTube and Spotify, elsewhere they mean something', () => {
+  const p = page('<a id="l">x</a>', { url: 'https://forum.nl/showthread.php?t=12&pp=40&page=3', scripts: ['privacyShield'] }), a = p.$('#l');
+  const press = href => { a.href = href; p.trusted(a, 'pointerdown'); return a.href; };
+  assert.equal(p.w.location.href, 'https://forum.nl/showthread.php?t=12&pp=40&page=3', 'berichten per pagina op een forum');
+  assert.equal(press('https://forum.nl/showthread.php?t=12&pp=40'), 'https://forum.nl/showthread.php?t=12&pp=40');
+  assert.equal(press('https://www.youtube.com/watch?v=abc&pp=ygU&si=1'), 'https://www.youtube.com/watch?v=abc');
+  assert.equal(press('https://youtu.be/abc?si=1'), 'https://youtu.be/abc'); assert.equal(press('https://open.spotify.com/track/1?si=2'), 'https://open.spotify.com/track/1');
+  assert.equal(press('https://nietyoutube.com/a?si=1'), 'https://nietyoutube.com/a?si=1'); p.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));

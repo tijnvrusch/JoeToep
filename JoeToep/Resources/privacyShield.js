@@ -23,8 +23,11 @@
 
   // ── Volg-parameters uit URL's halen ────────────────────────────────────────────────
   const exact = new Set(["fbclid","gclid","dclid","gbraid","wbraid","msclkid","yclid","twclid","ttclid","igshid","igsh",
-    "mc_eid","mc_cid","_hsenc","_hsmi","mkt_tok","ref_src","ref_url","si","pp","spm","vero_id","__s","s_cid"]);
+    "mc_eid","mc_cid","_hsenc","_hsmi","mkt_tok","ref_src","ref_url","spm","vero_id","__s","s_cid"]);
   const prefixes = ["utm_", "hsa_", "pk_", "mtm_"];
+  // V34.2: "si" en "pp" zijn volgcodes van YouTube en Spotify. Op andere sites betekenen ze iets: "pp" is op een forum
+  // het aantal berichten per pagina, en zonder kwam je op de verkeerde plek uit.
+  const shareCodes = new Set(["si", "pp"]), shareHosts = /(^|\.)(youtube\.com|youtu\.be|spotify\.com)$/;
   // Geeft de schone URL-tekst terug, of null als er niets te verwijderen viel.
   function clean(href) {
     let url;
@@ -37,7 +40,7 @@
       let k = part.split("=")[0];
       try { k = decodeURIComponent(k); } catch (_) {}
       k = k.toLowerCase();
-      return !exact.has(k) && !prefixes.some(p => k.startsWith(p));
+      return !exact.has(k) && !prefixes.some(p => k.startsWith(p)) && !(shareCodes.has(k) && shareHosts.test(url.hostname));
     });
     if (kept.length === parts.length) return null;
     url.search = kept.join("&");
