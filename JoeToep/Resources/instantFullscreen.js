@@ -56,12 +56,16 @@
     };
   };
 
+  // V34.2: haalt een site het element weg (volgende aflevering, venster gesloten), dan is fullscreen voorbij. Dat bleek
+  // pas als iemand document.fullscreenElement opvroeg; tot dan bleef het hele scherm bezet. Kijkt alleen mee tijdens fullscreen.
+  const gone = new MutationObserver(() => { if (current && !current.isConnected) leave(); });
   const enter = el => {
     if (current === el) return;
     const previous = current;
     if (undo) { undo(); undo = null; previous?.removeAttribute?.("data-joetoep-fs"); }
     current = el;
     undo = mount(el);
+    gone.observe(document, { childList: true, subtree: true });
     el.setAttribute("data-joetoep-fs", "");
     document.documentElement.setAttribute("data-joetoep-instantfs", "");
     signal();
@@ -69,7 +73,7 @@
   const leave = () => {
     const el = current;
     if (!el) return false;
-    current = null;
+    current = null; gone.disconnect();
     const restore = undo; undo = null;
     el.removeAttribute("data-joetoep-fs");
     document.documentElement.removeAttribute("data-joetoep-instantfs");

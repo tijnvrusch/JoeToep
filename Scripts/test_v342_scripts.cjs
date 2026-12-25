@@ -353,6 +353,18 @@ test('find: a document you are editing and a drawing are never changed', () => {
   assert.equal(p.$('#t').children.length, 0, 'html in een tekening maakt de tekst onzichtbaar'); p.clean();
 });
 
+// ── instantFullscreen, boosts en pageReader ───────────────────────────────────────────────────────────────
+test('fullscreen: when a site removes the fullscreen element, the window leaves fullscreen by itself', async () => {
+  const p = page('<div id="wrap"><div id="speler"><video></video></div></div>', { url: 'https://www.voorbeeld.nl/', prefix: 'window.JOETOEP_INSTANT_FS="all";' });
+  Object.defineProperty(p.w.navigator, 'userActivation', { configurable: true, value: { isActive: true } });
+  p.install('instantFullscreen'); let signals = 0, changes = 0;
+  p.d.addEventListener('joetoep-instant-fullscreen', () => signals++); p.d.addEventListener('fullscreenchange', () => changes++);
+  await p.$('#speler').requestFullscreen(); await p.settle(); assert.equal(signals, 1); assert.ok(p.d.documentElement.hasAttribute('data-joetoep-instantfs'));
+  p.$('#wrap').remove(); await p.settle();
+  assert.equal(p.d.documentElement.hasAttribute('data-joetoep-instantfs'), false, 'de app moet het horen, ook als de site zelf niets navraagt');
+  assert.equal(signals, 2); assert.equal(changes, 2); assert.equal(p.w.JoeToepInstantFS.active(), false); p.clean();
+});
+
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
   let failed = 0;
