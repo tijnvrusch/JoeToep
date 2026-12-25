@@ -342,6 +342,10 @@ test('find: letters that grow when lowercased do not shift or break the marks', 
   F.find('x'); assert.equal(p.$('mark').textContent, 'x'); assert.equal(F.find('İstanbul').count, 1); assert.equal(p.$('mark').textContent, 'İstanbul');
   F.clear(); assert.equal(p.$('#a').textContent, 'İstanbul İİİ kaart'); p.clean();
 });
+test('find: text the page highlighted itself is found too', () => {
+  const p = page('<p>een <mark id="m">lofi</mark> mix</p>', { scripts: ['findInPage'] }), F = p.w.JoeToepFind;
+  assert.equal(F.find('lofi').count, 1); F.clear(); assert.equal(p.$('#m').innerHTML, 'lofi'); assert.equal(p.d.querySelectorAll('mark').length, 1); p.clean();
+});
 
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
