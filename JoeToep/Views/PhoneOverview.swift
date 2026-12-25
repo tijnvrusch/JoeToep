@@ -321,7 +321,7 @@ final class PhoneOverviewStage: UIView {
             if t < 1.2, let to = target(hero.id), let flight = hero.flight, to.distance(to: flight.to) > 0.5 {   // kaart gevonden, of er wordt gescrold
                 hero.fly(OverviewFlight(from: hero.pose, to: to, velocity: hero.velocity, spring: flight.spring))
             }
-            if revealed, hero.arrived || t > 1.5 { landed() }
+            if revealed, hero.arrived || hero.settled || t > 1 { landed() }
         default: stopLink()
         }
     }
@@ -382,6 +382,8 @@ private final class OverviewHero: UIView {
     private var elapsed: Double { CACurrentMediaTime() - takeoff }
     var pose: OverviewPose { flight?.pose(at: elapsed) ?? rest }
     var velocity: OverviewPose { flight?.velocity(at: elapsed) ?? OverviewPose() }
+    /// Op zijn plek en zo goed als stil: de echte kaart (met ✕ en rand) mag het overnemen.
+    var settled: Bool { flight.map { pose.distance(to: $0.to) < 1.5 && velocity.distance(to: OverviewPose()) < 25 } ?? true }
     var arrived: Bool { flight == nil || elapsed >= duration }
 
     func set(_ p: OverviewPose) {
