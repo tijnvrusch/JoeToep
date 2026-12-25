@@ -64,4 +64,10 @@ final class V342LogicTests: XCTestCase {
             XCTAssertEqual(TrackingParameters.clean(URL(string: raw)!).absoluteString, clean)
         }
     }
+
+    // MARK: 4 — meest bezocht: het adres klopt ook zonder https en met een poort
+    func testMostVisitedKeepsPortAndPlainHTTP() {
+        let urls = ["http://192.168.1.1/start", "http://192.168.1.1/wifi", "http://localhost:3000/a", "https://www.nos.nl/x", "http://nos.nl/oud", "https://nas.local:5001/"].map { URL(string: $0)! }
+        XCTAssertEqual(NewTabLogic.topSites(urls, limit: 9).map(\.absoluteString), ["http://192.168.1.1", "https://nos.nl", "http://localhost:3000", "https://nas.local:5001"])
+    }
 }
