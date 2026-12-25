@@ -145,7 +145,9 @@ private struct RenameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Rename Tab").font(.headline)
-            TextField(tab.fullTitle, text: $name).textFieldStyle(.roundedBorder).focused($focused).onSubmit(save).accessibilityIdentifier("rename.field")
+            TextField(tab.fullTitle, text: $name).textFieldStyle(.plain).padding(.horizontal, 14).frame(height: 44)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.08)))   // V34.1
+                .focused($focused).onSubmit(save).accessibilityIdentifier("rename.field")
             HStack {
                 if tab.customTitle != nil { Button("Use Page Title") { tab.rename(to: nil); workspace.saveTabs(); dismiss() } }
                 Spacer()

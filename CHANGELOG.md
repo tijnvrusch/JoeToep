@@ -1,3 +1,37 @@
+# 34.1.0 (60)
+
+**Laadbalk zo vloeiend als in Safari (iPhone)**
+- Wat je merkte: de streep sprong naar de helft, stond daar seconden stil en verdween dan ineens.
+- Oorzaak: hij liet precies zien wat WebKit meldt, en dat komt in een paar grove sprongen.
+- Oplossing: de streep loopt nu altijd door. Hij verschijnt zodra je iets opent, kruipt tijdens het wachten, glijdt naar elke nieuwe stand en schiet aan het eind vloeiend naar rechts terwijl hij uitdooft. Beeld voor beeld naast Safari gelegd.
+- Hij blijft gladjes lopen als de app het druk heeft, en ✕ of een tegengehouden adres laat hem rustig wegvallen.
+
+**Omhoog vegen naar je tabs, zoals in Safari (iPhone)**
+- @@OVERZICHT@@
+
+**Tabs zonder pagina leggen uit wat er is (Mac, iPhone en iPad)**
+- Wat je merkte: een link die door een focusfilter werd tegengehouden (Shorts, posts) of niet kon laden, gaf een zwarte tab.
+- Nu staat er wat er aan de hand is, met één knop: toch openen (alleen voor die tab, je filters blijven aan) of opnieuw proberen.
+- Staat er al een pagina, dan krijg je een melding met een knop "Open Anyway".
+
+**Links uit andere apps**
+- Een link uit bijvoorbeeld WhatsApp bleef verborgen achter het tab-overzicht of een open paneel. Die sluiten nu vanzelf.
+- Speelde er een video in volledig scherm die niet in beeld-in-beeld kon, dan bleef die over de nieuwe tab heen staan. Hij speelt nu door in de minispeler.
+
+**YouTube op de iPhone**
+- Hashtag-pagina's bleven leeg. Oorzaak: het blokkeren van volgers zat het bouwen van de videokaarten in de weg. Opgelost, en er is een test die dit bewaakt.
+- De computerversie van YouTube past nu ook bij zoeken, kanalen, afspeellijsten, posts en de videopagina op telefoonbreedte, staand en liggend.
+- Shorts-ingangen die er nog doorheen kwamen, zijn overal weg als je Shorts verbergt.
+
+**Sneller**
+- Een nieuwe tab opent veel sneller, omdat JoeToep één leeg webproces klaar houdt. In de simulator: Wikipedia van 5,8 naar 2,1 seconden, YouTube van 11,9 naar 5,7. Starten met 14 tabs: van 14 naar 8 seconden.
+- ✕ verschijnt meteen als je iets opent, en werkt ook als de pagina nog niet begonnen is.
+
+**Verder**
+- Vernieuwen deed niets als de pagina vastzat. Nu wel.
+- Een nieuwe versie van de ingebouwde filterlijst werd pas na opnieuw installeren gebruikt. Nu meteen.
+- In een tab zonder pagina staan de knoppen die daar niets doen nu grijs, en "Bookmark" meldt niet meer dat er iets verwijderd is.
+
 # 34.0.0 (59)
 
 **Autocorrectie slikte een letter in (iPhone)**

@@ -73,3 +73,13 @@
 - **`PasteButton`** van SwiftUI reageerde niet op tikken van de simulatortool; daarom een gewone knop (iOS vraagt dan soms toestemming).
 - **Te groot beeld na liggend volledig scherm**: één keer gezien in de simulator, daarna niet meer. `checkFit` in `playbackControls.js` is alleen met een JS-test bewezen.
 - **Extra controles**: hele Mac-testreeks onder ThreadSanitizer en AddressSanitizer (0 meldingen). `Scripts/linux_swift_tests.sh` werkt nu ook met de Swift van de Mac (±20 s).
+
+## V34.1 (25 december 2026)
+- **Laadbalk (iPhone)**: `Models/LoadProgress.swift` is de formule, `Views/FluidProgressBar.swift` geeft hem vooruit aan Core Animation. Begin en einde volgen `WebSession.isLoading`, niet `estimatedProgress`.
+- **Laadstatus**: `isLoading` wordt meteen true bij `load()`/`reload()`; WebKit's eigen `isLoading` is het vangnet. ✕ = `WebSession.stopLoading()`, niet `webView.stopLoading()`.
+- **Tab zonder pagina**: `Models/PageProblem.swift` + `Views/PageProblemView.swift`. "Open Anyway" zet een focusfilter alleen voor die tab opzij (`allowedReasons`).
+- **Links van buiten**: `BrowserWorkspace.clearTheWay()` sluit overzicht en panelen en stuurt `.joeToepClearTheWay`.
+- **Snellere tabs**: gedeelde `WKProcessPool` en één warm webproces (`JTUseSharedProcesses`, `TabSleeper.keepOneWarm`).
+- **Lege hashtag-pagina's**: `privacyShield.js` moet `Node.prototype.appendChild` aanpassen, niet `Element.prototype`; YouTube past die van Node zelf aan.
+- **Meten in de simulator**: `SIMCTL_CHILD_JT_EVAL=<bestand.js>` draait een script na elke pagina (alleen DEBUG).
+- **UI-tests op deze Mac**: runner en testapp starten opgeschort en worden niet hervat; stuur ze `kill -CONT`. Oorzaak onbekend.

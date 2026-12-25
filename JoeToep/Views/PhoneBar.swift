@@ -83,6 +83,7 @@ struct PhoneBar: View {
         .animation(Motion.spring(), value: DownloadsButton.visible(fileDownloads))
         .sensoryFeedback(.selection, trigger: feedback)
         .onReceive(session.webView.publisher(for: \.estimatedProgress)) { progress = $0 }
+        .onReceive(NotificationCenter.default.publisher(for: .joeToepClearTheWay)) { _ in pendingAction = nil; showingMenu = false; showingMedia = false }   // V34.1
         .sheet(isPresented: $showingMenu, onDismiss: { let run = pendingAction; pendingAction = nil; run?() }) {
             PhoneMenu(workspace: workspace, session: session, settings: settings, actions: actions) { action in pendingAction = action; showingMenu = false }
                 .environment(\.joeToepTheme, theme).tint(theme.accent)
@@ -97,7 +98,7 @@ struct PhoneBar: View {
 
     private var siteName: String {
         if session.showsNewTabPage { return "Search or enter address" }
-        return (session.currentURL ?? session.restoredURL)?.host?.replacingOccurrences(of: "www.", with: "").replacingOccurrences(of: "m.youtube", with: "youtube") ?? "Search or enter address"
+        return session.shownURL?.host?.replacingOccurrences(of: "www.", with: "").replacingOccurrences(of: "m.youtube", with: "youtube") ?? "Search or enter address"
     }
     private var address: some View {
         HStack(spacing: 0) {
