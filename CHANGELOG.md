@@ -24,6 +24,9 @@ Bewaren, lezen en luisteren: vier uitbreidingen voor de iPhone, de iPad en de Ma
 - Een snelle veeg om een tab te sluiten bracht je soms ook naar een andere Space. Oorzaak: beide gebaren begonnen tegelijk. Nu sluit alleen de tab.
 - Tikte je in het overzicht net naast een knop onderaan, dan opende soms het menu van de balk die eronder ligt. Oorzaak: de lege plekken lieten je tik door. Nu gebeurt er niets.
 
+**Zuiniger**
+- Stond YouTube's startpagina in een andere tab open, dan speelde het voorproefje daar onzichtbaar door. Dat kostte data en batterij. Oorzaak: een voorproefje telt niet als "spelen", dus een tabwissel zette het niet stil. Nu staat het stil zolang je de tab niet ziet, en gaat het verder als je terugkomt. Je eigen video's spelen gewoon door.
+
 # 34.2.1 (62)
 
 - **De film stopt meteen als je de laatste tab sluit.** Wat je merkte: met traag internet hoorde je de video nog seconden doorspelen, en zonder internet bleef hij spelen. Oorzaak: je laatste tab sluiten is eigenlijk "naar de startpagina", en de oude pagina blijft staan tot die binnen is. Nu wordt de video eerst stilgezet. Dat geldt ook als je met "terug" uit je laatste tab gaat.

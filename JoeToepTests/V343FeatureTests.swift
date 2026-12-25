@@ -207,6 +207,14 @@ final class V343FeatureTests: XCTestCase {
         XCTAssertEqual(shown(MPMediaItemPropertyTitle) as? String, "JoeToep")
         voice.stop(); XCTAssertNil(MPNowPlayingInfoCenter.default().nowPlayingInfo)
     }
+    /// Voorproefjes op YouTube's startpagina: stil in een verborgen tab en onder de nieuwe-tab-pagina; Peek heeft geen tabweergave en doet niet mee.
+    func testPreviewsOnlyPlayInATabYouSee() {
+        let s = WebSession(privateMode: true); defer { s.closeTab() }
+        XCTAssertFalse(s.holdsPreviews, "Peek"); s.isVisibleTab = true; XCTAssertFalse(s.holdsPreviews)
+        s.isVisibleTab = false; XCTAssertTrue(s.holdsPreviews); s.isVisibleTab = true; XCTAssertFalse(s.holdsPreviews)
+        s.showsNewTabPage = true; XCTAssertTrue(s.holdsPreviews); s.isVisibleTab = false; s.showsNewTabPage = false; XCTAssertTrue(s.holdsPreviews)
+        s.isVisibleTab = true; XCTAssertFalse(s.holdsPreviews)
+    }
     func testStrangeInputIsHarmless() {
         let (voice, engine, session, _) = reading(["", "", "tekst", ""], from: 99); XCTAssertEqual(voice.state, .idle); XCTAssertTrue(engine.said.isEmpty)
         voice.start([], title: "", in: session); XCTAssertEqual(voice.state, .idle)

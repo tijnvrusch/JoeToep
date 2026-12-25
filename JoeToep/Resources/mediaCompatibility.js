@@ -652,6 +652,13 @@
   window.addEventListener("playing", quietGuard, true);
   window.addEventListener("pause", e => { if (e.target instanceof HTMLMediaElement) allowedPlay.delete(e.target); }, true);
   window.addEventListener("emptied", e => { if (e.target instanceof HTMLMediaElement) allowedPlay.delete(e.target); }, true);
+  // V34.3: het gedempte voorproefje in een YouTube-overzicht (startpagina, zoeken) speelt alleen in een tab die je ziet. YouTube start
+  // ze ook later nog, onzichtbaar, en bleef dan beelden ophalen. Kom je terug, dan gaat het voorproefje dat wij stilzetten verder.
+  let previewsHeld = false, heldPreview = null;
+  const isFeedPreview = v => v instanceof HTMLVideoElement && v.muted && /(^|\.)youtube\.com$/i.test(location.hostname) &&
+    !/^\/(watch|shorts\/|live\/|embed\/)/.test(location.pathname) && !inNativePresentation(v);
+  const holdPreview = v => { if (previewsHeld && isFeedPreview(v) && !v.paused) { heldPreview = v; ownPause(v); } };
+  for (const type of ["play", "playing"]) window.addEventListener(type, e => holdPreview(e.target), true);
   window.addEventListener("pointerdown", e => {  // fires on every mouse press / finger touch
     if (!e.isTrusted) return;                     // ignore clicks that scripts simulate
     // closest() walks up from the clicked element to its parents and returns the first one
@@ -906,6 +913,14 @@
     // Past de instellingen aan met nieuwe waarden ("next"). De spread "..." kopieert eerst
     // alle bestaande instellingen, en overschrijft daarna alleen wat in "next" zit.
     configure(next) { config = { ...config, ...next }; if (!config.fallback && fallbackRoot) fallbackRoot.hidden = true; return true; },
+    // V34.3: tab uit beeld (true) of weer in beeld (false).
+    holdPreviews(on) {
+      previewsHeld = Boolean(on);
+      if (previewsHeld) { for (const v of allVideos) holdPreview(v); return true; }
+      const v = heldPreview; heldPreview = null;
+      if (v?.isConnected && v.paused && isFeedPreview(v)) ownPlay(v)?.catch(() => {});
+      return true;
+    },
     // V25: "stil tot je hem aanraakt" opnieuw zetten (bijv. als de pagina klaar is met laden) nadat jij
     // deze video al zelf startte, telt niet meer: anders pauzeerde de eerstvolgende "playing" hem weer.
     quiet(ms) {

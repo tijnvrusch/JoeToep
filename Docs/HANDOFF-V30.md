@@ -114,4 +114,5 @@
 - **Simulator**: "Application failed preflight checks" bij het starten van een robottest = de simulator hangt; `simctl shutdown` en `boot` helpt.
 - **Gebaren in het tab-overzicht**: kaart en Space-veeg kunnen allebei beginnen; `pager.cardSwiping` wint ook als het later komt (`TabGrid`). De achtergrond vangt tikken op, anders komen ze bij `PhoneBar` eronder terecht.
 - **XCUITest**: ziet ook knoppen in verborgen tabs (gebruik `isHittable`), en tikt soms in een hoek van een knop als er iets onder ligt (`tik(_:)` in `V343PhoneTests` tikt in het midden).
+- **Voorproefjes van YouTube**: `WebSession.holdsPreviews` → `JoeToepMedia.holdPreviews` in `mediaCompatibility.js` (`playerBridge.js` mag zelf niets afspelen of pauzeren). Een `<video>` die geen "afspelen" is (`isFeedPreview`) wordt door `pauseForTabSwitch` niet geraakt; daar is dit voor. Gevonden doordat XCUITest een minuut op "idle" bleef wachten: dat is een teken dat er iets blijft bewegen. Getest met `test_v343_previews.cjs` en op echt YouTube.
 - **Nog niet op een echt toestel geprobeerd**: voorlezen met AirPods, op het vergrendelscherm en bij een telefoontje.

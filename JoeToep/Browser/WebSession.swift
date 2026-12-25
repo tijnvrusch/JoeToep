@@ -1561,7 +1561,7 @@ final class WebSession: NSObject, ObservableObject {
         #endif
     }
     /// V19.2: de nieuwe-tab-pagina ligt over deze tab heen (YouTube laadt erachter).
-    @Published var showsNewTabPage = false
+    @Published var showsNewTabPage = false { didSet { holdPreviews() } }
 
     // MARK: V18 — tab-sync
     /// true = bij de eerste keer laden de video klaarzetten maar niet starten (tab van ander apparaat).
@@ -1718,7 +1718,17 @@ final class WebSession: NSObject, ObservableObject {
     /// V22.2: het webproces van deze tab is (op de achtergrond) afgesloten; herstellen zodra hij zichtbaar is.
     private(set) var needsProcessRecovery = false
     /// V22.2: deze tab is de zichtbare tab (gezet door de tabweergave).
-    var isVisibleTab = false
+    var isVisibleTab = false { didSet { inTabView = true; holdPreviews() } }
+    /// V34.3: YouTube's gedempte voorproefjes (startpagina, zoeken) alleen in een tab die je ziet. Ze telden niet als "spelen", dus een
+    /// tabwissel zette ze niet stil: een verborgen startpagina bleef beelden ophalen. Peek en losse vensters hebben geen tabweergave.
+    private var inTabView = false, sentHold = false
+    var holdsPreviews: Bool { showsNewTabPage || (inTabView && !isVisibleTab) }
+    private func holdPreviews(newPage: Bool = false) {
+        if newPage { sentHold = false }   // een verse pagina begint zonder rem
+        guard documentID != nil, holdsPreviews != sentHold else { return }
+        sentHold.toggle()
+        webView.evaluateJavaScript("window.JoeToepMedia?.holdPreviews(\(sentHold)); 0", completionHandler: nil)
+    }
     /// V22.2: tab wordt zichtbaar → applicationActive/leavingEpisode gelijkzetten met de echte
     /// app-status (een verborgen tab kreeg de activeer-meldingen mogelijk niet).
     func becameVisible() {
@@ -2891,7 +2901,7 @@ final class WebSession: NSObject, ObservableObject {
         guard !navigatingAway else { return }
         if event.name == .ready {
             documentID = event.documentID
-            configureBridge(); refreshQuality()
+            configureBridge(); holdPreviews(newPage: true); refreshQuality()
             if let resume = pendingResume {
                 pendingResume = nil
                 // V22.3: snel door tabs bladeren (⌃Tab) startte tabs die je alweer voorbij was; die speelden
