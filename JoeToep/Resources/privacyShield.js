@@ -57,7 +57,9 @@
   if (cfg.trackers) {
     // Domeinen die alleen dienen voor tracking/analytics/advertentiepixels (geen inhoud!).
     const blocked = /(^|\.)(google-analytics\.com|googletagmanager\.com|doubleclick\.net|facebook\.net|connect\.facebook\.net|hotjar\.com|clarity\.ms|scorecardresearch\.com|quantserve\.com|criteo\.(com|net)|taboola\.com|outbrain\.com|adnxs\.com|amazon-adsystem\.com|bat\.bing\.com|analytics\.tiktok\.com|snap\.licdn\.com|px\.ads\.linkedin\.com|mixpanel\.com|segment\.(io|com)|fullstory\.com|mouseflow\.com|newrelic\.com|nr-data\.net|chartbeat\.(com|net)|parsely\.com)$/i;
-    const isBlocked = src => { try { return blocked.test(new URL(src, location.href).hostname); } catch (_) { return false; } };
+    // V34.2: van hetzelfde adres als de Facebook-pixel komt ook "Inloggen met Facebook" (sdk.js). Die hoort te werken.
+    const login = url => url.hostname === "connect.facebook.net" && /^\/[a-z]{2}_[A-Z]{2}\/(sdk|all)\b/.test(url.pathname);
+    const isBlocked = src => { try { const url = new URL(src, location.href); return blocked.test(url.hostname) && !login(url); } catch (_) { return false; } };
     // Scripts en pixel-plaatjes die de pagina toevoegt, onderscheppen we vóór ze laden.
     // V34.1: op Node, waar deze functies horen. Ze stonden op Element, en dan ziet de pagina de eigen versie van de site niet
     // meer: YouTube vulde daardoor bijvoorbeeld de video's op een hashtag-pagina nooit in.

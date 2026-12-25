@@ -128,6 +128,17 @@ test('cookies: a banner inside a web component is refused too', async () => {
   await start(p); await p.advance(1000); assert.equal(refused, 1); p.clean();
 });
 
+// ── privacyShield: gewone sites blijven werken ─────────────────────────────────────────────────────────────
+const addScript = (p, src, how = 'appendChild') => { const s = p.d.createElement('script'); s.src = src; if (how === 'appendChild') p.d.head.appendChild(s); else p.d.head.insertBefore(s, p.d.head.firstChild); return s; };
+test('privacy: "Log in with Facebook" keeps working, the Facebook pixel does not', () => {
+  const p = page('', { scripts: ['privacyShield'] });
+  for (const src of ['https://connect.facebook.net/nl_NL/sdk.js#xfbml=1&version=v19.0', 'https://connect.facebook.net/en_US/all.js', 'https://connect.facebook.net/en_US/sdk/debug.js'])
+    assert.equal(addScript(p, src).isConnected, true, src);
+  for (const src of ['https://connect.facebook.net/en_US/fbevents.js', 'https://connect.facebook.net/signals/config/123', 'https://www.googletagmanager.com/gtag/js?id=G-1'])
+    assert.equal(addScript(p, src).isConnected, false, src);
+  p.clean();
+});
+
 (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
   let failed = 0;
