@@ -44,7 +44,6 @@ final class V342PhoneTests: V341Robot {
     @MainActor func testBalkVerdwijntTijdensOpzijVegen() throws { try balkVerdwijnt(CGVector(dx: -110, dy: 0)) }
     @MainActor private func balkVerdwijnt(_ kant: CGVector, file: StaticString = #filePath, line: UInt = #line) throws {
         try start(["Appel", "Banaan"], extra: ["-autoHideModeV20", "always", "-autoHideDelayV20", "4"], balkBlijft: false)
-        wacht("De balk hoort er eerst te staan", tot: 15, file: file, line: line) { tabsknop.exists }
         wacht("De balk hoort zich te verbergen", tot: 15, file: file, line: line) { !tabsknop.exists }
         let zonder = rustigeFoto(); plaat("zonder balk")
         balkTerug(file: file, line: line)

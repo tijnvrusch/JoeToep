@@ -3232,8 +3232,9 @@ final class WebSession: NSObject, ObservableObject {
     private func refreshNavigationState() {
         guard !isAsleep, !goingToSleep else { return }   // V33: een slapende tab houdt zijn adres
         canGoBack = webView.canGoBack; canGoForward = webView.canGoForward
-        let changed = currentURL != webView.url
-        currentURL = webView.url
+        let shown = !hasPage && webView.url?.absoluteString == "about:blank" ? nil : webView.url   // V34.2: zie didCommit
+        let changed = currentURL != shown
+        currentURL = shown
         if changed { updateSponsorBlock(); scheduleHistoryRecord(); playbackSession.reviewHold(isPlaybackPage: NavigationPolicy.isPlaybackPage(currentURL)) }
     }
     private func openExternally(_ url: URL) {
@@ -3378,7 +3379,13 @@ extension WebSession: WKNavigationDelegate {
         guard webView === self.webView else { return }
         defer { applySiteZoom() }      // V19.2: zoom per website
         processIsYouTube = webView.url?.host.map(NavigationPolicy.isYouTubeHost) ?? false   // V34.1
+        // V34.2: een adres dat een browser nooit mag openen (sommige poorten). Oudere WebKit (o.a. iPadOS 17) meldt dan geen fout maar
+        // zet er stilletjes een lege pagina neer; de tab bleef leeg zonder uitleg.
+        if !hasPage, webView.url?.absoluteString == "about:blank", let asked = lastRequestedURL, ["http", "https"].contains(asked.scheme ?? "") {
+            navigatingAway = false; explain(.failed("This address can’t be opened in a browser."), asked); return
+        }
         hasPage = true; problem = nil
+        isZapping = false   // V34.2: Zap hoort bij de pagina waar je hem aanzette; de balk bleef anders staan
         uncover(after: 0.35)           // V33: de eerste tekening volgt vlak na het vastleggen van de pagina
         navigatingAway = false
         fullscreenReturnTask?.cancel(); fullscreenReturnDeadline = nil

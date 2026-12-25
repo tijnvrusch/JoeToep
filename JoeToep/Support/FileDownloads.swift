@@ -18,6 +18,8 @@ struct FileDownload: Identifiable, Codable, Equatable {
     var bytes: Int64 = 0
     var error: String?
     var date = Date()
+    /// V34.2: uit een privétab: wel in de lijst zolang de app open is, nooit bewaard.
+    var isPrivate: Bool?
 }
 
 @MainActor
@@ -25,7 +27,7 @@ final class FileDownloads: NSObject, ObservableObject {
     static let shared = FileDownloads()
     private static let key = "fileDownloadsV29"
     @Published private(set) var items: [FileDownload] = []
-    private var active: [ObjectIdentifier: (download: WKDownload, id: UUID, watcher: NSKeyValueObservation?)] = [:]
+    private var active: [ObjectIdentifier: (download: WKDownload, id: UUID, isPrivate: Bool, watcher: NSKeyValueObservation?)] = [:]
     private weak var lastSession: WebSession?
 
     #if DEBUG
@@ -57,10 +59,10 @@ final class FileDownloads: NSObject, ObservableObject {
         for i in items.indices where items[i].state == .running { items[i].state = .failed; items[i].error = "Interrupted" }
         #if os(iOS)
         // De app-map krijgt op iOS na een update een nieuw pad: alleen de naam is blijvend.
-        for i in items.indices { items[i].path = Self.folder.appendingPathComponent((items[i].path as NSString).lastPathComponent).path }
+        for i in items.indices where !items[i].path.isEmpty { items[i].path = Self.folder.appendingPathComponent((items[i].path as NSString).lastPathComponent).path }
         #endif
     }
-    private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(Array(items.prefix(100))), forKey: Self.key) }
+    private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(Array(items.lazy.filter { $0.isPrivate != true }.prefix(100))), forKey: Self.key) }
 
     /// Nooit vanaf YouTube: beveiligde streams zijn geen gewone bestanden (WebSession kijkt ook naar de pagina zelf).
     static func allowed(_ url: URL?) -> Bool {
@@ -68,30 +70,36 @@ final class FileDownloads: NSObject, ObservableObject {
         return !["youtube.com", "youtu.be"].contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
-    func adopt(_ download: WKDownload, from session: WebSession?) {
+    /// `again`: een download die je opnieuw probeert; die houdt zijn plek in de lijst.
+    func adopt(_ download: WKDownload, from session: WebSession?, again: FileDownload? = nil) {
         lastSession = session
         download.delegate = self
-        active[ObjectIdentifier(download)] = (download, UUID(), nil)
+        active[ObjectIdentifier(download)] = (download, again?.id ?? UUID(), again.map { $0.isPrivate == true } ?? session?.isPrivate ?? false, nil)
     }
     func cancel(_ item: FileDownload) {
         guard let entry = active.first(where: { $0.value.id == item.id }) else { return }
         active[entry.key] = nil
         entry.value.download.cancel { _ in }
-        try? FileManager.default.removeItem(atPath: item.path)
+        Self.erase(item)
         items.removeAll { $0.id == item.id }; save()
     }
     /// Uit de lijst; op iPhone/iPad ook het bestand zelf, op de Mac blijft het in Downloads staan.
     func remove(_ item: FileDownload) {
         if item.state == .running { cancel(item); return }
         #if os(iOS)
-        try? FileManager.default.removeItem(atPath: item.path)
+        Self.erase(item)
         #endif
         items.removeAll { $0.id == item.id }; save()
     }
     func retry(_ item: FileDownload) {
         guard let url = item.source, let web = BrowserWorkspace.active?.selected.session.webView else { return }
-        items.removeAll { $0.id == item.id }; save()
-        web.startDownload(using: URLRequest(url: url)) { [weak self] in self?.adopt($0, from: BrowserWorkspace.active?.selected.session) }
+        // V34.2: in de lijst laten staan. Zonder verbinding begint hij niet eens, en dan was hij gewoon verdwenen.
+        if let i = items.firstIndex(where: { $0.id == item.id }) { items[i].state = .running; items[i].progress = 0; items[i].error = nil }
+        web.startDownload(using: URLRequest(url: url)) { [weak self] in self?.adopt($0, from: BrowserWorkspace.active?.selected.session, again: item) }
+    }
+    /// Alleen het bestand van deze download zelf (na een mislukking is er geen).
+    private static func erase(_ item: FileDownload) {
+        if !item.path.isEmpty { try? FileManager.default.removeItem(atPath: item.path) }
     }
     func fileExists(_ item: FileDownload) -> Bool { FileManager.default.fileExists(atPath: item.path) }
     var running: Int { items.filter { $0.state == .running }.count }
@@ -105,14 +113,16 @@ final class FileDownloads: NSObject, ObservableObject {
 extension FileDownloads: WKDownloadDelegate {
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
                   completionHandler: @escaping (URL?) -> Void) {
-        guard Self.allowed(response.url ?? download.originalRequest?.url), let id = active[ObjectIdentifier(download)]?.id else { completionHandler(nil); return }
+        guard Self.allowed(response.url ?? download.originalRequest?.url), let id = active[ObjectIdentifier(download)]?.id,
+              let isPrivate = active[ObjectIdentifier(download)]?.isPrivate else { completionHandler(nil); return }
         let taken = Set(items.filter { $0.state == .running }.map(\.path))
         let name = FileNames.unique(suggestedFilename) { candidate in
             let path = Self.folder.appendingPathComponent(candidate).path
             return taken.contains(path) || FileManager.default.fileExists(atPath: path)
         }
         let target = Self.folder.appendingPathComponent(name)
-        items.insert(FileDownload(id: id, name: name, source: download.originalRequest?.url, path: target.path, bytes: max(0, response.expectedContentLength)), at: 0)
+        items.removeAll { $0.id == id }   // opnieuw geprobeerd
+        items.insert(FileDownload(id: id, name: name, source: download.originalRequest?.url, path: target.path, bytes: max(0, response.expectedContentLength), isPrivate: isPrivate ? true : nil), at: 0)
         // Voortgang hooguit per hele procent doorgeven: een snelle download laat de interface zo met rust.
         active[ObjectIdentifier(download)]?.watcher = download.progress.observe(\.fractionCompleted) { [weak self, weak download] progress, _ in
             let fraction = progress.fractionCompleted
@@ -143,7 +153,9 @@ extension FileDownloads: WKDownloadDelegate {
     }
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         guard active[ObjectIdentifier(download)] != nil else { return }   // zelf geannuleerd
-        update(download) { $0.state = .failed; $0.error = error.localizedDescription }
+        // V34.2: een half bestand is onbruikbaar en bleef in je map Downloads staan. Zonder pad kan het later ook nooit een ander
+        // bestand met dezelfde naam wissen.
+        update(download) { $0.state = .failed; $0.error = error.localizedDescription; Self.erase($0); $0.path = "" }
         active[ObjectIdentifier(download)] = nil; save()
         lastSession?.showNotice(.information, "Download failed", error.localizedDescription)
     }

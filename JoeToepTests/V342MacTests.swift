@@ -316,7 +316,7 @@ final class V342MacBrowsingTests: V342MacCase {
     func testFindOnPage() async throws {
         let server = try MacPages(); defer { server.stop() }
         let (_, _, s) = await page(server)
-        _ = await js(s, "document.body.innerHTML='<p id=a>Kat kat KAT</p><p id=t>İİİİ İstanbul kat</p><p id=q>zeg \"hoi\" \\\\ </scr'+'ipt> 100% (a+b)</p><p style=\"display:none\">kat</p>';1")
+        _ = await js(s, "document.body.innerHTML='<p id=a>Kat kat KAT</p><p id=t>İİİİ İstanbul kat</p><p id=q>zeg \"hoi\" \\\\ &lt;/scr'+'ipt&gt; 100% (a+b)</p><p style=\"display:none\">kat</p>';1")
         let before = await js(s, "document.body.textContent") as? String
         var f = await find(s, "kat"); XCTAssertEqual(f, .init(count: 4, index: 1), "ook na Turkse letters, en niet in verborgen tekst")
         let marked = await js(s, "[...document.querySelectorAll('mark')].map(m=>m.textContent).join()") as? String

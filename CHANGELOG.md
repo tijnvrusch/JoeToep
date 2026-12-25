@@ -1,3 +1,56 @@
+# 34.2.0 (61)
+
+Een versie zonder nieuwe knoppen: de hele app is nagelopen met honderden nieuwe tests, en alles wat fout ging is opgelost. Elke fout hieronder is eerst nagemaakt in een test en daarna verholpen.
+
+**YouTube en video**
+- Na "terug" binnen YouTube luisterde de app niet meer naar de video: geen volledig scherm, geen beeld-in-beeld bij een tabwissel en geen bewaarde plek, tot je vernieuwde. Oorzaak: de app dacht dat de pagina nog aan het vertrekken was.
+- "Vernieuwen" kon je terugbrengen naar een video die je eerder keek, terwijl je allang op een andere pagina was.
+- Video's op andere sites (Vimeo, Twitch) gaan bij een tabwissel nu ook door in beeld-in-beeld. Ze pauzeerden altijd. Lukt beeld-in-beeld niet, dan pauzeert de video.
+- De slaaptimer stopt nu alles. Een video op een andere site dan YouTube speelde door.
+- Pauze en afspelen in het mediapaneel werken ook als de video in beeld-in-beeld of in een verborgen tab staat.
+- Een nieuwe tab kon "Audio Only" erven van een tab die je net gesloten had; de video bleef dan zwart.
+- AirPods uitdoen pauzeert ook nadat YouTube van video-element wisselde, en het geluid valt daarna niet meer weg in beeld-in-beeld.
+- De A–B-herhaling gaat niet meer mee naar de volgende video, en "Set A" bij een livestream laat de app niet meer crashen.
+- Een sponsorstuk tot aan het einde van de video springt niet meer eindeloos heen en weer, en het geluid komt na een gedempt stuk altijd terug.
+
+**Privétabs**
+- De titel van een privévideo stond op de widget en de Apple Watch. Nu niet meer.
+- Een link uit een privétab die je in een nieuw venster opent, blijft privé.
+- Zoomen in een privétab bewaart de naam van de site niet meer. "Alles wissen" ruimt ook de bewaarde zoomstanden op.
+
+**Tabs, Spaces en vensters**
+- Met twee vensters open verdwenen tabgroepen en de lijst Recently Closed uit het andere venster.
+- Een slapende tab negeerde nieuwe adressen en opdrachten van een ander apparaat; hij opende dan gewoon de oude pagina.
+- Sloot je je laatste gewone tab terwijl er nog een privétab open stond, dan kwam hij na een herstart terug.
+- "Terug" in een tab die je uit een andere tab opende, brengt je nu altijd naar die tab.
+- Laadde een pagina niet terwijl JoeToep op de achtergrond stond, dan bleef de tab zwart. Hij probeert het nu opnieuw zodra je terugkomt.
+- "Clear" sluit niet meer het tweede paneel van Split View, en opgeruimde dubbele tabs zijn nooit privétabs.
+- Iets openen vanuit een vastgezette tab bracht je soms ineens naar een andere Space. Je blijft nu waar je bent.
+- Tabs die verlopen terwijl de app dicht is, staan nu bij Recently Closed.
+- Mac: ⌘W sluit eerst Peek en dan pas de tab eronder, en ⌥⌘W sluit weer de andere tabs in plaats van al je vensters.
+
+**iPhone**
+- Verdwijnt de balk terwijl je de pagina vasthoudt, dan bleef de pagina verkleind of half opzij staan. Hij gaat nu terug naar zijn plek.
+- Vang je de pagina halverwege een vlucht, dan ziet dat er net zo uit als gewoon slepen.
+- De nieuwe-tab-pagina was breder dan het scherm; de rij knoppen past nu.
+
+**Zoeken en adressen**
+- Zoeken op "C++", "R&B" of "AC/DC" zocht maar op een deel. Nu op alles.
+- Een adres met een poort, localhost of een IP-adres opent meteen, en een mailadres is geen website meer.
+- Volgcodes weghalen verandert de rest van een link niet meer: bevestigingslinks uit mails, downloadlinks en forumpagina's werken weer. Bladwijzers en synchronisatie houden zulke adressen ook heel.
+- Zoeken op een pagina laat de pagina daarna precies zoals hij was, en vindt ook tekst die de site zelf al markeerde.
+
+**Sites**
+- Cookies weigeren klikt nooit meer op "Afwijzen" bij een betaling of inlogverzoek.
+- "Inloggen met Facebook" werkt weer op andere sites, ook met het blokkeren van volgers aan.
+- Een eigen Boost kan een tab niet meer laten vastlopen.
+
+**Opslag**
+- Eén onleesbaar onderdeel kostte je al je tabs, Spaces, Boosts, notities of regels. Nu raak je hooguit dat ene kwijt.
+- Een bladwijzer die je vlak voor het afsluiten maakt, wordt altijd bewaard.
+- Downloads met een lange naam vol accenten of emoji mislukken niet meer.
+- Een kapot bericht van een ander apparaat kan de app niet meer laten crashen.
+
 # 34.1.0 (60)
 
 **Laadbalk zo vloeiend als in Safari (iPhone)**
