@@ -130,11 +130,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { deel: basis, tests: "-only-testing:JoeToepUITests/V29PhoneTests" }
+          # V34.4: de drie langste van "menu" lopen hier mee, dan blijven beide delen ruim binnen de tijd.
+          - { deel: basis, tests: "-only-testing:JoeToepUITests/V29PhoneTests -only-testing:JoeToepUITests/V344PhoneTests/testInstellingenPassenBijDeIPhone -only-testing:JoeToepUITests/V344PhoneTests/testZoekenInInstellingenVindtAlleenIPhoneDingen -only-testing:JoeToepUITests/V344PhoneTests/testVastzettenDempenEnWebsitesoort" }
           - { deel: tabs, tests: "-only-testing:JoeToepUITests/V341PhoneTests -only-testing:JoeToepUITests/V342PhoneTests" }
           - { deel: lezen, tests: "-only-testing:JoeToepUITests/V343PhoneTests" }
           - { deel: media, tests: "-only-testing:JoeToepUITests/V342MediaTests" }
-          - { deel: menu, tests: "-only-testing:JoeToepUITests/V344PhoneTests" }
+          - { deel: menu, tests: "-only-testing:JoeToepUITests/V344PhoneTests -skip-testing:JoeToepUITests/V344PhoneTests/testInstellingenPassenBijDeIPhone -skip-testing:JoeToepUITests/V344PhoneTests/testZoekenInInstellingenVindtAlleenIPhoneDingen -skip-testing:JoeToepUITests/V344PhoneTests/testVastzettenDempenEnWebsitesoort" }
     steps:
       - uses: actions/checkout@v4
       - name: Nieuwste Xcode kiezen
