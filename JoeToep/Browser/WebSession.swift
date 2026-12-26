@@ -3693,7 +3693,7 @@ extension WebSession: WKUIDelegate {
             let background = UIAction(title: "Open in New Tab", image: UIImage(systemName: "plus.square")) { _ in
                 self?.onOpenInNewTab?(url, false)
             }
-            let copy = UIAction(title: BrowserAction.copyLink.menuTitle, image: UIImage(systemName: BrowserAction.copyLink.symbol)) { _ in UIPasteboard.general.url = url }
+            let copy = UIAction(title: BrowserAction.copyLink.menuTitle, image: UIImage(systemName: BrowserAction.copyLink.symbol)) { _ in self?.copyLink(url) }
             let later = UIAction(title: BrowserAction.saveForLater.menuTitle, image: UIImage(systemName: BrowserAction.saveForLater.symbol)) { _ in self?.saveLinkForLater(url) }   // V34.3
             // V26: Peek — de link in een zwevend voorbeeld boven deze pagina.
             let peek = UIAction(title: "Open in Peek", image: UIImage(systemName: "eye")) { _ in self?.onPeek?(url) }

@@ -78,7 +78,7 @@ extension BrowserAction {
         case .share: break   // een deelknop is een `ShareLink`; zie `ActionButton`
         case .copyLink:
             guard let url = s.shownURL else { return }
-            Clipboard.copy(url); s.showNotice(.success, "Link copied", url.host ?? url.absoluteString)
+            s.copyLink(url)
         case .copyMarkdown: ws.copyMarkdown(tab)
         case .copyScreenshot: s.copyScreenshot()
         case .savePDF:
@@ -136,6 +136,11 @@ extension BrowserAction {
 
     /// Naam en symbool voor in een menu.
     func label(_ context: ActionContext = ActionContext()) -> some View { Label(title(context), systemImage: symbol(context)) }
+}
+
+extension WebSession {
+    /// Kopieert een adres en zegt dat het gelukt is, waar je het ook koos.
+    func copyLink(_ url: URL) { Clipboard.copy(url); showNotice(.success, "Link copied", url.host ?? url.absoluteString) }
 }
 
 extension BrowserWorkspace {

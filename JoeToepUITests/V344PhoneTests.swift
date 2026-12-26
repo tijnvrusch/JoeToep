@@ -111,8 +111,26 @@ final class V344PhoneTests: V341Robot {
             if bewijs != "Done" { for _ in 0..<4 where !app.buttons[bewijs].exists { app.swipeUp() }; XCTAssertTrue(app.buttons[bewijs].exists, naam) }
             plaat("paneel " + naam); app.buttons["Done"].firstMatch.tap(); wacht("\(naam) hoort te sluiten") { !app.buttons["Done"].firstMatch.exists }
         }
-        menu("Rename Tab…"); let veld = app.textFields["rename.field"]; XCTAssertTrue(veld.waitForExistence(timeout: 8)); veld.tap(); veld.typeText(" pie"); app.buttons["rename.save"].tap()
-        overzicht(); wacht("De nieuwe naam staat in het overzicht") { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'pie'")).firstMatch.exists }
+    }
+    /// Hernoemen sluit altijd: met de knop, met Return, en ook als je meteen doortikt terwijl de kaart nog wegglijdt.
+    @MainActor private func hernoem(_ erbij: String, metReturn: Bool = false, daarna: () -> Void = {}) {
+        menu("Rename Tab…"); let veld = app.textFields["rename.field"].firstMatch, knop = app.buttons["rename.save"].firstMatch; XCTAssertTrue(veld.waitForExistence(timeout: 8)); veld.tap(); veld.typeText(erbij)
+        // De kaart schuift met het toetsenbord mee, en dat komt soms in twee stappen omhoog; pas tikken als alles er staat en de knop stilstaat.
+        var vorige = CGRect.zero, gelijk = 0
+        wacht("De kaart staat stil", tot: 15) { let nu = knop.frame; gelijk = nu == vorige ? gelijk + 1 : 0; vorige = nu; usleep(300_000); return gelijk >= 4 }
+        if metReturn { veld.typeText("\n") } else { knop.tap() }
+        daarna(); wacht("De kaart hoort dicht te gaan", tot: 6) { !veld.exists }
+    }
+    @MainActor private func heet(_ naam: String) {
+        wacht("Terug op de pagina") { scherm() == .pagina }; overzicht(); wacht("“\(naam)” staat in het overzicht") { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", naam)).firstMatch.exists }
+    }
+    @MainActor func testHernoemenMetDeKnop() throws { try start(["Appel", "Banaan"]); hernoem(" pie"); heet("Appel pie") }
+    @MainActor func testHernoemenMetReturn() throws { try start(["Appel", "Banaan"]); hernoem(" pie", metReturn: true); heet("Appel pie") }
+    @MainActor func testHernoemenEnMeteenDoortikken() throws {
+        // Naast de kop van de pagina (geen link), niet onderin: daar zit dan nog de microfoontoets, en dan houdt iOS de kaart open om te dicteren.
+        try start(["Appel", "Banaan"]); let punt = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.11))
+        hernoem(" pie") { punt.tap() }; XCTAssertEqual(rust("Na de eerste keer").rawValue, Scherm.pagina.rawValue)
+        hernoem("9") { punt.tap(); punt.tap() }; heet("9")
     }
     @MainActor func testTabregels() throws {
         try start(["Appel", "Banaan", "Citroen"])

@@ -111,7 +111,7 @@ struct TabMenu: View {
         }
         if let url = tab.currentURL {
             Section {
-                Button { Clipboard.copy(url) } label: { BrowserAction.copyLink.label() }
+                Button { workspace.selected.session.copyLink(url) } label: { BrowserAction.copyLink.label() }
                 Button { workspace.copyMarkdown(tab) } label: { BrowserAction.copyMarkdown.label() }
                 ShareLink(item: url) { BrowserAction.share.label() }
             }
