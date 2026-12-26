@@ -287,7 +287,7 @@ struct HandoffSettingsSection: View {
             if autoResume {
                 Text("Open JoeToep on your iPhone while the Mac plays (or the other way round): the video continues here right away at the same moment, and the other device pauses and sends its exact time so both line up to a fraction of a second.")
             } else {
-                Text("Off: this device never takes over by itself and doesn't hand its video over when you put it away. Use Continue here / Play here (widget, Live Activity, overlay, Watch or ⌘K) to move a video to this device. Set this on each device.")
+                Text("Off: this device never takes over by itself and doesn't hand its video over when you put it away. Use Continue here / Play here (widget, Live Activity, overlay, Watch or the search bar) to move a video to this device. Set this on each device.")
             }
         }
     }
@@ -326,7 +326,7 @@ struct SidebarAndCommandBarSettings: View {
 
     var body: some View {
         Form {
-            TabAudioIconSettings()
+            if !ChromeAutoHide.singleBar { TabAudioIconSettings() }   // V34.4: dat icoon zit in de tabbalk en de zijbalk; de iPhone-balk heeft die niet
             if sidebarAvailable {
                 Section {
                     Picker("Tabs", selection: $sidebar) {
@@ -373,7 +373,7 @@ struct SidebarAndCommandBarSettings: View {
                     Slider(value: $tint, in: 0...0.5, step: 0.02)
                 }
             } header: { Text("Search bar") } footer: {
-                Text("Type “youtube”, “spotify”, “twitch”, “sc” (SoundCloud) … and press Tab: what you type next is searched there. Without a platform JoeToep searches YouTube (or what you pick above). Search suggestions send what you type to Google/YouTube or DuckDuckGo, without cookies and never in private tabs.")
+                Text("Type “youtube”, “spotify”, “twitch”, “sc” (SoundCloud) … and " + (V28Settings.phone ? "pick the platform" : "press Tab") + ": what you type next is searched there. Without a platform JoeToep searches YouTube (or what you pick above). Search suggestions send what you type to Google/YouTube or DuckDuckGo, without cookies and never in private tabs.")
             }
         }
         .formStyle(.grouped)

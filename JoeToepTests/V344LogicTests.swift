@@ -164,6 +164,12 @@ final class V344LogicTests: XCTestCase {
             XCTAssertFalse(on.isEmpty, t); XCTAssertEqual(on.count == 3, t == "Spaces", t)
         }
     }
+    func testPhoneTextsNameNothingAPhoneLacks() {
+        for (title, text) in SettingDevices.phoneTexts {
+            XCTAssertTrue(SettingDevices.isOffered(title, on: .phone), title)
+            for word in ["⌘", "⌃", "⌥", "⇧", "Ctrl", "sidebar", "Split View", "Mac", "click", "Esc"] { XCTAssertFalse(text.contains(word), "\(title): \(word)") }
+        }
+    }
     /// Wat in de instellingen ontbreekt, ontbreekt ook in de menu's, en andersom.
     func testSettingsAndMenusAgreeOnThePhone() {
         var c = everything; c.device = .phone; c.splitEnabled = false; c.hasSidebar = false

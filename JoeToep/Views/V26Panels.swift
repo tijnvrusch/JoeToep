@@ -409,7 +409,7 @@ struct V26Settings: View {
                     }
                 }
             } header: { Text("Boosts") } footer: {
-                Text("Change any website for good: hide parts of it (Zap), quick fixes such as hiding comments or end screens, another font, a colour filter or your own CSS. Open with ⌘⌥B or the ⋯ menu.")
+                Text("Change any website for good: hide parts of it (Zap), quick fixes such as hiding comments or end screens, another font, a colour filter or your own CSS. Open with \(phone ? "" : "⌘⌥B or ")the ⋯ menu.")
             }
             Section {
                 SettingToggle("Page assistant", isOn: $assistantEnabled)

@@ -4,7 +4,7 @@
 import SwiftUI
 
 enum SettingHelp {
-    static func text(for title: String) -> String? { texts[title] ?? v26Texts[title] }
+    static func text(for title: String) -> String? { (ActionContext.Device.current == .phone ? SettingDevices.phoneTexts[title] : nil) ?? texts[title] ?? v26Texts[title] }
 
     static let texts: [String: String] = [
         // Appearance
@@ -33,7 +33,7 @@ enum SettingHelp {
         "Show tab icons": "Shows the site icon in each tab.",
         "Close inactive tabs after": "Tabs you haven't opened for this long are closed automatically.",
         "Open new tabs next to the current tab": "New tabs appear right of the current one instead of at the end.",
-        "Show new tabs immediately (middle-click, Open in New Tab)": "Jumps to a link opened in a new tab straight away.",
+        "Show new tabs immediately": "Jumps to a link opened in a new tab straight away.",
         "Back on the first page closes the tab": "Going back when there is nothing to go back to closes the tab (like on Android).",
         "Summarise video titles in tabs": "Shortens long video titles to a few words so tabs stay readable.",
         "Length": "How short the tab summaries are.",
@@ -276,7 +276,7 @@ extension SettingHelp {
         "Show tab icons": "Appearance",
         "Close inactive tabs after": "Tabs",
         "Open new tabs next to the current tab": "Tabs",
-        "Show new tabs immediately (middle-click, Open in New Tab)": "General",
+        "Show new tabs immediately": "General",
         "Back on the first page closes the tab": "General",
         "Summarise video titles in tabs": "Tabs",
         "Length": "Tabs",
@@ -378,6 +378,7 @@ extension SettingHelp {
             #if os(iOS)
             if title == "What to hide", PhoneLayout.simple { return nil }   // de iPhone heeft maar één balk
             #endif
+            let help = device == .phone ? SettingDevices.phoneTexts[title] ?? help : help
             let hay = (title + " " + help).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             guard words.allSatisfy({ hay.contains($0) }) else { return nil }
             return (title, help, pages[title] ?? v20Pages[title] ?? (v29Texts[title] != nil ? v29Page : v28Texts[title] != nil ? v28Page : v27Texts[title] != nil ? v27Page : v26Texts[title] != nil ? v26Page : "Playback & Picture in Picture"))

@@ -13,6 +13,8 @@ final class WebSession: NSObject, ObservableObject {
     @Published private(set) var canGoBack = false
     @Published private(set) var canGoForward = false
     @Published private(set) var isPlaying = false
+    /// V34.4: deze pagina speelde iets met geluid. Ook buiten YouTube (linkBridge.js), dan staan de mediafuncties in het menu.
+    @Published private(set) var siteMedia = false
     #if DEBUG
     func simulatePlayingForTests(_ on: Bool) { isPlaying = on }
     #endif
@@ -3339,6 +3341,10 @@ extension WebSession: WKScriptMessageHandler {
                 else if event == "readerTap", let i = body["index"] as? Int, ReaderVoice.shared.reads(self) { ReaderVoice.shared.jump(to: i) }
                 return
             }
+            if let body = message.body as? [String: Any], body["event"] as? String == "siteMedia" {   // V34.4
+                if message.frameInfo.isMainFrame, !siteMedia { siteMedia = true }
+                return
+            }
             guard let body = message.body as? [String: Any], let raw = body["url"] as? String, raw.count < 4000,
                   let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
                 contextLink = nil; return
@@ -3463,6 +3469,7 @@ extension WebSession: WKNavigationDelegate {
         hasPage = true; problem = nil
         readerDidClose()    // V34.3: hier, niet bij didFinish: wie hem al tijdens het laden opende, raakte de knoppen kwijt
         rateRequest += 1; rateAskedAt = .distantPast; confirmedRate = 1; if playbackRate != 1 { playbackRate = 1 }   // V34.3.1: een nieuwe pagina begint gewoon; YouTube meldt zelf als het anders is
+        if siteMedia { siteMedia = false }   // V34.4: hoort bij de vorige pagina
         isZapping = false   // V34.2: Zap hoort bij de pagina waar je hem aanzette; de balk bleef anders staan
         uncover(after: 0.35)           // V33: de eerste tekening volgt vlak na het vastleggen van de pagina
         navigatingAway = false

@@ -25,7 +25,7 @@ extension ActionContext {
         device = .current
         hasPage = s.hasPage && !s.showsNewTabPage
         hasAddress = ["http", "https"].contains(address?.scheme?.lowercased() ?? "") && !s.showsNewTabPage
-        hasMedia = s.isPlaying || s.isInPictureInPicture || NavigationPolicy.isPlaybackPage(s.currentURL)
+        hasMedia = s.isPlaying || s.siteMedia || s.isInPictureInPicture || NavigationPolicy.isPlaybackPage(s.currentURL)
         canBoost = s.boostSite != nil && !s.showsNewTabPage
         canGoBack = s.canGoBack; canGoForward = s.canGoForward
         tabs = ws.visibleTabs.count; closedTabs = ws.closedTabs.count; spaces = ws.spaces.count

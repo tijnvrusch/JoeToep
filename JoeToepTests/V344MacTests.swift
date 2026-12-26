@@ -162,6 +162,21 @@ final class V344MacTests: V342MacCase {
         XCTAssertEqual(SpotifyCoordinator.shared.sleepEnds!.timeIntervalSinceNow, 1_800, accuracy: 5)
         BrowserAction.sleepTimer.run(ws); XCTAssertNil(SpotifyCoordinator.shared.sleepEnds); XCTAssertEqual(s.notice?.title, "Sleep timer cancelled")
     }
+    /// Op een gewone site verschijnt het kopje Media zodra er iets met geluid speelt, en is het weg op de volgende pagina.
+    func testMediaHeadingAppearsOnAnySite() async throws {
+        let ws = try await loaded(), s = ws.selected.session
+        XCTAssertFalse(ActionContext(ws).hasMedia)
+        _ = await js(s, "{const a=document.createElement('audio');document.body.append(a);a.muted=true;Object.defineProperty(a,'paused',{value:false});a.dispatchEvent(new Event('playing'));1}")
+        try await Task.sleep(for: .milliseconds(400)); XCTAssertFalse(s.siteMedia, "een pagina kan dit niet namaken vanuit zijn eigen wereld")
+        let film = Bundle(for: Self.self).url(forResource: "StilleFilmV3431", withExtension: "mp4").flatMap { try? Data(contentsOf: $0) } ?? Data()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 4, height: 4), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.ignoresMouseEvents = true; window.level = .statusBar; window.isExcludedFromWindowsMenu = true
+        window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 4, height: 4)); window.contentView?.addSubview(s.webView); window.orderFrontRegardless(); defer { window.contentView = nil; window.close() }
+        _ = await js(s, "document.body.innerHTML='<video id=v loop></video>';v.src=URL.createObjectURL(new Blob([Uint8Array.from(atob('\(film.base64EncodedString())'),c=>c.charCodeAt(0))],{type:'video/mp4'}));v.play().catch(()=>{});1")
+        await until(45, "de film speelt en het menu weet het") { ActionContext(ws).hasMedia }
+        s.load(s.currentURL!.deletingLastPathComponent().appendingPathComponent("twee")); await until(20, "andere pagina") { s.currentURL?.path == "/twee" && !s.isLoading }
+        XCTAssertFalse(ActionContext(ws).hasMedia)
+    }
     func testLayoutFunctions() async throws {
         let ws = try await loaded()
         BrowserAction.splitView.run(ws); XCTAssertNotNil(ws.split); XCTAssertEqual(title(.splitView, ws), "Close Split View")
@@ -206,6 +221,7 @@ final class V344MacTests: V342MacCase {
         XCTAssertEqual(mac.subtracting(special), pad.subtracting(special)); XCTAssertEqual(mac.subtracting(special), phone.subtracting(special))
         XCTAssertEqual(special.subtracting(mac.union(pad).union(phone)), [], "bestaat niet in de instellingen")
         XCTAssertGreaterThan(phone.count, 120)
+        XCTAssertEqual(Set(SettingDevices.phoneTexts.keys).subtracting(phone), [], "uitleg voor een instelling die er niet is")
     }
 
     // MARK: Zoekbalk, ⋯-menu en snelle acties

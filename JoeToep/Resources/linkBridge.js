@@ -65,6 +65,17 @@
     }
     return best;
   };
+  // V34.4: speelt deze pagina iets met geluid, dan horen Picture in Picture, herhalen enzovoort in het menu te staan. Van YouTube wist
+  // JoeToep dat al, van andere sites niet. Eén bericht per pagina is genoeg; stille achtergrondfilmpjes tellen niet mee.
+  if (window === window.top) {
+    let told = false;
+    const heard = e => {
+      const m = e.target;
+      if (told || !/^(VIDEO|AUDIO)$/.test(m?.tagName || '') || m.paused || m.muted || m.volume === 0) return;
+      told = true; post({ event: 'siteMedia' });
+    };
+    for (const name of ['playing', 'volumechange', 'timeupdate']) document.addEventListener(name, heard, true);
+  }
   // Zet een vlaggetje zodat een volgende keer dat dit script per ongeluk wordt geladen
   // (regel hierboven bij "if (window.JoeToepLinks) return") niets dubbel gebeurt.
   window.JoeToepLinks = true;

@@ -102,7 +102,7 @@ struct SettingsView: View {
                     link("Menu bar & buttons", "menubar.rectangle", .teal, "Which buttons you see, size, hold actions") {
                         LayoutSettings(settings: settings)
                     }
-                    link("Tabs & search bar", "sidebar.left", .indigo, V28Settings.phone ? "Sound icon, Liquid Glass, search bar and suggestions" : "Vertical tabs, groups, pinned tabs, ⌘T search bar") { SidebarAndCommandBarSettings() }
+                    link("Tabs & search bar", "sidebar.left", .indigo, V28Settings.phone ? "Liquid Glass, search bar and suggestions" : "Vertical tabs, groups, pinned tabs, ⌘T search bar") { SidebarAndCommandBarSettings() }
                     link("Auto-hide bars", "rectangle.expand.vertical", .mint, V28Settings.phone ? "Hide the bar while you watch" : "Hide tabs and buttons automatically") { AutoHideSettings() }
                     // V26: Arc/Dia-functies.
                     link(SettingHelp.v26Page, "square.stack.3d.up.fill", .purple, V28Settings.phone ? "Spaces, Peek, Boosts and the page assistant" : "Spaces, Split View, Peek, Boosts and the page assistant") { V26Settings() }
@@ -475,7 +475,7 @@ private struct TabSettings: View {
                 SettingPicker("Close inactive tabs after", selection: $settings.tabLifetime) {
                     ForEach(TabLifetime.allCases) { Text($0.title).tag($0) }
                 }
-                detail("Tabs you have not opened or played for this long close automatically in the background. Pinned tabs, the current tab, a playing tab and PiP are never closed. Closed tabs can be reopened (⌘⇧T or the + menu).")
+                detail("Tabs you have not opened or played for this long close automatically in the background. Pinned tabs, the current tab, a playing tab and PiP are never closed. Closed tabs can be reopened (" + (V28Settings.phone ? "hold the + button" : "⌘⇧T or the + menu") + ").")
             }
             SleepSettingsSection()   // V33
             Section("Opening") {
@@ -483,7 +483,8 @@ private struct TabSettings: View {
                 SettingPicker("New tab page", selection: $settings.startPage) {
                     ForEach(StartPage.allCases) { Text($0.title).tag($0) }
                 }
-                detail("Tap the selected tab to type a web address or search. Long-press (iPhone/iPad) or right-click (Mac) a video or link for “Open in New Tab and Switch” and “Open in New Tab”. Right-click / long-press a tab to pin it.")
+                detail(V28Settings.phone ? "Hold a video or link for “Open in New Tab and Switch” and “Open in New Tab”. Hold a tab in the overview to pin it."
+                       : "Tap the selected tab to type a web address or search. Long-press (iPhone/iPad) or right-click (Mac) a video or link for “Open in New Tab and Switch” and “Open in New Tab”. Right-click / long-press a tab to pin it.")
             }
         }
     }
@@ -552,7 +553,8 @@ private struct PlaybackSettings: View {
                 SettingToggle("Preview thumbnail while scrubbing", isOn: $settings.scrubThumbnail)
                     .disabled(!settings.showControlsWhileScrubbing)
                 SettingToggle("Show YouTube controls for arrow keys", isOn: $settings.arrowKeysShowControls)
-                detail("Fullscreen: swipe sideways with two fingers (or Mac Mouse Fix) to scrub, up/down for volume. Arrow keys: ←/→ 5 s, ⌥ 30 s, ⌥⌘ 60 s; ↑/↓ five volume steps.")
+                detail(V28Settings.phone ? "Fullscreen: swipe sideways to scrub, up or down for volume."
+                       : "Fullscreen: swipe sideways with two fingers (or Mac Mouse Fix) to scrub, up/down for volume. Arrow keys: ←/→ 5 s, ⌥ 30 s, ⌥⌘ 60 s; ↑/↓ five volume steps.")
             }
             #if os(macOS)
             if advancedMode { AdvancedGestureSettings() }
@@ -581,7 +583,7 @@ private struct PlaybackSettings: View {
                 Stepper(value: $settings.speedStepLarge, in: 0.1...2, step: 0.1) {
                     SettingLabel(title: String(format: "Large step: %.2f×", settings.speedStepLarge))
                 }
-                detail("− and + in the menu bar use the small step; tap the speed for all steps, a slider and presets. Mac: ⌥, / ⌥. small · ⌥⇧ medium · ⌃⌥ large · ⌥0 back to 1×.")
+                detail("− and + in the menu bar use the small step; tap the speed for all steps, a slider and presets." + (V28Settings.phone ? "" : " Keyboard: ⌥, / ⌥. small · ⌥⇧ medium · ⌃⌥ large · ⌥0 back to 1×."))
             }
             Section("Watching") {
                 SettingToggle("Theater mode (full width)", isOn: $settings.theaterMode)
@@ -849,7 +851,7 @@ private struct BrowserSettings: View {
                 SettingToggle("Open other websites in JoeToep", isOn: $settings.openWebLinksInApp)
                 // V17: navigatie-gedrag.
                 SettingToggle("Back on the first page closes the tab", isOn: $settings.backClosesTab)
-                SettingToggle("Show new tabs immediately (middle-click, Open in New Tab)", isOn: $settings.switchToNewTabs)
+                SettingToggle("Show new tabs immediately", isOn: $settings.switchToNewTabs)
                 SettingPicker("Address bar searches with", selection: $settings.searchEngine) {
                     ForEach(SearchEngine.allCases) { Text($0.title).tag($0) }
                 }
@@ -863,7 +865,7 @@ private struct BrowserSettings: View {
                     .disabled(library.history.isEmpty)
                 Button("Clear website data…", role: .destructive) { confirmClear = true }
                     .accessibilityIdentifier("settings.clearData")
-                detail("Private tabs (⌘⇧N, or the + menu) keep no history, cookies or cache and are not restored after a restart.")
+                detail("Private tabs (" + (V28Settings.phone ? "in the + menu" : "⌘⇧N, or the + menu") + ") keep no history, cookies or cache and are not restored after a restart.")
             }
         }
     }
@@ -897,7 +899,7 @@ private struct LayoutSettings: View {
                 SettingPicker("Menu bar buttons", selection: $settings.toolbarDensity) {
                     ForEach(ToolbarDensity.allCases) { Text($0.title).tag($0) }
                 }
-                detail("Eight sizes. Cozy, Medium and Roomy sit just below Large. Hold or middle-click Home, Subscriptions or Library to open them in a new tab; hold Refresh to force-refresh the player. Settings stays reachable with ⌘, and the ⋯ menu when its button is hidden.")
+                detail("Eight sizes. Cozy, Medium and Roomy sit just below Large. Hold Home, Subscriptions or Library to open them in a new tab; hold Refresh to force-refresh the player. Settings stays reachable in the ⋯ menu when its button is hidden.")
             }
             Section("Layout") {
                 Menu {
