@@ -123,6 +123,8 @@ final class WebSession: NSObject, ObservableObject {
     private var positionTask: Task<Void, Never>?
     private var reconcileTask: Task<Void, Never>?
     private var sawLandscapeWhileFullscreen = false
+    private var rotationFullscreenAt: Date?   // V34.4: wanneer kantelen fullscreen opende
+    private var portraitExitTask: Task<Void, Never>?
     #if os(iOS)
     /// V26: "landscape = fullscreen" mag pas weer nadat de telefoon na een fullscreen-sessie één keer
     /// rechtop is geweest. Veeg je liggend omlaag uit fullscreen, dan bleef de telefoon "landscape" en
@@ -702,8 +704,16 @@ final class WebSession: NSObject, ObservableObject {
             recordLifecycle("portrait: leave fullscreen, keep playing")
             suppressExitPiP = true
             webView.evaluateJavaScript("window.JoeToepMedia?.exitFullscreenKeepPlaying()", completionHandler: nil)
+            confirmPortraitExit(opening: false)
             return
         }
+        // V34.4: rechtop gezet terwijl fullscreen nog aan het openen was: sluiten zodra hij open is.
+        if orientation == .portrait, !isFullscreen, sawLandscapeWhileFullscreen, settings.exitFullscreenOnPortrait,
+           let asked = rotationFullscreenAt, Date().timeIntervalSince(asked) < 3 {
+            confirmPortraitExit(opening: true)
+            return
+        }
+        if orientation.isLandscape { portraitExitTask?.cancel() }
         // V26: alleen een échte draai van rechtop naar liggend opent fullscreen — niet een herhaalde
         // landscape-melding nadat je zelf uit fullscreen ging.
         guard landscapeFullscreenArmed, !previous.isLandscape || previous == .unknown else { return }
@@ -713,7 +723,30 @@ final class WebSession: NSObject, ObservableObject {
               isTestMode || NavigationPolicy.isPlaybackPage(currentURL) else { return }
         recordLifecycle("landscape: enter fullscreen")
         sawLandscapeWhileFullscreen = true
+        rotationFullscreenAt = Date()
         webView.evaluateJavaScript("window.JoeToepMedia?.fullscreen()", completionHandler: nil)
+    }
+    /// V34.4: midden in een overgang negeert iOS het verzoek om fullscreen te sluiten; je bleef dan rechtop in fullscreen hangen.
+    /// Daarom kijken we of hij echt dicht is en vragen het anders opnieuw. Stopt zodra hij dicht is of je weer kantelt.
+    private func confirmPortraitExit(opening: Bool) {
+        portraitExitTask?.cancel()
+        let document = documentID
+        portraitExitTask = Task { @MainActor [weak self] in
+            var wasOpen = !opening
+            for step in 1...12 {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled, let self, self.documentID == document, self.applicationActive,
+                      !UIDevice.current.orientation.isLandscape, !self.pip.isActive, !self.pip.isRequesting else { return }
+                if !self.isFullscreen { if wasOpen { return }; continue }
+                // Was hij al open, geef het eerste verzoek dan ruim een halve tel.
+                if wasOpen && step % 3 != 0 { continue }
+                wasOpen = true
+                self.sawLandscapeWhileFullscreen = false
+                self.recordLifecycle("portrait: still fullscreen, leave again")
+                self.suppressExitPiP = true
+                self.webView.evaluateJavaScript("window.JoeToepMedia?.exitFullscreenKeepPlaying()", completionHandler: nil)
+            }
+        }
     }
     #endif
 

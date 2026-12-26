@@ -32,7 +32,7 @@ final class V342MediaTests: V341Robot {
     }
     @MainActor private func stand(_ naam: String) -> String { server.film(naam).last.map { "\($0.speelt ? "speelt" : "stil") op \($0.tijd)" } ?? "niets" }
     @MainActor private func knop(_ naam: String) -> XCUIElement { app.webViews.buttons[naam].firstMatch }
-    @MainActor private func startFilm(_ naam: String, file: StaticString = #filePath, line: UInt = #line) { knop("Speel").tap(); speelt(naam, "Na een tik op Speel", tot: 15, file: file, line: line) }
+    @MainActor private func startFilm(_ naam: String, file: StaticString = #filePath, line: UInt = #line) { knop("Speel").tap(); speelt(naam, "Na een tik op Speel", tot: naFilm, file: file, line: line) }
     /// Zo lang mag de volgende pagina na een film op zich laten wachten. JoeToep vraagt hem binnen een tiende tel op, maar op de virtuele Mac
     /// van GitHub (geen echt geluid of beeld) loopt WebKits grafische proces soms vast door de film ("became unresponsive, terminating it").
     /// Tot WebKit dat herstart heeft, tekent geen enkele pagina; dat duurde daar zeven tellen en langer.
@@ -212,6 +212,16 @@ final class V342MediaTests: V341Robot {
         XCTFail("\(na) hoort het \(doel) te zijn en te blijven, het was \(proef). Logboek: \(app.staticTexts["debug.lifecycle"].firstMatch.label)", file: file, line: line)
     }
 
+    /// V34.4: kantelen en op elk moment van de overgang weer rechtop: je blijft nooit in volledig scherm hangen.
+    @MainActor func testMeteenTerugdraaienBlijftNooitHangen() throws {
+        try startProefspeler()
+        for tel in [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 1.0] {
+            draai(.landscapeLeft, wacht: tel); draai(.portrait)
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            blijft("fs=0 pip=0 play=1", "Na \(tel) tel liggend en weer rechtop")
+            XCTAssertTrue(staand, "na \(tel) tel hoort de app rechtop te staan")
+        }
+    }
     /// Tien keer heen en weer, soms midden in de overgang: daarna klopt de stand, speelt de video en staat het scherm goed.
     @MainActor func testTienKeerDraaienOokMiddenInDeOvergang() throws {
         try startProefspeler()

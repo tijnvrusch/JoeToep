@@ -19,6 +19,7 @@ Mac en iPhone zijn nu één geheel: elke functie heet overal hetzelfde, heeft ov
 - De zoekbalk op de iPhone bood "Show / Hide Sidebar" en "Split View" aan, die daar niets deden. Ook "Reopen Closed Tab" stond er als er niets te heropenen viel. Je ziet nu alleen wat op dat moment kan.
 - Een bladwijzer zetten op een pagina die niet wilde laden deed niets, terwijl de knop wel aan stond. Dat werkt nu, net als Save for Later.
 - Speelde er een film op een andere site dan YouTube, dan ontbrak in het menu het kopje Media, met Picture in Picture, Audio Only, herhalen en meer. JoeToep wist niet dat daar iets speelde. Nu wel.
+- Draaide je de iPhone liggend en meteen weer rechtop, dan kon de video in volledig scherm blijven hangen. Oorzaak: midden in de beweging luistert iOS niet naar het verzoek om te sluiten, en JoeToep vroeg het maar één keer. Nu kijkt JoeToep of het echt gelukt is en vraagt het anders opnieuw.
 - "Copy Link" gaf geen teken dat het gelukt was. Nu zie je "Link copied".
 - Het venster Downloads had geen knop om het te sluiten. Nu staat er "Done".
 - Bij zoeken op de pagina stond er tijdens het typen al even "No results" in het rood, voordat er gezocht was. Nu pas als er echt niets is.
