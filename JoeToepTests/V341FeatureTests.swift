@@ -21,7 +21,7 @@ import XCTest
     }
 
     func testEveryProblemExplainsItselfAndOffersOneWayOut() {
-        let kinds: [PageProblem.Kind] = [.filtered(.shorts), .filtered(.posts), .filtered(.premium), .offline, .failed("The server didn’t answer.")]
+        let kinds: [PageProblem.Kind] = [.filtered(.shorts), .filtered(.posts), .filtered(.premium), .offline, .stopped, .failed("The server didn’t answer.")]
         for kind in kinds {
             let p = PageProblem(kind: kind, url: url("https://www.youtube.com/@NASA/posts"))
             XCTAssertFalse(p.title.isEmpty); XCTAssertFalse(p.message.isEmpty); XCTAssertFalse(p.symbol.isEmpty)

@@ -191,4 +191,58 @@ final class V3431ControlTests: V342MacCase {
         s.remoteSeek(by: -10); await until(20, "10 terug") { abs(await self.number(s, "v.currentTime") - from - 10) < 0.3 }
     }
 }
+
+/// V34.3.1 — het systeem sluit een pagina (te weinig geheugen, of WebKits videoproces dat vastloopt). De tab hoort vanzelf terug te komen,
+/// of uit te leggen waarom hij leeg is. Hier stoppen we het echte webproces.
+final class V3431RecoveryTests: V342MacCase {
+    private var recovers = true
+    override func setUp() async throws { try await super.setUp(); continueAfterFailure = false }
+    override var snapshot: SettingsSnapshot { var s = super.snapshot; s.recoverWebProcess = recovers; return s }
+    private var desk: BrowserWorkspace?
+    override func tearDown() async throws { desk = nil; try await super.tearDown() }
+    private func page(visible: Bool = true) async throws -> WebSession {
+        let server = try MacPages(); addTeardownBlock { server.stop() }
+        let ws = workspace(); desk = ws; ws.addTab(url: server.url("/hier")); let tab = ws.selected
+        await open(tab, server.url("/hier"))
+        let s = tab.session; addTeardownBlock { @MainActor in s.closeTab() }
+        s.applicationDidActivate(); s.isVisibleTab = visible
+        return s
+    }
+    /// Stopt het webproces en wacht tot JoeToep dat weet.
+    private func stopPage(_ s: WebSession, line: UInt = #line) async {
+        _ = await js(s, "window.oud=1"); let pid = JTWebProcessIdentifier(s.webView); guard pid > 1 else { return XCTFail("geen webproces", line: line) }
+        XCTAssertTrue(JTRestartWebContent(s.webView), line: line)   // zelfde weg als WebKit neemt wanneer zijn videoproces vastloopt
+        await until(20, "het oude proces is weg", line: line) { JTWebProcessIdentifier(s.webView) != pid }
+    }
+    private func isBack(_ s: WebSession) async -> Bool { await js(s, "window.oud===undefined&&document.title") as? String == "Pagina /hier" }
+
+    func testAVisiblePageComesBackByItselfAndExplainsTheThirdTime() async throws {
+        let s = try await page()
+        for time in 1...2 { await stopPage(s); await until(20, "keer \(time): vanzelf terug") { await self.isBack(s) }; XCTAssertNil(s.problem) }
+        await stopPage(s)
+        await until(20, "uitleg in plaats van een leeg vlak") { s.problem?.kind == .stopped }
+        XCTAssertEqual(s.problem?.url.path, "/hier"); XCTAssertFalse(s.hasPage); XCTAssertFalse(s.isLoading)
+        s.resolveProblem(); await until(20, "terug met de knop") { await self.isBack(s) }; XCTAssertNil(s.problem); XCTAssertTrue(s.hasPage)
+        await stopPage(s); await until(20, "na de knop herstelt hij weer vanzelf") { await self.isBack(s) }
+    }
+    func testAHiddenPageComesBackWhenYouLookAtIt() async throws {
+        let s = try await page(visible: false)
+        await stopPage(s); await until(20, "wacht op je") { s.needsProcessRecovery }
+        try await Task.sleep(for: .milliseconds(500)); let early = await isBack(s); XCTAssertFalse(early, "een verborgen tab laadt niet stiekem"); XCTAssertNil(s.problem)
+        s.isVisibleTab = true; s.recoverWebProcessIfNeeded(); await until(20, "terug zodra je kijkt") { await self.isBack(s) }; XCTAssertFalse(s.needsProcessRecovery)
+    }
+    func testAHiddenPageThatKeepsStoppingExplainsItself() async throws {
+        let s = try await page()
+        for _ in 1...3 { s.isVisibleTab = true; s.recoverWebProcessIfNeeded(); await until(20, "terug") { await self.isBack(s) }; s.isVisibleTab = false; await stopPage(s); await until(20, "wacht op je") { s.needsProcessRecovery } }
+        s.isVisibleTab = true; s.recoverWebProcessIfNeeded(); await until(20, "derde keer") { await self.isBack(s) }
+        s.isVisibleTab = false; await stopPage(s); await until(20, "wacht op je") { s.needsProcessRecovery }
+        s.isVisibleTab = true; s.recoverWebProcessIfNeeded(); XCTAssertEqual(s.problem?.kind, .stopped, "geen eindeloos herladen"); XCTAssertFalse(s.needsProcessRecovery)
+    }
+    func testWithRecoveryOffTheTabStillExplainsItself() async throws {
+        recovers = false; let s = try await page(visible: false)
+        await stopPage(s); await until(20, "uitleg") { s.problem?.kind == .stopped }
+        s.isVisibleTab = true; s.recoverWebProcessIfNeeded(); XCTAssertEqual(s.problem?.kind, .stopped)
+        s.resolveProblem(); await until(20, "terug met de knop") { await self.isBack(s) }; XCTAssertNil(s.problem)
+    }
+}
 #endif

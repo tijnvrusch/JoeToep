@@ -1775,7 +1775,7 @@ final class WebSession: NSObject, ObservableObject {
         let now = Date()
         terminations = terminations.filter { now.timeIntervalSince($0) < 120 }
         guard terminations.count <= 3 else {
-            showNotice(.error, "Player stopped", "WebKit keeps closing on this page. Tap Reload to try again.")
+            explainStopped()   // V34.3.1: uitleg met een knop, in plaats van een korte melding boven een leeg vlak
             return
         }
         suppressAutoFullscreenOnce = true
@@ -3257,7 +3257,17 @@ final class WebSession: NSObject, ObservableObject {
     /// De knop op de uitlegpagina (en in de melding): toch openen, of nog eens proberen.
     func resolveProblem() {
         guard let problem else { return }
-        if case let .filtered(reason) = problem.kind { openDespiteFilter(problem.url, reason) } else { load(problem.url) }
+        switch problem.kind {
+        case let .filtered(reason): openDespiteFilter(problem.url, reason)
+        case .stopped: terminations = []; suppressAutoFullscreenOnce = true; reload()   // verder op dezelfde plek
+        case .offline, .failed: load(problem.url)
+        }
+    }
+    /// V34.3.1: de pagina is gesloten en komt niet meer vanzelf terug. Voorheen bleef er een leeg vlak staan, soms zonder een woord.
+    private func explainStopped() {
+        needsProcessRecovery = false; hasPage = false
+        recordLifecycle("web process ended; explained")
+        explain(.stopped, currentURL ?? lastRequestedURL ?? settings.startPage.url)
     }
     /// Er staat al een pagina: melding met een knop erin.
     private func offerOpening(_ url: URL, _ reason: NavigationPolicy.FilterReason) {
@@ -3579,13 +3589,12 @@ extension WebSession: WKNavigationDelegate {
         terminations.append(now)
         // V22.2: een verborgen tab herlaadt pas als hij zichtbaar wordt (recoverWebProcessIfNeeded).
         guard settings.recoverWebProcess && terminations.count <= 2 && applicationActive && isVisibleTab else {
+            // V34.3.1: kijk je er nu naar (derde keer binnen twee minuten), dan komt dat moment niet: leg het meteen uit.
+            guard settings.recoverWebProcess, !(applicationActive && isVisibleTab) else { explainStopped(); return }
             // V22.2: niet leeg laten staan — zodra je deze tab weer ziet (of de app terugkomt)
             // herstellen we hem vanzelf, gepauzeerd op dezelfde plek.
-            needsProcessRecovery = settings.recoverWebProcess
+            needsProcessRecovery = true
             recordLifecycle("web process ended; recovery pending")
-            if !needsProcessRecovery {
-                showNotice(.error, "Player stopped", "WebKit was closed by the system. Return to JoeToep and tap Reload.")
-            }
             return
         }
         showNotice(.warning, "Player recovered", "The web process restarted. Press Play to continue.")

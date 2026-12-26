@@ -6,13 +6,14 @@ struct PageProblem: Equatable {
         case filtered(NavigationPolicy.FilterReason)   // tegengehouden door je eigen focusfilter
         case offline
         case failed(String)
+        case stopped                                   // V34.3.1: de pagina stond er, maar is door het systeem afgesloten
     }
     let kind: Kind
     let url: URL
 
     var site: String { url.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? url.absoluteString }
     var symbol: String {
-        switch kind { case .filtered: "eye.slash"; case .offline: "wifi.slash"; case .failed: "exclamationmark.triangle" }
+        switch kind { case .filtered: "eye.slash"; case .offline: "wifi.slash"; case .failed, .stopped: "exclamationmark.triangle" }
     }
     var title: String {
         switch kind {
@@ -21,6 +22,7 @@ struct PageProblem: Equatable {
         case .filtered(.premium): "Premium pages are hidden"
         case .offline: "You’re offline"
         case .failed: "This page didn’t open"
+        case .stopped: "This page stopped"
         }
     }
     var message: String {
@@ -28,6 +30,7 @@ struct PageProblem: Equatable {
         case .filtered: "Your focus filter keeps this link closed. You can still open it here; other tabs stay filtered."
         case .offline: "\(site) opens by itself as soon as the connection returns."
         case let .failed(reason): reason
+        case .stopped: "The system closed it, usually because it needed too much memory. If it happens again, close a few other tabs first."
         }
     }
     var action: String { if case .filtered = kind { "Open Anyway" } else { "Try Again" } }

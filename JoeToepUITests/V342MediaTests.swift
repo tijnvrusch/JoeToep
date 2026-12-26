@@ -200,13 +200,15 @@ final class V342MediaTests: V341Robot {
         }
     }
     /// Een toestand die een tel lang niet meer verandert.
+    /// V34.3.1: op GitHub duurde één blik soms 11 tot 41 tellen (hier 0,2). De tijd was dan op voordat het natellen kon beginnen, al klopte de stand.
+    /// Staat hij goed, dan tellen we dus altijd af; verandert hij daarna nog, dan is het alsnog fout.
     @MainActor private func blijft(_ doel: String, _ na: String, tot: TimeInterval = 8, file: StaticString = #filePath, line: UInt = #line) {
         var sinds: Date?
         let eind = Date().addingTimeInterval(tot)
         repeat {
             if proef == doel { if sinds == nil { sinds = Date() }; if Date().timeIntervalSince(sinds!) > 1.2 { return } } else { sinds = nil }
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        } while Date() < eind
+        } while Date() < eind || sinds != nil
         XCTFail("\(na) hoort het \(doel) te zijn en te blijven, het was \(proef). Logboek: \(app.staticTexts["debug.lifecycle"].firstMatch.label)", file: file, line: line)
     }
 

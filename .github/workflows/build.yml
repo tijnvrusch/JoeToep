@@ -76,6 +76,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             | tee build.log | grep -E "error:|warning: .*JoeToep/|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      # V34.3.1: één herkansing, net als bij de iPhone-tests. Deze virtuele Mac heeft geen videokaart; loopt WebKits videoproces vast,
+      # dan sluit WebKit alle pagina's tegelijk en mislukt de test die toevallig loopt. Een echte fout mislukt twee keer.
       - name: Unit tests (JoeToepTests)
         run: |
           set -o pipefail
@@ -90,6 +92,7 @@ jobs:
             -project JoeToep.xcodeproj -scheme JoeToep -destination "$DEST" \
             -only-testing:JoeToepTests -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 600 \
+            -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             | tee test.log | grep -E "error:|Test Case .* failed|Executed [0-9]+ test|TEST (SUCCEEDED|FAILED)" || true
           grep -q "TEST SUCCEEDED" test.log

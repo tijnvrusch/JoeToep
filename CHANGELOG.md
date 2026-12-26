@@ -15,6 +15,9 @@
 - Staat er ook een stil achtergrondfilmpje op de pagina, dan bedien je de video met geluid.
 - Stond "Picture in Picture on all websites" uit, dan speelde een video op een andere site door als je van tab wisselde. Nu pauzeert hij.
 
+**Een gestopte pagina laat je niet meer met een leeg vlak zitten**
+- Sluit het systeem een pagina, bijvoorbeeld door te weinig geheugen, dan zet JoeToep hem vanzelf terug. Gebeurde dat drie keer binnen twee minuten, dan bleef de tab leeg, zonder uitleg. Nu staat er "This page stopped" met een knop om het opnieuw te proberen. Een video gaat dan verder waar je was.
+
 **Kleiner**
 - Site Settings toonde geen sitenaam als de pagina niet geladen was, en noemde de verbinding dan onveilig. Op een nieuw tabblad staan er geen knoppen meer die daar niets kunnen.
 - Vegen over de video om te spoelen (Mac) kon ermee ophouden als je tijdens het vegen de tab sloot. Pas na opnieuw openen van JoeToep werkte het weer.

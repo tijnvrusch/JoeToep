@@ -151,7 +151,7 @@ final class V3431ScreenTests: V342MacCase {
             var notice = SessionNotice(kind: kind, title: "Titel", message: String(repeating: "Uitleg in gewone taal. ", count: 4)); notice.action = kind == .warning ? "Toch openen" : nil
             try await draw("Melding \(kind)", bar) { NoticeBanner(notice: notice, dismiss: {}) }
         }
-        for kind in [PageProblem.Kind.offline, .failed("Geen antwoord"), .filtered(.shorts), .filtered(.posts), .filtered(.premium)] {
+        for kind in [PageProblem.Kind.offline, .stopped, .failed("Geen antwoord"), .filtered(.shorts), .filtered(.posts), .filtered(.premium)] {
             try await draw("Probleem \(kind)", panel) { PageProblemView(problem: PageProblem(kind: kind, url: self.url("/x")), act: {}) }
         }
         for state in [NetworkMonitor.State.checking, .offline, .online(expensive: false, constrained: false), .online(expensive: true, constrained: true)] {
