@@ -124,7 +124,7 @@ jobs:
   iphone-ui:
     name: iPhone-bediening ${{ matrix.deel }} (UI-tests)
     runs-on: macos-latest
-    timeout-minutes: 50
+    timeout-minutes: 70   # V34.4: op een drukke dag is GitHub's Mac drie keer zo traag als een gewone
     # V34.2: in drie delen naast elkaar; samen zouden ze niet meer binnen de tijd passen.
     strategy:
       fail-fast: false

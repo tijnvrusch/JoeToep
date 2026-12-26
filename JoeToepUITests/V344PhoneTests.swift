@@ -45,11 +45,14 @@ final class V344PhoneTests: V341Robot {
         let lijst = openMenu(), namen = alles(lijst).namen
         guard let plek = namen.firstIndex(of: "Picture in Picture") else { return XCTFail("Media ontbreekt: \(namen)") }
         XCTAssertEqual(Array(namen[plek..<min(plek + 6, namen.count)]), Self.media); XCTAssertEqual(namen[plek - 1], "Open in Default Browser"); sluitMenu(lijst)
-        menu("Loop Video"); wacht("Nu heet hij anders") { let l = openMenu(); let ok = regel("Stop Looping", in: l).exists; sluitMenu(l); return ok }
-        menu("Stop Looping")
+    }
+    /// De schakelaars van Media, op een gewone website. De film duurt een minuut; op GitHub duurt deze test langer, dus herhalen blijft tot het eind aan.
+    @MainActor func testMediaSchakelaars() throws {
+        try start(["FilmA"]); let speel = app.webViews.buttons["Speel"].firstMatch; speel.tap(); wacht("De film hoort te spelen", tot: 20) { (server.film("FilmA").last?.tijd ?? 0) > 0.5 }
+        menu("Loop Video"); if server.film("FilmA").last?.klaar == true { speel.tap() }
         menu("Volume Boost (100%)"); let l = openMenu(); XCTAssertTrue(regel("Volume Boost (150%)", in: l).exists); sluitMenu(l)
-        menu("Audio Only"); let m = openMenu(); let toon = regel("Show Video", in: m); XCTAssertTrue(toon.exists); toon.tap()
-        wacht("De film hoort door te spelen", tot: 15) { server.film("FilmA").last?.speelt == true }
+        menu("Audio Only"); menu("Show Video"); wacht("De film hoort door te spelen", tot: 15) { server.film("FilmA").last?.speelt == true }
+        menu("Stop Looping"); let m = openMenu(); XCTAssertTrue(regel("Loop Video", in: m).exists); sluitMenu(m)
     }
     @MainActor func testSlaaptimerAanEnUit() throws {
         try start(["FilmA"]); app.webViews.buttons["Speel"].firstMatch.tap(); wacht("De film hoort te spelen", tot: 20) { (server.film("FilmA").last?.tijd ?? 0) > 0.5 }
