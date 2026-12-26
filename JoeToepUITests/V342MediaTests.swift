@@ -135,8 +135,11 @@ final class V342MediaTests: V341Robot {
         speelt("FilmA", "Na terugkeer in de app")
     }
     @MainActor func testAfgelopenFilmBegintNietOpnieuw() throws {
-        try start(["FilmA", "Appel"]); startFilm("FilmA")
-        knop("Eind").tap()
+        try start(["FilmA", "Appel"])
+        // V34.4: Appel eerst laden. Op de Mac van GitHub kwam een verse pagina vlak na een afgelopen film pas na 28 tellen of later (zie `naFilm`);
+        // deze test gaat over de film. Een verse pagina laden na een film toetsen `testWisselenTussenTweeFilms` en `testPauzeBlijftPauze`.
+        try opzij(-150); staatVoor("Appel", "Vooraf", tot: naFilm); try opzij(150); staatVoor("FilmA", "Vooraf terug", tot: naFilm)
+        startFilm("FilmA"); knop("Eind").tap()
         wacht("De film hoort af te lopen", tot: 15) { server.film("FilmA").last?.klaar == true }
         try openOverzicht(); klaarknop.tap(); staatVoor("FilmA", "Na Done"); stil("FilmA", "Na het overzicht")
         try opzij(-150); staatVoor("Appel", "Na opzij vegen", tot: naFilm); try opzij(150); staatVoor("FilmA", "Na terugvegen", tot: naFilm)
