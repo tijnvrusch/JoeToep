@@ -202,13 +202,14 @@ final class V344PhoneTests: V341Robot {
             XCTAssertTrue(rij(naam).exists, "\(naam) ontbreekt"); rij(naam).tap()
             wacht("\(naam) hoort te openen") { app.navigationBars[naam].exists || app.navigationBars.staticTexts[naam].exists }
             var teksten: Set<String> = [], oud = -1
-            for _ in 0..<8 where teksten.count != oud {
-                oud = teksten.count
+            func lees() {
                 func zoek(_ e: any XCUIElementSnapshot) { if !e.label.isEmpty { teksten.insert(e.label) }; e.children.forEach(zoek) }
                 // Alleen het bovenste scherm: de onzichtbare sneltoetsen van de app erachter tellen niet mee.
                 if let vel = try? app.collectionViews.allElementsBoundByIndex.last?.snapshot() { zoek(vel) }
-                app.swipeUp(velocity: 900)
             }
+            // Op een trage Mac staat de titel er al voordat de lijst getekend is.
+            wacht("\(naam) hoort iets te tonen", tot: 20) { lees(); return teksten.count > 1 }
+            for _ in 0..<8 where teksten.count != oud { oud = teksten.count; app.swipeUp(velocity: 900); lees() }
             XCTAssertGreaterThan(teksten.count, 1, "\(naam) is leeg")
             for t in teksten { for v in vreemd where t.contains(v) { XCTFail("\(naam) noemt “\(v)” op een iPhone: \(t.prefix(160))") } }
             app.navigationBars.buttons.firstMatch.tap(); wacht("Terug naar de lijst") { !app.navigationBars[naam].exists }
