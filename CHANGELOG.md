@@ -3,6 +3,22 @@
 **Voorlezen luistert altijd**
 - Drukte je snel achter elkaar op knoppen (pauze, ander tempo, verder), dan kon het stil blijven terwijl JoeToep dacht dat hij voorlas. En pauzeerde je net als een alinea begon, dan praatte hij door. Oorzaak: Apple's stem loopt vlak na een knop even achter met wat hij over zichzelf meldt. JoeToep houdt dat nu zelf bij.
 
+**Snelheid klopt nu overal**
+- "Sneller" op je Apple Watch bleef hangen op 2,5×, en "langzamer" sprong van 3× ineens naar 1,75×. Oorzaak: YouTube zegt nooit meer dan 2×, ook als de video sneller loopt. JoeToep kijkt nu naar de video zelf.
+- Koos je een snelheid in YouTube's eigen menu, dan liet JoeToep nog de oude zien en telden + en − vanaf het verkeerde getal. Nu loopt het gelijk.
+- Tikte je bij 0,25× nog een keer op "langzamer", dan ging de video terug naar gewone snelheid. Nu gaat hij naar de laagste stand.
+- Heel snel tikken op + of − sloeg soms een stap over. Oorzaak: het antwoord van een vorige tik kwam er nog overheen. Alleen het laatste antwoord telt nu.
+
+**Knoppen werken op elke website**
+- De snelheidsknoppen en -toetsen, je Apple Watch en de widgets deden niets bij een video buiten YouTube. Oorzaak: die bediening bestond alleen op YouTube. Pauze, spelen, spoelen en snelheid werken nu overal.
+- Staat er ook een stil achtergrondfilmpje op de pagina, dan bedien je de video met geluid.
+- Stond "Picture in Picture on all websites" uit, dan speelde een video op een andere site door als je van tab wisselde. Nu pauzeert hij.
+
+**Kleiner**
+- Site Settings toonde geen sitenaam als de pagina niet geladen was, en noemde de verbinding dan onveilig. Op een nieuw tabblad staan er geen knoppen meer die daar niets kunnen.
+- Vegen over de video om te spoelen (Mac) kon ermee ophouden als je tijdens het vegen de tab sloot. Pas na opnieuw openen van JoeToep werkte het weer.
+- Een download verwijderen terwijl hij werd omgezet liet een onzichtbaar bestand op je schijf achter. En ging het omzetten van geluid mis, dan kon "Converting" eeuwig blijven staan.
+
 # 34.3.0 (63)
 
 Bewaren, lezen en luisteren: vier uitbreidingen voor de iPhone, de iPad en de Mac. 34.2.1 (hieronder) is niet apart uitgebracht en zit hier ook in.

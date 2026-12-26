@@ -22,7 +22,7 @@
   // de laatst verstuurde status (om dubbele berichten te voorkomen), enz.
   let serial = 0, active = null, lastSnapshot = "", requestToken = null, zoom = 1;
   let options = { fit: "fit", pinch: "video" };
-  let gesture = null;
+  let gesture = null, speed = 0;
   // Stuurt een bericht naar de native (Swift) app via WebKit's message-handler-systeem.
   // "?." (optional chaining) zorgt dat dit stil faalt (in plaats van een foutmelding) als
   // die brug er niet is, bijvoorbeeld in een gewone browser tijdens het testen.
@@ -119,6 +119,9 @@
     }
     if (active) attach(active);
     const preview = isFeedPreview(active);
+    // V34.3.1: de echte snelheid, ook als je hem in YouTube's eigen menu kiest. Doorgespoelde reclame (16×) telt niet mee.
+    const rate = Math.round(Number(active?.playbackRate) * 100) / 100;
+    if (rate >= 0.1 && rate <= 4) speed = rate;
     const result = {
       videoID: active ? ids.get(active) : 0,
       playing: Boolean(active && !active.paused && !active.ended && !preview),
@@ -127,6 +130,7 @@
       fullscreen: isFullscreen(active),
       stage: Boolean(active && document.documentElement?.hasAttribute?.("data-joetoep-stage")),
       pip: isPiP(active),
+      rate: active ? speed : 0,
       width: Math.max(0, active?.videoWidth | 0),
       height: Math.max(0, active?.videoHeight | 0)
     };
@@ -144,7 +148,7 @@
     observed.add(video); ids.set(video, ++serial);
     const changed = () => { report(); if (video === active) applyVisuals(video); };
     for (const event of ["play", "playing", "pause", "waiting", "canplay", "ended", "emptied",
-      "loadedmetadata", "resize", "volumechange", "enterpictureinpicture", "leavepictureinpicture"]) {
+      "loadedmetadata", "resize", "volumechange", "ratechange", "enterpictureinpicture", "leavepictureinpicture"]) {
       video.addEventListener(event, changed, { passive: true });
     }
     // V34.3: de video is uit. De app kijkt even later of dat zo blijft (herhalen, reclame); hier staan bewust geen klokken.

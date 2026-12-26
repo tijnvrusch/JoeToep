@@ -107,8 +107,9 @@ final class GestureScrubber {
         guard !flushQueued else { return }
         flushQueued = true
         DispatchQueue.main.async { [weak self, weak session] in
-            guard let self, let session else { return }
-            self.flushQueued = false
+            // V34.3.1: ook als de tab net gesloten is; anders bleef dit "bezig" staan en deed vegen het daarna nergens meer.
+            self?.flushQueued = false
+            guard let self, let session else { self?.pendingSeek = 0; self?.pendingVolume = 0; return }
             let reveal = self.flag("showControlsWhileScrubbingV19", true)
             if abs(self.pendingSeek) >= 0.01 {
                 session.webView.evaluateJavaScript("window.JoeToepControls && window.JoeToepControls.seek(\(self.pendingSeek), \(reveal)); 0", completionHandler: nil)

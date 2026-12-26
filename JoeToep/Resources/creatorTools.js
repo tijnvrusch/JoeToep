@@ -9,10 +9,15 @@
 (() => {
   "use strict";
   if (window.JoeToepCreator) return;
-  // De hoofdvideo (of audio): de spelende, anders de grootste.
+  // V34.3.1: wat er het laatst met geluid speelde. Na een pauze bedienen de knoppen díe weer, niet toevallig de grootste.
+  let recent = null;
+  window.addEventListener("playing", e => { const m = e.target; if (m instanceof HTMLMediaElement && !m.muted) recent = m; }, true);
+  // De hoofdvideo (of audio): de spelende (V34.3.1: liefst die met geluid, niet een stil achtergrondfilmpje), anders de grootste.
   const media = () => {
-    const all = [...document.querySelectorAll("video, audio")];
-    return all.find(m => !m.paused) || all.sort((a, b) => (b.clientWidth * b.clientHeight) - (a.clientWidth * a.clientHeight))[0] || null;
+    const all = [...document.querySelectorAll("video, audio")], playing = all.filter(m => !m.paused && !m.ended);
+    if (recent && !recent.isConnected) recent = null;
+    return playing.find(m => !m.muted) || playing[0] || recent ||
+      all.sort((a, b) => (b.clientWidth * b.clientHeight) - (a.clientWidth * a.clientHeight))[0] || null;
   };
   // V34.2: alleen gewone getallen naar de app. Een livestream duurt oneindig, en daar crashte het paneel op bij "Set A".
   const finite = (n, other = 0) => typeof n === "number" && Math.abs(n) < 1e9 ? n : other;
@@ -61,6 +66,38 @@
       return m.currentTime;
     },
     seek(seconds) { const m = media(); if (m) m.currentTime = Math.max(0, seconds); return Boolean(m); },
+    // ── V34.3.1: de snelheidsknoppen en -toetsen, de Watch en de widgets op elke site ──
+    // Ze gingen allemaal via playbackControls.js, en dat bestaat alleen op YouTube: elders deden ze niets.
+    // Zonder `play`: wisselen. Met true/false: alleen starten of alleen stoppen.
+    toggle(play) {
+      const m = media(); if (!m) return "no-media";
+      const on = typeof play === "boolean" ? play : m.paused;
+      if (on) m.play()?.catch(() => {}); else m.pause();
+      return on ? "playing" : "paused";
+    },
+    skip(seconds) {
+      const m = media(), by = Number(seconds); if (!m || !Number.isFinite(by)) return false;
+      // Bij een livestream is er geen lengte; dan tot waar er nu gespoeld kan worden.
+      const live = m.seekable?.length ? m.seekable.end(m.seekable.length - 1) : NaN;
+      const end = Number.isFinite(m.duration) && m.duration > 0 ? m.duration : Number.isFinite(live) && live > 0 ? live : m.currentTime;
+      m.currentTime = Math.max(0, Math.min(end, m.currentTime + by));
+      return true;
+    },
+    // Snelheid zonder de toonhoogte-keuze aan te raken.
+    speed(rate) {
+      const m = media(); if (!m) return "no-media";
+      const asked = Number(rate), r = Math.round(Math.max(0.1, Math.min(4, Number.isFinite(asked) ? asked : 1)) * 100) / 100;   // 0 is "zo langzaam mogelijk", niet "gewoon"
+      m.playbackRate = r; m.defaultPlaybackRate = r;
+      return r;
+    },
+    speedBy(delta) { const m = media(); return m ? this.speed((m.playbackRate || 1) + Number(delta)) : "no-media"; },
+    // Eén vaste stap sneller (1), langzamer (-1) of terug naar gewoon (0).
+    speedStep(direction) {
+      const m = media(); if (!m) return "no-media";
+      const steps = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], now = m.playbackRate || 1;
+      const next = direction > 0 ? steps.find(r => r > now + 1e-6) ?? 4 : direction < 0 ? steps.findLast(r => r < now - 1e-6) ?? 0.25 : 1;
+      return this.speed(next);
+    },
     // Alle video's op deze pagina (on)dempen: "tab dempen".
     mute(on) { document.querySelectorAll("video, audio").forEach(m => { m.muted = Boolean(on); }); return Boolean(on); },
     state() {

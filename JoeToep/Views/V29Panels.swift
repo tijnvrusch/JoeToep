@@ -226,21 +226,24 @@ private struct SiteSheet: View {
     @State private var confirmClear = false
     @AppStorage(V26Prefs.Key.spacesEnabled) private var spacesEnabled = true
     @Environment(\.dismiss) private var dismiss
-    private var host: String { session.currentURL?.host ?? "" }
+    // V34.3.1: het adres dat je ziet, ook als de pagina (nog) niet geladen is of niet opende.
+    private var host: String { session.shownURL?.host ?? "" }
     private var site: String { SiteRules.clean(host) }
-    private var sleepSite: String { SiteName.site(session.currentURL) ?? site }
+    private var sleepSite: String { SiteName.site(session.shownURL) ?? site }
     @State private var neverSleeps = false
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    let secure = session.currentURL?.scheme == "https" && session.webView.hasOnlySecureContent
-                    HStack(spacing: 6) {
-                        Text("Connection"); Spacer()
-                        Image(systemName: secure ? "lock.fill" : "lock.open").font(.caption)
-                        Text(secure ? "Secure" : "Not fully secure")
+                    if session.currentURL != nil {   // V34.3.1: van een pagina die niet geladen is, weten we dit nog niet
+                        let secure = session.currentURL?.scheme == "https" && session.webView.hasOnlySecureContent
+                        HStack(spacing: 6) {
+                            Text("Connection"); Spacer()
+                            Image(systemName: secure ? "lock.fill" : "lock.open").font(.caption)
+                            Text(secure ? "Secure" : "Not fully secure")
+                        }
+                        .foregroundStyle(secure ? Color.primary : Color.orange)
                     }
-                    .foregroundStyle(secure ? Color.primary : Color.orange)
                     Picker("Website", selection: Binding(get: { session.effectivePresentation == .desktop }, set: { session.requestSite($0 ? .desktop : .mobile) })) {
                         Text("Mobile").tag(false); Text("Desktop").tag(true)
                     }
@@ -254,7 +257,7 @@ private struct SiteSheet: View {
                     if !site.isEmpty { Toggle("Never put to sleep", isOn: Binding(get: { neverSleeps }, set: { neverSleeps = $0; SleepRules.setException(sleepSite, $0) })) }   // V33
                     Toggle("Mute this tab", isOn: Binding(get: { session.isTabMuted }, set: { session.setTabMuted($0) }))
                 } header: { Text(site) }
-                if spacesEnabled && workspace.spaces.count > 1 {
+                if spacesEnabled && workspace.spaces.count > 1 && !site.isEmpty {   // V34.3.1: een nieuw tabblad heeft geen site
                     Section {
                         Picker("Always open in", selection: Binding(
                             get: { rules.first { $0.site == site }.flatMap { r in workspace.spaces.contains { $0.id == r.spaceID } ? r.spaceID : nil } },
@@ -268,9 +271,11 @@ private struct SiteSheet: View {
                         }
                     } footer: { Text("New tabs for \(site) open in this Space.") }
                 }
-                Section {
-                    Button("Clear Data for This Site…", role: .destructive) { confirmClear = true }
-                } footer: { Text("Removes cookies and stored data, so you will be signed out here. Other sites are not affected.") }
+                if !site.isEmpty {
+                    Section {
+                        Button("Clear Data for This Site…", role: .destructive) { confirmClear = true }
+                    } footer: { Text("Removes cookies and stored data, so you will be signed out here. Other sites are not affected.") }
+                }
             }
             .formStyle(.grouped).scrollContentBackground(.hidden).navigationTitle("Site Settings")
             .onAppear { neverSleeps = SleepRules.exceptions().contains(sleepSite) }
@@ -288,7 +293,7 @@ private struct SiteSheet: View {
 extension WebSession {
     /// Cookies en opslag van alleen deze site wissen en opnieuw laden.
     func clearSiteData() {
-        guard let site = SiteName.site(currentURL) else { return }
+        guard let site = SiteName.site(shownURL) else { return }
         let store = webView.configuration.websiteDataStore, types = WKWebsiteDataStore.allWebsiteDataTypes()
         store.fetchDataRecords(ofTypes: types) { [weak self] records in
             let mine = records.filter { $0.displayName == site || site.hasSuffix("." + $0.displayName) }

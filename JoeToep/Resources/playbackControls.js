@@ -217,9 +217,15 @@
   }
   // V18: afspeelsnelheid met één klik (0.25–4×), via YouTube's speler als die er is.
   const RATES=[0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.5,3,4];
+  // V34.3.1: de echte snelheid is die van de video. YouTube's speler zegt nooit meer dan 2, ook als de video op 3× staat:
+  // "sneller" bleef daardoor op 2,5× hangen en "langzamer" sprong van 3× naar 1,75×. Tijdens reclame telt YouTube's antwoord.
+  const rateNow = () => {
+    const p=ytPlayer(), said=Number(p?.getPlaybackRate?.()), own=Number(pick()?.playbackRate);
+    if(own>=0.1 && own<=4 && !p?.classList.contains('ad-showing'))return own;
+    return said>0?said:1;
+  };
   function rate(direction) {
-    const p=ytPlayer(), v=pick();
-    const cur=Number(p?.getPlaybackRate?.() ?? v?.playbackRate ?? 1)||1;
+    const p=ytPlayer(), v=pick(), cur=rateNow();
     let i=RATES.findIndex(r=>r>=cur-1e-6); if(i<0)i=RATES.length-1;
     if(direction>0 && RATES[i]<=cur+1e-6) i=Math.min(RATES.length-1,i+1);
     if(direction<0) i=Math.max(0,(RATES[i]>=cur-1e-6?i:i+1)-1);
@@ -623,7 +629,8 @@
   // zodat niemand ze per ongeluk kan overschrijven.
   // V19.1: exacte snelheid (0.1–4×, op 0.01 nauwkeurig) — voor de knoppen klein/medium/groot en de schuif.
   function setRate(value) {
-    const next=Math.round(Math.max(0.1,Math.min(4,Number(value)||1))*100)/100;
+    // V34.3.1: 0 is "zo langzaam mogelijk"; bij 0,25× nog een stap terug sprong naar gewone snelheid.
+    const asked=Number(value), next=Math.round(Math.max(0.1,Math.min(4,Number.isFinite(asked)?asked:1))*100)/100;
     const p=ytPlayer(), v=pick();
     // YouTube's eigen API accepteert alleen zijn vaste lijst; eerst die (houdt YouTube's menu gelijk)…
     if(p && typeof p.setPlaybackRate==='function'){ try{p.setPlaybackRate(next);}catch(_){} }
@@ -631,7 +638,7 @@
     if(v){ v.playbackRate=next; v.defaultPlaybackRate=next; }
     return next;
   }
-  window.JoeToepControls=Object.freeze({seek,volume,toggle,bounds,rate,setRate,
+  window.JoeToepControls=Object.freeze({seek,volume,toggle,bounds,rate,setRate,rateBy:d=>setRate(rateNow()+d),
     configure(next){ Object.assign(cfg, next||{}); return {...cfg}; },
-    exitFullscreen: exitAnyFullscreen,surfaceClick: d => nativeSurfaceClick(d),rateNow:()=>Number(ytPlayer()?.getPlaybackRate?.() ?? pick()?.playbackRate ?? 1)});
+    exitFullscreen: exitAnyFullscreen,surfaceClick: d => nativeSurfaceClick(d),rateNow});
 })();

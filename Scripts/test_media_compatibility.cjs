@@ -687,7 +687,7 @@ test('V18 arrow keys drive YouTube\'s own player API and keep its controls hidde
   assert.ok(h.w.document.getElementById('joetoep-quiet-controls'));
   assert.equal(c.rate(1),1.25);assert.equal(rate,1.25);assert.equal(c.rate(1),1.5);assert.equal(c.rate(-1),1.25);
   assert.equal(c.rate(0),1);assert.equal(c.rate(-1),0.75);
-  rate=2;assert.equal(c.rate(1),2.5);assert.equal(h.v.playbackRate,2.5,'above 2x the element is set directly');
+  rate=2;h.v.playbackRate=2;assert.equal(c.rate(1),2.5);assert.equal(h.v.playbackRate,2.5,'above 2x the element is set directly');
   h.close();
 });
 

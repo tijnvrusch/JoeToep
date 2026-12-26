@@ -16,6 +16,8 @@ struct WebBridgeEvent {
     let token: Int
     let message: String
     let seconds: Double
+    /// V34.3.1: de snelheid van de video in de pagina; nil als er geen video is of de waarde nergens op slaat.
+    let rate: Double?
     init?(body: Any) {
         guard let d = body as? [String: Any], let raw = d["event"] as? String,
               let name = Name(rawValue: raw), let documentID = d["documentID"] as? String,
@@ -34,6 +36,7 @@ struct WebBridgeEvent {
         message = String(((d["message"] as? String) ?? "Unavailable").prefix(180))
         let rawSeconds = (d["seconds"] as? Double) ?? 0
         seconds = rawSeconds.isFinite ? min(max(rawSeconds, 0), 36_000) : 0
+        rate = (d["rate"] as? Double).flatMap { (0.1...4).contains($0) ? $0 : nil }
     }
 }
 

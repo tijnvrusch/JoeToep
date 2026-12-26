@@ -644,7 +644,9 @@ test('all: a page with impossible video values never breaks a script or sends no
   assert.deepEqual([...wrong], []);
 });
 
-(async () => {
+// V34.3.1: test_v3431_scripts.cjs gebruikt dezelfde nagebootste pagina en video.
+if (require.main !== module) module.exports = { page, media, everything, start, YT, player };
+else (async () => {
   const only = process.env.ONLY, chosen = tests.filter(([name]) => !only || name.includes(only));
   let failed = 0;
   for (const [name, body] of chosen) {

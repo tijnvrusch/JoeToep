@@ -1644,19 +1644,39 @@ final class WebSession: NSObject, ObservableObject {
     func pauseForRemotePlayback() {
         // V22.2: ook een lopend PiP-verzoek of startende native PiP telt als PiP.
         if isInPictureInPicture || isPiPRequesting || isNativePiPStarting { stopPiPAndPause(); return }
-        if isPlaying { recordLifecycle("sync: paused for other device"); pauseForTabSwitch() }
+        // V34.3.1: van een andere site weet de app niet of er iets speelt; dan gewoon pauzeren (speelt er niets, dan gebeurt er niets).
+        if isPlaying || (!isOnYouTube && currentURL != nil && !isAsleep) { recordLifecycle("sync: paused for other device"); pauseForTabSwitch() }
     }
 
     /// V18 — afspeelsnelheid met één klik (knoppen in de menubalk, en de Watch).
     @Published private(set) var playbackRate: Double = 1
-    func stepPlaybackRate(_ direction: Int) {
-        webView.evaluateJavaScript("window.JoeToepControls ? window.JoeToepControls.rate(\(direction)) : 1") { [weak self] result, _ in
+    func stepPlaybackRate(_ direction: Int) { askRate("rate(\(direction))", elsewhere: "speedStep(\(direction))", toast: true) }
+    /// V34.3.1: YouTube heeft zijn eigen bediening (playbackControls.js); op elke andere site doet creatorTools.js hetzelfde.
+    /// Eerst deden de snelheidsknoppen, de Watch en de widgets daar niets.
+    private func control(_ youtube: String, elsewhere: String, completion: ((Any?) -> Void)? = nil) {
+        webView.evaluateJavaScript("(()=>{const y=window.JoeToepControls,o=window.JoeToepCreator;return y?y.\(youtube):o?o.\(elsewhere):null})()") { result, _ in completion?(result) }
+    }
+    private var rateRequest = 0, rateAskedAt = Date.distantPast, confirmedRate = 1.0
+    /// Tijdens snel tikken komen antwoorden van eerdere tikken binnen; alleen het laatste telt, anders ging er een stap verloren.
+    private func askRate(_ youtube: String, elsewhere: String, shown: Double? = nil, toast: Bool = false) {
+        rateRequest += 1; rateAskedAt = Date()
+        let ticket = rateRequest
+        if let shown { playbackRate = shown }      // meteen tonen; de pagina bevestigt hieronder
+        control(youtube, elsewhere: elsewhere) { [weak self] result in
             Task { @MainActor in
-                guard let self, let value = result as? Double else { return }
-                self.playbackRate = value
-                self.showRateToast(value)
+                guard let self, self.rateRequest == ticket else { return }
+                self.rateAskedAt = .distantPast
+                guard let value = result as? Double else { self.playbackRate = self.confirmedRate; return }   // geen video op deze pagina
+                self.playbackRate = value; self.confirmedRate = value
+                if toast { self.showRateToast(value) }
             }
         }
+    }
+    /// De pagina meldt een andere snelheid, bijvoorbeeld uit YouTube's eigen menu.
+    private func pageChangedRate(to value: Double) {
+        guard Date().timeIntervalSince(rateAskedAt) > 2 else { return }
+        confirmedRate = value
+        if value != playbackRate { playbackRate = value }
     }
     /// V19.2 — wat "trekken" (pull) doet: "fullscreen" (standaard), "refresh" of "off".
     static var pullAction: String { UserDefaults.standard.string(forKey: "pullActionV192") ?? "fullscreen" }
@@ -1887,13 +1907,13 @@ final class WebSession: NSObject, ObservableObject {
     /// V19.1: exacte snelheid (knoppen klein/medium/groot, schuif, sneltoetsen).
     func setPlaybackRate(_ value: Double) {
         let clamped = min(4, max(0.1, (value * 100).rounded() / 100))
-        playbackRate = clamped      // meteen tonen; de pagina bevestigt hieronder
-        webView.evaluateJavaScript("window.JoeToepControls ? window.JoeToepControls.setRate(\(clamped)) : \(clamped)") { [weak self] result, _ in
-            Task { @MainActor in if let value = result as? Double { self?.playbackRate = value } }
-        }
+        askRate("setRate(\(clamped))", elsewhere: "speed(\(clamped))", shown: clamped)
     }
     /// V19.1: snelheid met een bepaalde stap aanpassen (+ sneller, − langzamer).
-    func adjustPlaybackRate(by delta: Double) { setPlaybackRate(playbackRate + delta) }
+    /// V34.3.1: gerekend vanaf de echte snelheid in de pagina, niet vanaf wat de app het laatst instelde.
+    func adjustPlaybackRate(by delta: Double) {
+        askRate("rateBy(\(delta))", elsewhere: "speedBy(\(delta))", shown: min(4, max(0.1, ((playbackRate + delta) * 100).rounded() / 100)))
+    }
 
     private func showRateToast(_ value: Double) {
         let text = value == floor(value) ? String(format: "%.0f×", value) : String(format: "%g×", value)
@@ -1901,17 +1921,17 @@ final class WebSession: NSObject, ObservableObject {
     }
     /// Voor de Watch-afstandsbediening: spoelen en afspelen/pauzeren via dezelfde weg als de toetsen.
     func remoteSeek(by seconds: Double) {
-        webView.evaluateJavaScript("window.JoeToepControls && window.JoeToepControls.seek(\(seconds)); 0", completionHandler: nil)
+        control("seek(\(seconds))", elsewhere: "skip(\(seconds))")
     }
     func remoteToggleIfPaused() {
         releaseQuiet()   // V22.2: een opdracht van JoeToep zelf mag altijd spelen
         if isAsleep { wake(play: true); return }   // V34.2
-        webView.evaluateJavaScript("(()=>{const v=document.querySelector('video');if(v&&v.paused&&window.JoeToepControls)window.JoeToepControls.toggle();return 0})()", completionHandler: nil)
+        webView.evaluateJavaScript("(()=>{if(!window.JoeToepControls){window.JoeToepCreator?.toggle(true);return 0}const v=document.querySelector('video');if(v&&v.paused)window.JoeToepControls.toggle();return 0})()", completionHandler: nil)
     }
     func remoteToggle() {
         releaseQuiet()
         if isAsleep { wake(play: true); return }   // V34.2
-        webView.evaluateJavaScript("window.JoeToepControls && window.JoeToepControls.toggle(); 0", completionHandler: nil)
+        control("toggle()", elsewhere: "toggle()")
     }
 
     // MARK: V18 — downloads
@@ -1944,8 +1964,9 @@ final class WebSession: NSObject, ObservableObject {
 
     func pauseForTabSwitch() {
         // V17: andere sites: alle video's op die pagina pauzeren en hun PiP sluiten.
-        if !isOnYouTube && settings.pipOnAllSites && !isTestMode {
-            webView.evaluateJavaScript("window.JoeToepWebPiP && window.JoeToepWebPiP.pauseAll(); 0", completionHandler: nil)
+        // V34.3.1: ook als "Picture in Picture on all websites" uit staat; dan bestaat webPiP.js niet en speelde de video door.
+        if !isOnYouTube && !isTestMode {
+            webView.evaluateJavaScript("window.JoeToepWebPiP ? void window.JoeToepWebPiP.pauseAll() : document.querySelectorAll('video').forEach(v => v.pause()); 0", completionHandler: nil)
             return
         }
         guard isPlaying else { return }
@@ -2980,6 +3001,7 @@ final class WebSession: NSObject, ObservableObject {
         let wasPlaying = isPlaying
         videoID = event.videoID
         isPlaying = event.playing; isBuffering = event.buffering
+        if let rate = event.rate { pageChangedRate(to: rate) }   // V34.3.1
         // V25: speelt de video écht (1,2 s, de stil-bewaking in de pagina liet hem dus toe — jouw tik,
         // ▶ in Apple's fullscreen-speler, of een opdracht van JoeToep)? Dan is "stil houden" voor deze
         // tab voorbij. Voorheen bleef het in de app staan en zette didFinish (pagina klaar met laden)

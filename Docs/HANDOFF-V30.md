@@ -108,6 +108,13 @@
 
 - **`AppleSpeech` vertrouwt niet op `isSpeaking`/`isPaused`** maar houdt zelf een `Phase` bij: pas na `didStart`/`didContinue` heeft pauzeren effect; daarvoor (en na een pauze) krijgt hij een nieuwe `AVSpeechSynthesizer`. Gevonden doordat GitHub's trage Mac bleef hangen; tests met de echte stem: `testTheRealVoiceNeverGetsStuck` en `testPauseIsReallyQuietAndNextSkipsTheOldLine`.
 - **iPhone-tests op GitHub**: lees meerdere elementen in één `app.snapshot()`; element voor element gaat op een trage machine mis als er net iets verdwijnt. "Ongedaan maken" staat er 6 s; de tests rekken dat op met `-testUndoSecondsV343`, want één blik duurde daar soms 7 s.
+- **Bediening op elke site**: `WebSession.control(_:elsewhere:)` kiest tussen `JoeToepControls` (`playbackControls.js`, bestaat alleen op YouTube) en `JoeToepCreator` (`creatorTools.js`, elke site: `toggle`, `skip`, `speed`, `speedBy`, `speedStep`). De app krijgt alleen berichten van YouTube: op andere sites is `isPlaying` altijd `false`. Vraag het daar dus niet, maar geef de opdracht gewoon.
+- **Snelheid**: `playbackControls.js` → `rateNow()` leest de video zelf; YouTube's `getPlaybackRate()` blijft tussen 0,25 en 2. `playerBridge.js` meldt `rate` (0,1–4, dus geen doorgespoelde reclame). `WebSession.askRate`: alleen het antwoord op de laatste vraag telt.
+- **Schermtests** (`V3431ScreenTests`, Mac): bouwt elk scherm en elke instellingenpagina op in een onzichtbaar venster, licht en donker, en kijkt of er iets staat en of het daarna stil is. Plaatjes bekijken: `TEST_RUNNER_JT_PLATEN=1`, daarna `xcrun xcresulttool export attachments`. Glas-effecten staan niet op die plaatjes.
+- **Echte video in een Mac-test** kan wel (V34.2.1 hieronder zei van niet): zet de webweergave in een klein venster dat echt in beeld is (`V3431ControlTests.site`), en gebruik een `blob:`-adres. In een `data:`-adres kan WebKit niet spoelen.
+- **Valkuil**: het nagemaakte video-id `aaaaaaaaaaa` heeft bij SponsorBlock een echte intro van 5 s. Zet SponsorBlock uit in zulke tests.
+- **Scripttests**: `test_v3431_scripts.cjs` gebruikt de nagebootste pagina en video uit `test_v342_scripts.cjs`.
+- **Nog niet op een echt toestel geprobeerd**: de nieuwe Watch-opdrachten (snelheid, spoelen, pauze buiten YouTube).
 
 ## V34.3 (63) — 25-12-2026
 - **Voor later**: regels in `Models/LaterList.swift` (alleen Foundation), opslag in `BrowserLibrary` (`laterV343`), handelingen in `BrowserWorkspace` (`saveForLater`, `openLater`, `videoFinished`). Vergelijken via `BrowserLibrary.sameLater`: bij YouTube telt de video, ook bij `youtu.be`.

@@ -94,10 +94,11 @@ final class DownloadManager: NSObject, ObservableObject {
     private var session: URLSession!
     private var tasks: [Int: UUID] = [:]
 
-    override init() {
+    /// `folder`: een eigen map voor tests.
+    init(folder own: URL? = nil) {
         let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
             ?? FileManager.default.temporaryDirectory
-        folder = base.appendingPathComponent("Downloads", isDirectory: true)
+        folder = own ?? base.appendingPathComponent("Downloads", isDirectory: true)
         indexURL = folder.appendingPathComponent("index.json")
         super.init()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -195,7 +196,7 @@ final class DownloadManager: NSObject, ObservableObject {
     // MARK: Afronden (verplaatsen of omzetten)
 
     fileprivate func finished(id: UUID, temporary: URL, response: URLResponse?) {
-        guard let item = items.first(where: { $0.id == id }) else { return }
+        guard let item = items.first(where: { $0.id == id }) else { try? FileManager.default.removeItem(at: temporary); return }
         let ext = (response?.suggestedFilename as NSString?)?.pathExtension.lowercased()
         let raw = folder.appendingPathComponent(id.uuidString + "-source." + ((ext?.isEmpty == false ? ext : nil) ?? "mp4"))
         try? FileManager.default.removeItem(at: raw)
@@ -222,13 +223,15 @@ final class DownloadManager: NSObject, ObservableObject {
                 try? FileManager.default.removeItem(at: raw)
                 complete(id, file: target)
             } catch {
-                try? FileManager.default.removeItem(at: raw)
+                try? FileManager.default.removeItem(at: raw); try? FileManager.default.removeItem(at: target)   // V34.3.1: ook geen half bestand
                 fail(id, "Conversion failed: \(error.localizedDescription)")
             }
         }
     }
 
     private func complete(_ id: UUID, file: URL) {
+        // V34.3.1: verwijderd terwijl hij werd omgezet? Dan geen bestand laten staan dat je nergens meer ziet.
+        guard items.contains(where: { $0.id == id }) else { try? FileManager.default.removeItem(at: file); return }
         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? 0
         update(id) { $0.state = .done; $0.progress = 1; $0.fileName = file.lastPathComponent; $0.bytes = size; $0.error = nil }
         save()
@@ -258,8 +261,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
         let id = downloadTask.taskIdentifier, response = downloadTask.response
         MainActor.assumeIsolated {
-            guard let item = self.tasks.removeValue(forKey: id) else { return }
-            guard (200..<300).contains(status) else { self.fail(item, "Server said \(status)"); return }
+            guard let item = self.tasks.removeValue(forKey: id) else { try? FileManager.default.removeItem(at: keep); return }
+            guard (200..<300).contains(status) else { try? FileManager.default.removeItem(at: keep); self.fail(item, "Server said \(status)"); return }
             self.finished(id: item, temporary: keep, response: response)
         }
     }
@@ -322,7 +325,12 @@ enum MediaConverter {
                 while box.input.isReadyForMoreMediaData {
                     if let buffer = box.output.copyNextSampleBuffer() {
                         if duration > 0 { progress(min(1, CMSampleBufferGetPresentationTimeStamp(buffer).seconds / duration)) }
-                        box.input.append(buffer)
+                        // V34.3.1: weigert de encoder een stuk, dan komt er nooit meer een vervolg en bleef "Converting" eeuwig staan.
+                        guard box.input.append(buffer) else {
+                            let why = box.writer.error?.localizedDescription ?? "Write failed"
+                            box.input.markAsFinished(); box.reader.cancelReading(); box.writer.cancelWriting()
+                            continuation.resume(throwing: Failure.exportFailed(why)); return
+                        }
                     } else {
                         box.input.markAsFinished()
                         box.writer.finishWriting {

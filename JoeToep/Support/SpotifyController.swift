@@ -288,6 +288,7 @@ final class SpotifyController: ObservableObject {
 
     /// Voert AppleScript uit op een eigen wachtrij (nooit de hoofdthread blokkeren).
     private func run(_ source: String, completion: @escaping @MainActor (String?) -> Void) {
+        if WidgetShared.isTesting { return }   // V34.3.1: een test bedient nooit jouw Spotify
         queue.async {
             var error: NSDictionary?
             let result = NSAppleScript(source: source)?.executeAndReturnError(&error)

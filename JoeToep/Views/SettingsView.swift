@@ -210,7 +210,7 @@ struct SettingsView: View {
     }
 
     /// V19.2: de instellingenpagina bij een zoekresultaat.
-    @ViewBuilder private func page(_ name: String) -> some View {
+    @ViewBuilder func page(_ name: String) -> some View {   // V34.3.1: niet privé, zodat een test elke pagina kan opbouwen
         switch name {
         case "General": BrowserSettings(settings: settings, session: session, confirmClear: $confirmClear).navigationTitle(name)
         case "Appearance": AppearanceSettings(settings: settings).navigationTitle(name)

@@ -19,4 +19,14 @@ final class WebBridgeEventTests: XCTestCase {
             "width": -10, "height": 999999] as [String: Any]))
         XCTAssertEqual(e.width, 0); XCTAssertEqual(e.height, 16384)
     }
+    /// V34.3.1: de echte snelheid komt mee; onzin (reclame op 16×, stilstand, tekst) telt niet.
+    func testOnlyARealSpeedIsPassedOn() throws {
+        func rate(_ value: Any?) throws -> Double? {
+            var body: [String: Any] = ["event": "state", "documentID": "x"]; body["rate"] = value
+            return try XCTUnwrap(WebBridgeEvent(body: body)).rate
+        }
+        for good in [0.1, 0.25, 1, 1.05, 2.5, 4] { XCTAssertEqual(try rate(good), good) }
+        for bad in [0, -1, 0.05, 4.01, 16, Double.nan, Double.infinity] as [Double] { XCTAssertNil(try rate(bad), "\(bad)") }
+        XCTAssertNil(try rate(nil)); XCTAssertNil(try rate("snel"))
+    }
 }

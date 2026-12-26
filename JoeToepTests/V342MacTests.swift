@@ -494,6 +494,11 @@ final class MacPages {
             if path.hasPrefix("/traag") {
                 c.send(content: Data("HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Disposition: attachment; filename=\"\(path.dropFirst()).zip\"\r\nContent-Length: 200000\r\nConnection: close\r\n\r\n".utf8) + Data(count: 100_000), completion: .idempotent)
                 self.waiting.append(c)
+            } else if path.hasPrefix("/film") {   // V34.3.1: een echt videobestand
+                let film = Bundle(for: MacPages.self).url(forResource: "StilleFilmV3431", withExtension: "mp4").flatMap { try? Data(contentsOf: $0) } ?? Data()
+                c.send(content: Data("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: \(film.count)\r\n\r\n".utf8) + film, completion: .idempotent)
+            } else if path.hasPrefix("/weg") {
+                c.send(content: Data("HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 3\r\n\r\nweg".utf8), completion: .idempotent)
             } else if !path.contains("/hang") {
                 let body = "<!doctype html><title>Pagina \(path)</title><body><p>pagina \(path)</p><input id=q>"
                 c.send(content: Data("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)".utf8), completion: .idempotent)
