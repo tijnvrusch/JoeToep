@@ -263,6 +263,8 @@ class V341Robot: XCTestCase {
         let opslag = try JSONEncoder().encode(Tabs(tabs: tabs, selectedID: tabs[gekozen].id)).base64EncodedString()
         app.launchArguments = ["--uitesting", "--live-pages", "--skip-onboarding", "-phoneSimpleBarV29", "YES", "-phoneMediaStripV29", "NO",
                                "-animationSpeedV16", "1.6", "-powerAnimationsOffV27", "NO", "-browserTabsV10", "<data>\(opslag)</data>"] + extra
+        // V34.4: niets overhouden van een vorige test. "Save for Later" heet anders ineens "Remove from Later".
+        for sleutel in ["laterV343", "bookmarksV15"] where !extra.contains("-" + sleutel) { app.launchArguments += ["-" + sleutel, "<data></data>"] }
         if !ruimtes.isEmpty {
             app.launchArguments += ["-browserSpacesV26", "<data>\(try JSONEncoder().encode(spaces).base64EncodedString())</data>", "-activeSpaceV26", spaces[ruimtes[gekozen]].id.uuidString]
         }

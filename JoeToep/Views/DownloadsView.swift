@@ -228,3 +228,14 @@ struct OfflinePlayer: View {
         .onDisappear { player?.pause() }
     }
 }
+
+/// V34.4: de downloads als los venster (menu, balk, startpagina). Er zat geen knop op om het te sluiten: op de iPhone moest je vegen, op
+/// de Mac weten dat Esc werkt. In de instellingen staat dezelfde lijst zonder deze knop, want daar ga je terug met de pijl.
+struct DownloadsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            DownloadsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("downloads.done") } }
+        }
+    }
+}

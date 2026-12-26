@@ -293,7 +293,7 @@ struct NewTabPage: View {
         #if os(macOS)
         .onExitCommand { if editing { editing = false } else { dismissToPage() } }
         #endif
-        .sheet(isPresented: $showingDownloads) { NavigationStack { DownloadsView() } }
+        .sheet(isPresented: $showingDownloads) { DownloadsSheet() }
         .sheet(isPresented: $showingCustomize) { NewTabCustomizeView() }
         .accessibilityIdentifier("newTab.page")
     }

@@ -2334,7 +2334,7 @@ struct PlayerShellView: View {
             }
         }
         .sheet(isPresented: $workspace.showDownloads) {
-            NavigationStack { DownloadsView() }
+            DownloadsSheet()
                 .environment(\.joeToepTheme, theme)
                 .preferredColorScheme(theme.style.colorScheme)
                 #if os(macOS)
@@ -2426,7 +2426,7 @@ struct PlayerShellView: View {
             // Hardware-keyboard shortcuts on iPad (and iPhone with a keyboard).
             VStack {
                 // V34.4: naam en toets uit de gedeelde lijst, zodat ze gelijk blijven met de Mac.
-                ForEach(Self.keyboardActions) { action in action.menuItem { act(action) } }
+                ForEach(Self.keyboardActions.filter { ActionContext.Device.current != .phone || ![.newWindow, .splitView].contains($0) }) { action in action.menuItem { act(action) } }
                 Button("Close Window") { dismissWindow() }.keyboardShortcut("w", modifiers: [.command, .shift])
                 Button("Next Tab") { workspace.selectNext() }.keyboardShortcut("]", modifiers: [.command, .shift])
                 Button("Previous Tab") { workspace.selectPrevious() }.keyboardShortcut("[", modifiers: [.command, .shift])

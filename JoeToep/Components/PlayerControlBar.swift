@@ -612,7 +612,7 @@ private struct PanelSheets: ViewModifier {
         content
             .sheet(isPresented: bar.$showingCreatorTools) { CreatorToolsView(session: bar.session) }
             .sheet(isPresented: bar.$showingDownload) { DownloadSheet(session: bar.session) }
-            .sheet(isPresented: bar.$showingDownloadsList) { NavigationStack { DownloadsView() } }
+            .sheet(isPresented: bar.$showingDownloadsList) { DownloadsSheet() }
             .sheet(isPresented: bar.$showingTabSearch) { TabSearchView() }
     }
 }

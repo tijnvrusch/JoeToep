@@ -18,13 +18,16 @@ CATALOGUE = "Models/BrowserAction.swift"
 OLD_NAMES = ["Reader Mode", "Close Reader", "Export as PDF…", "Pause all", "All Tabs", "Close This Tab", "Copy as Markdown", "Request Desktop Website", "Request Mobile Website", "Desktop Site", "Mobile Site",
              "Show Later", "Show Downloads", "Show Bookmarks & History", "Library", "Unpin", "Pin", "Duplicate", "Force Refresh (restart player)", "Open Location…", "Summarise Page", "Save Frame", "Reload page",
              "Zap Elements…", "Find", "Find on Page", "Site", "Note", "Later", "New tab", "Close Others", "Toggle Picture in Picture", "PiP"]
+OTHERS = ["JoeToepWatch", "JoeToepWatchWidgets", "JoeToepWidgets"]
 AMERICAN = {r"customiz": "customis", r"\bcolor": "colour", r"favorite": "favourite", r"\bgray": "grey", r"\bcenter": "centre", r"organiz": "organis", r"optimiz": "optimis", r"summariz": "summaris", r"canceled": "cancelled", r"minimiz": "minimis", r"synchroniz": "synchronis", r"recogniz": "recognis"}
 # Bewust anders, met reden.
 ALLOWED: set[tuple[str, str]] = set()
 
 
 def sources() -> list[tuple[str, str]]:
-    return [(p.relative_to(ROOT / "JoeToep").as_posix(), p.read_text()) for p in sorted((ROOT / "JoeToep").rglob("*.swift"))]
+    app = [(p.relative_to(ROOT / "JoeToep").as_posix(), p.read_text()) for p in sorted((ROOT / "JoeToep").rglob("*.swift"))]
+    # Ook de Watch en de widgets: daar kan de lijst zelf niet bij, maar de namen, symbolen en spelling horen gelijk te zijn.
+    return app + [(p.relative_to(ROOT).as_posix(), p.read_text()) for d in OTHERS for p in sorted((ROOT / d).rglob("*.swift"))]
 
 
 def strip_comments(line: str) -> str:
@@ -60,7 +63,7 @@ def name_problems() -> list[str]:
             continue
         for number, line in enumerate(text.splitlines(), 1):
             for found in button.findall(strip_comments(line)):
-                if found in names and (path, found) not in ALLOWED:
+                if found in (OLD_NAMES if path.split("/")[0] in OTHERS else names) and (path, found) not in ALLOWED:
                     problems.append(f"{path}:{number}: “{found}” hoort uit BrowserAction te komen")
     return problems
 

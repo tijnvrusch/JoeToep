@@ -674,7 +674,7 @@ struct RemoteControlWidget: Widget {
                         Spacer(minLength: 0)
                         HStack {
                             Button(intent: MediaCommandIntent(action: .pauseAll, deviceID: nil)) {
-                                Label("Pause all", systemImage: "pause.circle").font(.caption2.weight(.semibold))
+                                Label("Pause All", systemImage: "pause.circle").font(.caption2.weight(.semibold))
                             }.buttonStyle(.plain)
                             Spacer()
                             Link(destination: WidgetShared.searchURL()) { Label("Search", systemImage: "magnifyingglass").font(.caption2.weight(.semibold)) }

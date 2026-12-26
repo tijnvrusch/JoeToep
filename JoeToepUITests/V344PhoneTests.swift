@@ -85,13 +85,19 @@ final class V344PhoneTests: V341Robot {
     }
     @MainActor func testZoekenOpDePagina() throws {
         try start(["Appel"]); menu("Find"); let veld = app.textFields["Find on page"].firstMatch
-        XCTAssertTrue(veld.waitForExistence(timeout: 8), "De zoekbalk hoort te openen"); veld.tap(); veld.typeText("Appel"); plaat("zoeken"); XCTAssertEqual(veld.value as? String, "Appel")
+        XCTAssertTrue(veld.waitForExistence(timeout: 8), "De zoekbalk hoort te openen"); veld.tap(); veld.typeText("Appel"); XCTAssertEqual(veld.value as? String, "Appel")
+        let aantal = app.staticTexts["find.count"].firstMatch; wacht("Eén keer gevonden") { aantal.label == "1/1" }; plaat("zoeken")
+        veld.typeText("moes"); wacht("Dat staat er niet") { aantal.label == "No results" }
+        app.buttons["Close find"].firstMatch.tap(); wacht("De zoekbalk is weg") { !veld.exists }; reageert("Appel", "Na het zoeken")
     }
     @MainActor func testAfdrukken() throws {
         try start(["Appel"]); menu("Print…")
         let vel = app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS[c] 'print' OR identifier CONTAINS[c] 'option'")).firstMatch, knop = app.buttons["Print"].firstMatch
         wacht("Het afdrukvenster van iOS", tot: 20) { vel.exists || knop.exists || app.staticTexts["Print Options"].exists }; plaat("afdrukken")
-        for naam in ["Cancel", "Close"] where app.buttons[naam].firstMatch.exists { app.buttons[naam].firstMatch.tap(); break }
+        // Het venster is van iOS; de sluitknop heet per versie anders en de onzichtbare sneltoetsen heten soms hetzelfde.
+        let sluit = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close', 'close'}"))
+        wacht("Een knop om te sluiten") { sluit.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.width > 20 } }
+        sluit.allElementsBoundByIndex.first { $0.isHittable && $0.frame.width > 20 }?.tap()
         wacht("Terug op de pagina", tot: 15) { scherm() == .pagina }
     }
     @MainActor func testBewarenAlsPDF() throws {
@@ -125,16 +131,20 @@ final class V344PhoneTests: V341Robot {
 
     // MARK: Vasthouden
 
+    /// De knop die je echt ziet: de onzichtbare sneltoetsen (één punt groot) heten hetzelfde.
+    @MainActor private func zichtbaar(_ naam: String) -> XCUIElement? {
+        app.buttons.matching(NSPredicate(format: "label == %@", naam)).allElementsBoundByIndex.filter { $0.isHittable && $0.frame.width > 60 }.max { $0.frame.width < $1.frame.width }
+    }
     @MainActor func testVasthoudenOpDeTabsknop() throws {
         try start(["Appel", "Banaan"]); tabsknop.press(forDuration: 1.1)
-        for naam in ["New Tab", "New Private Tab", "Close Tab"] { XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@", naam)).allElementsBoundByIndex.contains { $0.isHittable }, naam) }
-        plaat("tabsknop"); app.buttons.matching(NSPredicate(format: "label == 'Close Tab'")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        wacht("Het menu") { zichtbaar("Close Tab") != nil }; for naam in ["New Tab", "New Private Tab"] { XCTAssertNotNil(zichtbaar(naam), naam) }
+        plaat("tabsknop"); zichtbaar("Close Tab")?.tap()
         wacht("Eén tab over") { tabsknop.label == "1 tabs" || tabsknop.label == "1 tab" }
     }
     @MainActor func testVasthoudenOpHetAdres() throws {
         try start(["Appel"]); adres.press(forDuration: 1.2)
-        func knop(_ naam: String) -> XCUIElement? { app.buttons.matching(NSPredicate(format: "label == %@", naam)).allElementsBoundByIndex.last { $0.isHittable } }
-        wacht("Het menu") { knop("Copy Link") != nil }; plaat("adres"); XCTAssertNotNil(knop("Share…")); XCTAssertNotNil(knop("Add Bookmark")); knop("Copy Link")?.tap(); melding("Link copied")
+        wacht("Het menu") { zichtbaar("Copy Link") != nil }; plaat("adres"); for naam in ["Share…", "Add Bookmark"] { XCTAssertNotNil(zichtbaar(naam), naam) }
+        zichtbaar("Copy Link")?.tap(); melding("Link copied")
     }
 
     // MARK: Zoekbalk
@@ -187,7 +197,7 @@ final class V344PhoneTests: V341Robot {
     @MainActor func testZoekenInInstellingenVindtAlleenIPhoneDingen() throws {
         try start(["Appel"]); menu("Settings"); XCTAssertTrue(app.buttons["settings.done"].firstMatch.waitForExistence(timeout: 10))
         let zoek = app.searchFields.firstMatch; if !zoek.exists { app.swipeDown() }; XCTAssertTrue(zoek.waitForExistence(timeout: 5)); zoek.tap(); zoek.typeText("split")
-        usleep(800_000); plaat("zoek split"); XCTAssertFalse(app.staticTexts["Split View"].exists)
+        usleep(800_000); plaat("zoek split"); XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] 'No settings match'")).firstMatch.exists, "Split View kan niet op een iPhone")
         zoek.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "simple bar"); wacht("De iPhone-balk") { app.staticTexts["One simple bar"].exists }
     }
 

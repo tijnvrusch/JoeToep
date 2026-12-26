@@ -448,7 +448,7 @@ struct WatchSettingsView: View {
                     Text("Low (smallest)").tag("low")
                     Text("Medium (480p)").tag("medium")
                     Text("High (540p)").tag("high")
-                    Text("Audio only").tag("audio")
+                    Text("Audio Only").tag("audio")
                 }
                 Toggle("Auto-sync new downloads", isOn: $store.autoSync)
             }

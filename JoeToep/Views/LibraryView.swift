@@ -257,6 +257,8 @@ struct FindBar: View {
     @Binding var visible: Bool
     @State private var text = ""
     @State private var state = WebSession.FindState()
+    /// V34.4: de tekst waar `state` bij hoort. Tijdens het typen stond er al "No results" in het rood, voordat er gezocht was.
+    @State private var searched = ""
     // Een Task is een stukje asynchrone (op de achtergrond lopende) code; we
     // bewaren hem hier zodat we een vorige zoekopdracht kunnen annuleren.
     @State private var searchTask: Task<Void, Never>?
@@ -285,8 +287,9 @@ struct FindBar: View {
                 .closesOnEscape { close() }
                 .accessibilityIdentifier("find.field")
             // Toont "3/12" (huidige/aantal resultaten) of "No results".
-            Text(text.isEmpty ? "" : (state.count == 0 ? "No results" : "\(state.index)/\(state.count)"))
+            Text(text.isEmpty || (state.count == 0 && searched != text) ? "" : (state.count == 0 ? "No results" : "\(state.index)/\(state.count)"))
                 .font(.caption.monospacedDigit()).foregroundStyle(state.count == 0 && !text.isEmpty ? .red : theme.secondary)
+                .accessibilityIdentifier("find.count")
                 .frame(minWidth: 54)
             Button { session.findPrevious { state = $0 } } label: { Image(systemName: "chevron.up") }
                 .buttonStyle(.plain).disabled(state.count == 0)
@@ -325,7 +328,7 @@ struct FindBar: View {
             // "guard" stopt de functie meteen als de voorwaarde niet klopt.
             // Hier: stop als deze taak intussen is geannuleerd.
             guard !Task.isCancelled else { return }
-            session.find(value) { state = $0 }
+            session.find(value) { state = $0; searched = value }
         }
     }
     // Verwijdert de gele markeringen op de pagina en verbergt de zoekbalk.

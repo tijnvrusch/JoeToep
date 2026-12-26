@@ -140,5 +140,8 @@
 - `Models/SettingDevices.swift`: welke instelling hoort bij welk apparaat. `SettingToggle` verbergt zichzelf, `SettingHelp.search` filtert. `Scripts/check_settings_search.py` vergelijkt de lijsten met de `#if`-blokken.
 - **`Scripts/check_consistency.py`** (hangt aan `validate_project.py`): geen eigen naam voor een functie uit de lijst, elk SF Symbol bestaat op iOS 17/macOS 14, Brits Engels. Nieuw symbool gebruikt? Op een Mac `--update` draaien; hij weigert symbolen die te nieuw zijn.
 - Het venster waar je in klikt is nu meteen `BrowserWorkspace.active` (`WindowCloseObserver.onKey`).
+- `SettingDevices.phoneTexts`: uitleg die op de iPhone anders luidt (geen toetsen, geen zijbalk). Een nieuwe uitleg met ⌘ of "sidebar" hoort daar ook een iPhone-versie te krijgen; `testInstellingenPassenBijDeIPhone` loopt alle pagina's na.
+- `WebSession.siteMedia`: `linkBridge.js` meldt op elke site één keer dat er iets met geluid speelt (`siteMedia`), daarom staat Media ook buiten YouTube in het menu. Reset in `didCommit`. Test: `Scripts/test_v344_scripts.cjs`.
+- `DownloadsView` is de lijst (instellingen), `DownloadsSheet` hetzelfde als los venster met "Done".
 - Tests: `V344LogicTests` (Linux en Mac), `V344MacTests` (elke functie echt uitgevoerd, de echte menubalk uitgelezen), `V344PhoneTests` (GitHub-deel "menu"). Niet uitgevoerd in tests: afdrukken en PDF op de Mac (macOS-venster), standaardbrowser, Spotify, Pause Everything op de Mac.
 - Simulator lokaal: vlak na een herstart van de Mac zet het systeem soms de app zelf stil (status `T`, zwart scherm, "kAXErrorServerNotFound"). `kill -CONT` helpt; geen fout van JoeToep.

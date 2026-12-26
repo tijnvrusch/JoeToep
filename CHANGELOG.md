@@ -20,6 +20,8 @@ Mac en iPhone zijn nu één geheel: elke functie heet overal hetzelfde, heeft ov
 - Een bladwijzer zetten op een pagina die niet wilde laden deed niets, terwijl de knop wel aan stond. Dat werkt nu, net als Save for Later.
 - Speelde er een film op een andere site dan YouTube, dan ontbrak in het menu het kopje Media, met Picture in Picture, Audio Only, herhalen en meer. JoeToep wist niet dat daar iets speelde. Nu wel.
 - "Copy Link" gaf geen teken dat het gelukt was. Nu zie je "Link copied".
+- Het venster Downloads had geen knop om het te sluiten. Nu staat er "Done".
+- Bij zoeken op de pagina stond er tijdens het typen al even "No results" in het rood, voordat er gezocht was. Nu pas als er echt niets is.
 - Met twee vensters op de Mac kon een menu op het verkeerde venster werken, als je daar nog niet van tab had gewisseld. Het venster waar je in klikt is nu meteen het actieve.
 - Zoeken in de instellingen vond op de Mac ook iPhone-instellingen (zoals "Show AirPlay button") en andersom. De iPhone liet instellingen zien voor Split View, de zijbalk en toetsen, die er daar niet zijn. Je ziet en vindt nu alleen wat jouw apparaat heeft, en de uitleg noemt op de iPhone geen toetsen meer.
 - "Only the tabs" verbergen deed op de iPhone niets, want die heeft maar één balk. Die keuze is daar weg.
