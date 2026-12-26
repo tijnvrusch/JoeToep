@@ -391,7 +391,7 @@ struct SpaceTitleRow: View {
             Menu {
                 SpaceMenuItems(workspace: workspace, space: space)
                 Divider()
-                Button { _ = workspace.addSpace() } label: { Label("New Space", systemImage: "plus") }
+                Button { _ = workspace.addSpace() } label: { BrowserAction.newSpace.label() }
             } label: {
                 Image(systemName: "ellipsis").font(.caption.weight(.bold)).frame(width: 22, height: 22).contentShape(Rectangle())
             }
@@ -427,7 +427,7 @@ struct SpaceMenuChip: View {
                 }
             }
             Divider()
-            Button { _ = workspace.addSpace() } label: { Label("New Space", systemImage: "plus") }
+            Button { _ = workspace.addSpace() } label: { BrowserAction.newSpace.label() }
             Button { workspace.editingSpaceID = space.id } label: { Label("Edit \(space.name)…", systemImage: "pencil") }
         } label: {
             HStack(spacing: 5) {

@@ -102,13 +102,13 @@ struct SettingsView: View {
                     link("Menu bar & buttons", "menubar.rectangle", .teal, "Which buttons you see, size, hold actions") {
                         LayoutSettings(settings: settings)
                     }
-                    link("Tabs, sidebar & search bar", "sidebar.left", .indigo, "Vertical tabs, groups, pinned tabs, ⌘T search bar") { SidebarAndCommandBarSettings() }
-                    link("Top bar auto-hide", "rectangle.expand.vertical", .mint, "Hide tabs and buttons automatically") { AutoHideSettings() }
+                    link("Tabs & search bar", "sidebar.left", .indigo, V28Settings.phone ? "Sound icon, Liquid Glass, search bar and suggestions" : "Vertical tabs, groups, pinned tabs, ⌘T search bar") { SidebarAndCommandBarSettings() }
+                    link("Auto-hide bars", "rectangle.expand.vertical", .mint, V28Settings.phone ? "Hide the bar while you watch" : "Hide tabs and buttons automatically") { AutoHideSettings() }
                     // V26: Arc/Dia-functies.
-                    link(SettingHelp.v26Page, "square.stack.3d.up.fill", .purple, "Spaces, Split View, Peek, Boosts and the page assistant") { V26Settings() }
+                    link(SettingHelp.v26Page, "square.stack.3d.up.fill", .purple, V28Settings.phone ? "Spaces, Peek, Boosts and the page assistant" : "Spaces, Split View, Peek, Boosts and the page assistant") { V26Settings() }
                     link(SettingHelp.v27Page, "battery.75percent", .green, "Power profiles, video quality cap and background time") { PowerSettings() }
-                    link(SettingHelp.v28Page, "rectangle.stack", .indigo, "Spacing, floating page, Ctrl-Tab overview and shortcuts") { V28Settings() }
-                    link(SettingHelp.v29Page, "wand.and.sparkles", .orange, "Search shortcuts, sites per Space, Peek and gestures") { V29Settings() }
+                    link(SettingHelp.v28Page, "rectangle.stack", .indigo, V28Settings.phone ? "Spacing and floating page" : "Spacing, floating page, Ctrl-Tab overview and shortcuts") { V28Settings() }
+                    link(SettingHelp.v29Page, "wand.and.stars", .orange, "Search shortcuts, sites per Space, Peek and gestures") { V29Settings() }
                 }
                 Section("Watching & listening") {
                     link("Playback & Picture in Picture", "pip.fill", .red, "Fullscreen, theater mode, speed, gestures, PiP") { PlaybackSettings(settings: settings, session: session) }
@@ -219,8 +219,8 @@ struct SettingsView: View {
         case "Sync & devices": SyncSettings(settings: settings)
         case "New tab page": NewTabCustomizeForm().navigationTitle(name)
         case "Music & Spotify": MusicSettings().navigationTitle(name)
-        case "Top bar auto-hide": AutoHideSettings().navigationTitle(name)
-        case "Tabs, sidebar & search bar": SidebarAndCommandBarSettings().navigationTitle(name)
+        case "Auto-hide bars": AutoHideSettings().navigationTitle(name)
+        case "Tabs & search bar": SidebarAndCommandBarSettings().navigationTitle(name)
         case "Ad blocking & SponsorBlock": AdBlockSettings(settings: settings, session: session).navigationTitle("Ad blocking")
         // V22.2: ook de pagina's waar zoekresultaten écht staan (subpagina's en Internals).
         case "SponsorBlock": SponsorBlockSettingsView(settings: settings, session: session).navigationTitle(name)
@@ -366,7 +366,7 @@ private struct AppearanceSettings: View {
                         // 1.2 -> "120 %"). monospacedDigit() zorgt dat de
                         // cijfers niet heen en weer springen als het getal
                         // verandert.
-                        Text("\(Int((settings.textScale * 100).rounded())) %").monospacedDigit().foregroundStyle(.secondary)
+                        Text("\(Int((settings.textScale * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary)
                     }
                     // Slider is een schuifbalk. "in: 0.7...2.0" is het bereik
                     // (van 70% tot 200%), "step: 0.05" betekent dat hij in
@@ -381,7 +381,7 @@ private struct AppearanceSettings: View {
                     // Zet de tekstgrootte direct terug op 100%. disabled(...)
                     // grijst de knop uit zodra hij al op 100% staat, zodat
                     // duidelijk is dat er niets te doen valt.
-                    Button("Normal size (100 %)") { settings.textScale = 1 }
+                    Button("Normal size (100%)") { settings.textScale = 1 }
                         .buttonStyle(.bordered).controlSize(.small).disabled(settings.textScale == 1)
                 }
                 SettingPicker("Tab text", selection: $settings.tabTextSize) {

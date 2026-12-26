@@ -2741,6 +2741,15 @@ final class WebSession: NSObject, ObservableObject {
         operation.showsPrintPanel = true; operation.showsProgressPanel = true
         if let window = webView.window { operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil) }
     }
+    #else
+    /// V34.4: ook op iPhone en iPad, via AirPrint (daar ook te bewaren als PDF).
+    func printPage() {
+        let info = UIPrintInfo(dictionary: nil); info.outputType = .general; info.jobName = pageTitle ?? AppConstants.appName
+        let printer = UIPrintInteractionController.shared
+        printer.printInfo = info; printer.printFormatter = webView.viewPrintFormatter()
+        if UIDevice.current.userInterfaceIdiom == .pad { printer.present(from: CGRect(x: webView.bounds.midX, y: webView.bounds.minY, width: 1, height: 1), in: webView, animated: true) }
+        else { printer.present(animated: true) }
+    }
     #endif
 
     /// Pagina als PDF opslaan (Mac: bewaarvenster; iPhone/iPad: deelmenu).
@@ -3677,8 +3686,8 @@ extension WebSession: WKUIDelegate {
             let background = UIAction(title: "Open in New Tab", image: UIImage(systemName: "plus.square")) { _ in
                 self?.onOpenInNewTab?(url, false)
             }
-            let copy = UIAction(title: "Copy Link", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.url = url }
-            let later = UIAction(title: "Save for Later", image: UIImage(systemName: "clock.badge.checkmark")) { _ in self?.saveLinkForLater(url) }   // V34.3
+            let copy = UIAction(title: BrowserAction.copyLink.menuTitle, image: UIImage(systemName: BrowserAction.copyLink.symbol)) { _ in UIPasteboard.general.url = url }
+            let later = UIAction(title: BrowserAction.saveForLater.menuTitle, image: UIImage(systemName: BrowserAction.saveForLater.symbol)) { _ in self?.saveLinkForLater(url) }   // V34.3
             // V26: Peek — de link in een zwevend voorbeeld boven deze pagina.
             let peek = UIAction(title: "Open in Peek", image: UIImage(systemName: "eye")) { _ in self?.onPeek?(url) }
             // V17.1: op iPad (meerdere vensters mogelijk) ook "Open in nieuw venster".

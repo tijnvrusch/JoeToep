@@ -79,7 +79,7 @@ struct CreatorToolsView: View {
                         Button { js("JoeToepCreator.step(1)") } label: { Label("Frame forward", systemImage: "forward.frame") }
                     }.buttonStyle(.bordered)
                     Toggle("Mute this tab", isOn: $muted).onChange(of: muted) { _, on in js("JoeToepCreator.mute(\(on))") }
-                    Button { copyTimestampLink() } label: { Label("Copy link at current time", systemImage: "link") }
+                    Button { copyTimestampLink() } label: { Label("Copy Link at Current Time", systemImage: "link") }
                 }
             }
             .formStyle(.grouped)

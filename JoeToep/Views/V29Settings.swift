@@ -89,10 +89,7 @@ struct V29Settings: View {
             }
             #if os(macOS)
             Section("Shortcuts") {
-                LabeledContent("Copy link as Markdown", value: "⌥⇧⌘C")
-                LabeledContent("Copy screenshot", value: "⇧⌘2")
-                LabeledContent("Note for this page", value: "⌥⌘N")
-                LabeledContent("Rename tab", value: "⌥⌘E")
+                ForEach([BrowserAction.copyLink, .copyMarkdown, .copyScreenshot, .note, .renameTab]) { $0.shortcutRow }
             }
             #endif
         }

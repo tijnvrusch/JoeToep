@@ -12,8 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # V26: de huidige versie staat op één plek. Ophogen = deze twee waarden, project.pbxproj (alle targets),
 # JoeToep/Support/AppConstants.swift en een nieuw bovenste kopje in CHANGELOG.md.
-EXPECTED_VERSION = "34.3.1"
-EXPECTED_BUILD = 64
+EXPECTED_VERSION = "34.4.0"
+EXPECTED_BUILD = 65
 
 
 def require(condition: bool, message: str) -> None:
@@ -147,12 +147,19 @@ def check_version() -> None:
 
 
 def main() -> int:
-    checks = [check_version, check_v26, check_required_files, check_plists, check_assets, check_sources, check_project_file, check_v2, check_v3, check_v4, check_v5, check_v6, check_v7, check_setting_help, check_v21, check_v22]
+    checks = [check_version, check_v26, check_required_files, check_plists, check_assets, check_sources, check_project_file, check_v2, check_v3, check_v4, check_v5, check_v6, check_v7, check_setting_help, check_v21, check_v22, check_consistent]
     for check in checks:
         check()
         print(f"PASS {check.__name__}")
     print(f"PASS project validation ({len(checks)} gates)")
     return 0
+
+
+def check_consistent() -> None:
+    """V34.4: Mac, iPhone en iPad gebruiken dezelfde namen, symbolen en spelling."""
+    import check_consistency as c
+    problems = c.name_problems() + c.symbol_problems() + c.spelling_problems()
+    require(not problems, "\n  ".join(["Afwijkende namen, symbolen of spelling:"] + problems))
 
 
 def check_v2() -> None:

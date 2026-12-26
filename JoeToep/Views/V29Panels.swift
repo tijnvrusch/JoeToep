@@ -57,6 +57,7 @@ struct TabMenu: View {
     var onNewGroup: ((TabGroup) -> Void)? = nil
     /// V34.3: het tab-overzicht kan sluiten hiermee ongedaan maken.
     var closing: (() -> Void) -> Void = { $0() }
+    @ObservedObject private var library = BrowserLibrary.shared
     @AppStorage(V26Prefs.Key.spacesEnabled) private var spacesEnabled = true
     @AppStorage(V26Prefs.Key.splitEnabled) private var splitEnabled = true
 
@@ -68,19 +69,25 @@ struct TabMenu: View {
         #endif
     }
 
+    /// V34.4: de stand van déze tab, voor de namen uit de gedeelde lijst.
+    private var context: ActionContext {
+        var c = ActionContext(); c.pinned = tab.pinned; c.muted = tab.session.isTabMuted; c.savedForLater = library.isSavedForLater(tab.currentURL); return c
+    }
+
     var body: some View {
+        let context = context
         Section {
-            Button { workspace.togglePin(tab) } label: { Label(tab.pinned ? "Unpin" : "Pin", systemImage: tab.pinned ? "pin.slash" : "pin") }
-            if tab.leftPinnedPage { Button { workspace.returnToPinnedPage(tab) } label: { Label("Back to Pinned Page", systemImage: "arrow.uturn.left") } }
-            Button { workspace.panel = .rename(tab.id) } label: { Label("Rename…", systemImage: "pencil") }
-            Button { tab.session.toggleTabMuted() } label: { Label(tab.session.isTabMuted ? "Unmute" : "Mute", systemImage: tab.session.isTabMuted ? "speaker.wave.2" : "speaker.slash") }
+            Button { workspace.togglePin(tab) } label: { BrowserAction.pinTab.label(context) }
+            if tab.leftPinnedPage { Button { workspace.returnToPinnedPage(tab) } label: { BrowserAction.backToPinnedPage.label() } }
+            Button { workspace.panel = .rename(tab.id) } label: { BrowserAction.renameTab.label() }
+            Button { tab.session.toggleTabMuted() } label: { BrowserAction.muteTab.label(context) }
             // V34: slapen of wekken zonder taakbeheer.
             if tab.session.isAsleep {
                 Button { tab.session.wake(play: false) } label: { Label("Wake Up", systemImage: "sun.max") }
             } else if SleepRules.allowed(TabSleeper.shared.candidate(tab, in: workspace), exceptions: []) {
                 Button { Task { @MainActor in _ = await TabSleeper.shared.sleep(tab, in: workspace, force: true) } } label: { Label("Put to Sleep", systemImage: "moon.zzz") }
             }
-            Button { workspace.duplicate(tab) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+            Button { workspace.duplicate(tab) } label: { BrowserAction.duplicateTab.label() }
         }
         Section {
             Menu("Move to Group") {
@@ -104,20 +111,20 @@ struct TabMenu: View {
         }
         if let url = tab.currentURL {
             Section {
-                Button { Clipboard.copy(url) } label: { Label("Copy Link", systemImage: "link") }
-                Button { workspace.copyMarkdown(tab) } label: { Label("Copy as Markdown", systemImage: "text.quote") }
-                ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
+                Button { Clipboard.copy(url) } label: { BrowserAction.copyLink.label() }
+                Button { workspace.copyMarkdown(tab) } label: { BrowserAction.copyMarkdown.label() }
+                ShareLink(item: url) { BrowserAction.share.label() }
             }
         }
         if let url = tab.currentURL, ["http", "https"].contains(url.scheme ?? "") {   // V34.3
             Section {
-                Button { workspace.saveForLater(tab) } label: { Label("Save for Later", systemImage: "clock.badge.checkmark") }
+                Button { workspace.toggleSavedForLater(tab) } label: { BrowserAction.saveForLater.label(context) }
                 Button { closing { workspace.saveForLaterAndClose([tab]) } } label: { Label("Save for Later & Close", systemImage: "archivebox") }
             }
         }
         Section {
-            Button(role: .destructive) { closing { workspace.close(tab) } } label: { Label("Close Tab", systemImage: "xmark") }
-            Button { closing { workspace.closeOthers(tab) } } label: { Label("Close Other Tabs", systemImage: "xmark.square") }
+            Button(role: .destructive) { closing { workspace.close(tab) } } label: { BrowserAction.closeTab.label() }
+            Button { closing { workspace.closeOthers(tab) } } label: { BrowserAction.closeOtherTabs.label() }
         }
     }
 }

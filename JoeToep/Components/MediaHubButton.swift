@@ -50,7 +50,7 @@ struct MediaHubPanel: View {
                 Text("Now playing").font(.headline)
                 Spacer()
                 if hub.playingCount > 0 {
-                    Button("Pause all") { hub.pauseAll() }.buttonStyle(.borderless).font(.caption.weight(.semibold))
+                    Button(BrowserAction.pauseEverything.shortTitle(ActionContext())) { hub.pauseAll() }.buttonStyle(.borderless).font(.caption.weight(.semibold))
                 }
                 Toggle("Paused", isOn: $showPaused).toggleStyle(.button).controlSize(.small)
                     .help("Also show paused tabs")

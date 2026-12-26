@@ -39,5 +39,27 @@ for t, page in sorted(titles.items()):
     if t not in where: print(f"GEEN ANKER  {t!r} → {page}"); bad += 1; continue
     real = set().union(*[page_of(s) for s in where[t]])
     if real and page not in real: print(f"VERKEERD    {t!r}: zoekt op {page!r}, staat op {sorted(real)}"); bad += 1
+# V34.4: `SettingDevices` moet kloppen met de #if-blokken in de schermen, anders vindt de zoekfunctie iets dat er niet staat.
+devices = (V.parent / "Models/SettingDevices.swift").read_text()
+def listed(name): return set(re.findall(r'"((?:[^"\\]|\\.)*)"', re.search(r"static let %s: Set<String> = \[(.*?)\]\n" % name, devices, re.S).group(1)))
+both, seen = {"mac", "touch"}, {}
+for f in V.glob("*.swift"):
+    if f.name == "SettingHelp.swift": continue
+    stack = []
+    for line in f.read_text().split("\n"):
+        t = line.strip()
+        if t.startswith("#if"): stack.append({"mac"} if t == "#if os(macOS)" else {"touch"} if t == "#if os(iOS)" else both)
+        elif t.startswith("#else"): stack[-1] = both - stack[-1] or both
+        elif t.startswith("#endif"): stack.pop()
+        else:
+            here = both.intersection(*stack) if stack else both
+            for x in re.findall(r'"((?:[^"\\]|\\.)*)"', line):
+                if x in titles: seen[x] = seen.get(x, set()) | here
+expected = {"mac": listed("onlyMac"), "touch": listed("onlyTouch") | listed("onlyPhone")}
+for side, names in expected.items():
+    found = {t for t, w in seen.items() if w == {side}}
+    for t in sorted(found ^ names): print(f"APPARAAT    {t!r}: " + ("staat alleen op " + side + ", maar niet in SettingDevices" if t in found else "hoort volgens SettingDevices alleen bij " + side)); bad += 1
+for name in ("onlyMac", "onlyTouch", "onlyPhone", "notPhone"):
+    for t in sorted(listed(name) - set(titles)): print(f"ONBEKEND    {t!r} in SettingDevices.{name}"); bad += 1
 print(f"{len(titles)} instellingen, {bad} problemen")
 sys.exit(1 if bad else 0)

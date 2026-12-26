@@ -1,5 +1,5 @@
 // V26 — Panelen voor de Arc/Dia-functies: de pagina-assistent (zijpaneel/blad), de Boost-bewerker per
-// website en de instellingenpagina "Spaces, Split View & Boosts".
+// website en de instellingenpagina "Spaces, Peek & Boosts".
 import SwiftUI
 import Combine
 #if os(iOS)
@@ -181,7 +181,7 @@ struct BoostEditorView: View {
                             }
                         }
                         if !boostsEnabled {
-                            Label("Boosts are turned off in Settings › Spaces, Split View & Boosts.", systemImage: "exclamationmark.triangle")
+                            Label("Boosts are turned off in Settings › Spaces, Peek & Boosts.", systemImage: "exclamationmark.triangle")
                                 .font(.caption).foregroundStyle(.orange)
                         }
                     }
@@ -189,7 +189,7 @@ struct BoostEditorView: View {
                         Button {
                             dismiss()
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { session.startZap() }
-                        } label: { Label("Zap Elements…", systemImage: "bolt.fill") }
+                        } label: { BrowserAction.zap.label() }
                         if !boost.hiddenSelectors.isEmpty {
                             ForEach(boost.hiddenSelectors, id: \.self) { selector in
                                 HStack {
@@ -332,6 +332,7 @@ struct V26Settings: View {
     @AppStorage(V26Prefs.Key.assistantShowKeywords) private var assistantKeywords = true
     @State private var boostCount = BoostStore.loadAll().count
     @State private var confirmClearBoosts = false
+    private var phone: Bool { V28Settings.phone }
 
     var body: some View {
         Form {
@@ -341,7 +342,7 @@ struct V26Settings: View {
                     SettingToggle("Pinned tabs in every Space", isOn: $pinnedEverywhere)
                     SettingToggle("Space switcher in the sidebar", isOn: $spaceSwitcher)
                     SettingToggle("Space name in the tab bar", isOn: $spaceNameInTabBar)
-                    SettingToggle("Tint the sidebar with the Space colour", isOn: $spaceTint)
+                    SettingToggle("Tint with the Space colour", isOn: $spaceTint)
                     if spaceTint {
                         VStack(alignment: .leading) {
                             Text("Tint strength: \(Int(spaceTintStrength * 100))%")
@@ -351,8 +352,10 @@ struct V26Settings: View {
                     SettingToggle("Keyboard shortcuts for Spaces (⌃1…⌃9)", isOn: $spaceShortcuts)
                 }
             } header: { Text("Spaces") } footer: {
-                Text("Separate sets of tabs for different parts of your life, each with its own name, icon and colour. Switch with the icons at the bottom of the sidebar, the Space button in the tab bar, ⌃1…⌃9 or ⌃⌘[ / ⌃⌘]. Right-click a tab › Move to Space.")
+                Text(phone ? "Separate sets of tabs for different parts of your life, each with its own name, icon and colour. Swipe over the tabs button, or tap a Space at the bottom of the tab overview. Hold a card › Move to Space."
+                     : "Separate sets of tabs for different parts of your life, each with its own name, icon and colour. Switch with the icons at the bottom of the sidebar, the Space button in the tab bar, ⌃1…⌃9 or ⌃⌘[ / ⌃⌘]. Right-click a tab › Move to Space.")
             }
+            if !phone {   // V34.4: op de iPhone is er geen plek voor twee pagina's
             Section {
                 SettingToggle("Split View", isOn: $splitEnabled)
                 if splitEnabled {
@@ -375,6 +378,7 @@ struct V26Settings: View {
             } header: { Text("Split View") } footer: {
                 Text("Two tabs side by side (⌘⇧\\, or right-click a tab › Open in Split View). Drag the divider to resize, double-click it for 50/50. Click a pane to give it the keyboard and buttons; a video in the other pane keeps playing until another video starts.")
             }
+            }
             Section {
                 SettingToggle("Peek", isOn: $peekEnabled)
                 if peekEnabled {
@@ -392,7 +396,8 @@ struct V26Settings: View {
                     SettingToggle("Click outside the preview closes it", isOn: $peekCloseOutside)
                 }
             } header: { Text("Peek") } footer: {
-                Text("Opens a link in a floating preview above the current page: Open in Peek in the link menu, or Shift-click on the Mac. Esc closes it, ⌘↩ keeps it as a tab.")
+                Text(phone ? "Opens a link in a floating preview above the current page: hold a link and choose Open in Peek. Then close it, or keep it as a tab."
+                     : "Opens a link in a floating preview above the current page: Open in Peek in the link menu, or Shift-click on the Mac. Esc closes it, ⌘↩ keeps it as a tab.")
             }
             Section {
                 SettingToggle("Boosts", isOn: $boostsEnabled)
@@ -425,7 +430,7 @@ struct V26Settings: View {
                     #endif
                 }
             } header: { Text("Page assistant") } footer: {
-                Text("Summarises the page, lists its key points or answers a question about it (⌘E). Everything runs on this device.")
+                Text("Summarises the page, lists its key points or answers a question about it\(phone ? "" : " (⌘E)"). Everything runs on this device.")
             }
             Section {
                 Button("Restore Defaults for These Features") { V26Prefs.reset() }

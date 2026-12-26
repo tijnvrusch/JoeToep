@@ -57,10 +57,10 @@ struct MusicSettings: View {
             }
             #if os(macOS)
             Section("Keyboard") {
-                LabeledContent("Play / pause Spotify", value: "⌥⌘P")
+                BrowserAction.spotify.shortcutRow
                 LabeledContent("Next / previous track", value: "⌥⌘→ / ⌥⌘←")
                 LabeledContent("Spotify volume", value: "⌥⌘↑ / ⌥⌘↓")
-                LabeledContent("Pause everything", value: "⌥⌘.")
+                BrowserAction.pauseEverything.shortcutRow
             }
             #endif
         }
@@ -109,7 +109,15 @@ final class ChromeAutoHide: ObservableObject {
     var revealOnEdge: Bool { d.object(forKey: "autoHideRevealEdgeV20") as? Bool ?? true }
 
     var tabsHidden: Bool { hidden && parts != .buttons }
-    var buttonsHidden: Bool { hidden && parts != .tabs }
+    var buttonsHidden: Bool { hidden && (parts != .tabs || Self.singleBar) }
+    /// V34.4: de iPhone heeft één balk; "alleen de tabs" verbergen deed daar niets.
+    static var singleBar: Bool {
+        #if os(iOS)
+        PhoneLayout.simple
+        #else
+        false
+        #endif
+    }
 
     private var anyPlaying: Bool {
         BrowserWorkspace.registry.allObjects.contains { $0.tabs.contains { $0.session.isPlaying } }
@@ -176,10 +184,12 @@ struct AutoHideSettings: View {
                     ForEach(AutoHideMode.allCases) { Text($0.title).tag($0.rawValue) }
                 }
                 .settingAnchor("Hide automatically")
-                Picker("What to hide", selection: $parts) {
-                    ForEach(AutoHideParts.allCases) { Text($0.title).tag($0.rawValue) }
+                if !ChromeAutoHide.singleBar {
+                    Picker("What to hide", selection: $parts) {
+                        ForEach(AutoHideParts.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .disabled(mode == AutoHideMode.off.rawValue).settingAnchor("What to hide")
                 }
-                .disabled(mode == AutoHideMode.off.rawValue).settingAnchor("What to hide")
                 VStack(alignment: .leading) {
                     Text("Hide after \(String(format: delay < 10 ? "%.1f" : "%.0f", delay)) s without activity")
                     Slider(value: $delay, in: 0.5...15, step: 0.5)
@@ -340,11 +350,11 @@ struct SidebarAndCommandBarSettings: View {
                 }
             }
             Section {
-                Toggle("Liquid Glass (tabs, sidebar, panels)", isOn: $glass).settingAnchor("Liquid Glass (tabs, sidebar, panels)")
+                Toggle("Liquid Glass (tabs and panels)", isOn: $glass).settingAnchor("Liquid Glass (tabs and panels)")
             } header: { Text("Look") }
             Section {
-                Toggle("New tab opens a floating search bar", isOn: $overlayNewTab).settingAnchor("Search bar (⌘T / ⌘L)")
-                Toggle("Clicking the address opens it too", isOn: $overlayAddress)
+                Toggle("New tab opens a floating search bar", isOn: $overlayNewTab).settingAnchor("Search bar")
+                if !ChromeAutoHide.singleBar { Toggle("Clicking the address opens it too", isOn: $overlayAddress) }   // de balk van de iPhone doet dat altijd
                 Picker("Search on", selection: $defaultPlatform) {
                     Text("Same as address bar (\(SearchEngine(rawValue: UserDefaults.standard.string(forKey: "searchEngineV15") ?? "")?.title ?? "YouTube"))").tag("auto")
                     ForEach(MediaPlatform.allCases) { Text($0 == .web ? "Web (Google or your engine)" : $0.title).tag($0.rawValue) }
@@ -362,7 +372,7 @@ struct SidebarAndCommandBarSettings: View {
                     Text("Page tint behind the bar: \(Int(tint * 100))%")
                     Slider(value: $tint, in: 0...0.5, step: 0.02)
                 }
-            } header: { Text("Search bar (⌘T / ⌘L)") } footer: {
+            } header: { Text("Search bar") } footer: {
                 Text("Type “youtube”, “spotify”, “twitch”, “sc” (SoundCloud) … and press Tab: what you type next is searched there. Without a platform JoeToep searches YouTube (or what you pick above). Search suggestions send what you type to Google/YouTube or DuckDuckGo, without cookies and never in private tabs.")
             }
         }

@@ -19,13 +19,7 @@ struct V28Settings: View {
     #endif
 
     /// V29: op de iPhone bestaan zijbalk, overlaybreedte en het Ctrl-Tab-overzicht niet.
-    static var phone: Bool {
-        #if os(iOS)
-        UIDevice.current.userInterfaceIdiom == .phone
-        #else
-        false
-        #endif
-    }
+    static var phone: Bool { ActionContext.Device.current == .phone }
     var body: some View {
         Form {
             Section {
@@ -81,16 +75,8 @@ struct V28Settings: View {
             }
             if !Self.phone {
             Section("Shortcuts") {
-                LabeledContent("Show all tabs", value: "⌥⌘T")
-                LabeledContent("Mute / unmute tab", value: "⌃M")
-                LabeledContent("Reader view", value: "⌥⌘R")
-                LabeledContent("Save for later", value: "⇧⌘L")
-                LabeledContent("Loop video", value: "⌥L")
-                LabeledContent("Close other tabs", value: "⌥⌘W")
-                LabeledContent("Downloads", value: "⌥⌘L")
-                #if os(macOS)
-                LabeledContent("Print / Export as PDF", value: "⌘P / ⇧⌘P")
-                #endif
+                // V34.4: uit de gedeelde lijst, zodat dit altijd klopt met de menubalk.
+                ForEach([BrowserAction.showAllTabs, .muteTab, .readerView, .saveForLater, .loopVideo, .closeOtherTabs, .downloads, .print, .savePDF]) { $0.shortcutRow }
             }
             }
         }

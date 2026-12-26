@@ -67,8 +67,8 @@ final class V3431ScreenTests: V342MacCase {
     private let panel = CGSize(width: 620, height: 720), small = CGSize(width: 360, height: 420)
 
     // MARK: Instellingen
-    private static let pages = ["General", "Appearance", "Menu bar & buttons", "Privacy & cookies", "Sync & devices", "New tab page", "Music & Spotify", "Top bar auto-hide",
-        "Tabs, sidebar & search bar", "Ad blocking & SponsorBlock", "SponsorBlock", "Tabs", "Audio visualizer", "Focus filters", "Internals & diagnostics",
+    private static let pages = ["General", "Appearance", "Menu bar & buttons", "Privacy & cookies", "Sync & devices", "New tab page", "Music & Spotify", "Auto-hide bars",
+        "Tabs & search bar", "Ad blocking & SponsorBlock", "SponsorBlock", "Tabs", "Audio visualizer", "Focus filters", "Internals & diagnostics",
         "Playback & Picture in Picture", SettingHelp.v26Page, SettingHelp.v27Page, SettingHelp.v28Page, SettingHelp.v29Page]
     func testEverySettingsPage() async throws {
         let ws = workspace(), model = settings

@@ -1,3 +1,32 @@
+# 34.4.0 (65)
+
+Mac en iPhone zijn nu één geheel: elke functie heet overal hetzelfde, heeft overal hetzelfde symbool en doet overal hetzelfde.
+
+**Eén menu voor alles**
+- Elk menu had zijn eigen lijst, en die waren uit elkaar gelopen: "Reader View", "Reader Mode" en "Reader" waren hetzelfde, net als "Pause all" en "Pause Everything". Nu is er één lijst waar alle menu's uit putten: de menubalk, het ⋯-menu, het iPhone-menu, het menu van een tab, het tab-overzicht, de zoekbalk en de snelle knoppen.
+- Het ⋯-menu op de Mac en het menu op de iPhone hebben dezelfde kopjes in dezelfde volgorde: Page, Media, Tab, All Tabs en JoeToep.
+- Een naam past zich aan: "Pin Tab" wordt "Unpin Tab", "Save for Later" wordt "Remove from Later", "Sleep Timer" wordt "Cancel Sleep Timer". Kan iets nu niet, dan is het grijs.
+
+**Nieuw op de iPhone en iPad**
+- Afdrukken (via AirPrint), Copy Link, Close Other Tabs, Task Manager en Picture in Picture staan nu ook in het menu.
+- De zoekbalk vindt nu ook Print, Save as PDF, Home, Back, Forward, zoomen, bladwijzers, Desktop Website en alle andere functies, op elk apparaat dezelfde.
+
+**Nieuw op de Mac**
+- Leesweergave, voorlezen, Site Settings, notitie, Later, downloads, opruimen, schermafdruk, PDF en afdrukken staan nu ook in het ⋯-menu. In de menubalk staan nu ook Read Aloud, Audio Only, Volume Boost, Save Current Frame en Sleep Timer.
+
+**Opgelost**
+- Op je iPad (iPadOS 17) bleven de pictogrammen van AirPlay, Tidy Tabs en een Boost leeg. Oorzaak: ze gebruikten symbolen die pas in een latere iPadOS bestaan.
+- De zoekbalk op de iPhone bood "Show / Hide Sidebar" en "Split View" aan, die daar niets deden. Ook "Reopen Closed Tab" stond er als er niets te heropenen viel. Je ziet nu alleen wat op dat moment kan.
+- Een bladwijzer zetten op een pagina die niet wilde laden deed niets, terwijl de knop wel aan stond. Dat werkt nu, net als Save for Later.
+- "Copy Link" gaf geen teken dat het gelukt was. Nu zie je "Link copied".
+- Met twee vensters op de Mac kon een menu op het verkeerde venster werken, als je daar nog niet van tab had gewisseld. Het venster waar je in klikt is nu meteen het actieve.
+- Zoeken in de instellingen vond op de Mac ook iPhone-instellingen (zoals "Show AirPlay button") en andersom. De iPhone liet instellingen zien voor Split View, de zijbalk en toetsen, die er daar niet zijn. Je ziet en vindt nu alleen wat jouw apparaat heeft.
+- "Only the tabs" verbergen deed op de iPhone niets, want die heeft maar één balk. Die keuze is daar weg.
+
+**Kleiner**
+- Drie instellingenpagina's hebben een naam die op elk apparaat klopt: "Tabs & search bar", "Auto-hide bars" en "Look & spacing".
+- Teksten gebruiken overal dezelfde spelling en schrijfwijze.
+
 # 34.3.1 (64)
 
 **Voorlezen luistert altijd**

@@ -309,8 +309,8 @@ struct NewTabPage: View {
                 Button("Done") { withAnimation(Motion.quick()) { editing = false } }.buttonStyle(.borderedProminent)
             } else {
                 Button { withAnimation(Motion.quick()) { editing = true } } label: { Image(systemName: "square.and.pencil") }
-                    .buttonStyle(.bordered).help("Customize this page: turn sections on or off and drag to reorder")
-                    .accessibilityLabel("Customize new tab page")
+                    .buttonStyle(.bordered).help("Customise this page: turn sections on or off and drag to reorder")
+                    .accessibilityLabel("Customise new tab page")
             }
         }
         .controlSize(.small)
@@ -523,7 +523,7 @@ struct NewTabPage: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        Button("Open in new tab") { session.onOpenInNewTab?(item.url, true) }
+                        Button("Open in New Tab") { session.onOpenInNewTab?(item.url, true) }
                         Button("Remove", role: .destructive) { store.layout.shortcuts.removeAll { $0.id == item.id } }
                     }
                 }
@@ -594,8 +594,8 @@ struct NewTabPage: View {
             quick("Subscriptions", "person.2") { open(StartPage.subscriptions.url) }
             quick("History", "clock") { open(StartPage.history.url) }
             quick("Watch later", "clock.badge") { open(StartPage.watchLater.url) }
-            quick("Downloads", "arrow.down.circle") { showingDownloads = true }
-            quick("Home", "house") { dismissToPage() }
+            quick(BrowserAction.downloads.menuTitle, BrowserAction.downloads.symbol) { showingDownloads = true }
+            quick(BrowserAction.home.menuTitle, BrowserAction.home.symbol) { dismissToPage() }
         }
     }
 
@@ -816,7 +816,7 @@ struct NowPlayingSection: View {
             HStack {
                 Label("Now playing", systemImage: "waveform").font(.headline)
                 Spacer()
-                if hub.playingCount > 0 { Button("Pause all") { hub.pauseAll() }.buttonStyle(.borderless).font(.caption.weight(.semibold)) }
+                if hub.playingCount > 0 { Button(BrowserAction.pauseEverything.shortTitle(ActionContext())) { hub.pauseAll() }.buttonStyle(.borderless).font(.caption.weight(.semibold)) }
             }
             let list = hub.sources.filter { $0.kind != .spotify }.prefix(limit)
             if list.isEmpty { Text("No tabs with video or audio").font(.caption).foregroundStyle(theme.secondary) }
@@ -873,7 +873,7 @@ struct NewTabCustomizeView: View {
                 #if os(macOS)
                 .frame(minWidth: 520, minHeight: 620)
                 #endif
-                .navigationTitle("Customize new tab page")
+                .navigationTitle("Customise new tab page")
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                     #if os(iOS)

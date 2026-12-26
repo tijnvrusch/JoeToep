@@ -105,7 +105,7 @@ struct PlayerControlBar: View {
     @ViewBuilder private var trailingButtons: some View {
             #if os(iOS)
             if settings.showAirPlayButton {
-                control("airplay.video", "AirPlay video · hold for fullscreen", action: session.showVideoAirPlay, secondary: session.openFullscreenFallback)
+                control("airplayvideo", "AirPlay video · hold for fullscreen", action: session.showVideoAirPlay, secondary: session.openFullscreenFallback)
                     .accessibilityIdentifier("toolbar.airplay")
             }
             #endif
@@ -193,7 +193,7 @@ struct PlayerControlBar: View {
         HStack(spacing: 0) {
             #if os(iOS)
             if settings.showAirPlayButton {
-                control("airplay.video", "AirPlay video · hold for fullscreen", action: session.showVideoAirPlay, secondary: session.openFullscreenFallback)
+                control("airplayvideo", "AirPlay video · hold for fullscreen", action: session.showVideoAirPlay, secondary: session.openFullscreenFallback)
                 Spacer(minLength: 0)
             }
             #endif
@@ -331,70 +331,16 @@ struct PlayerControlBar: View {
         }
     }
 
-    /// V15: browser menu (tabs, library, page tools).
-    /// V17.1: één lijst met alle acties van het "…"-menu. Het Mac-menu en het iPhone/iPad-paneel
-    /// gebruiken dezelfde lijst, zodat ze nooit uit elkaar lopen.
+    /// V34.4: het "…"-paneel van de klassieke balk (iPhone en iPad): dezelfde functies als elk ander menu, met korte namen.
     private var moreActions: [MoreAction] {
-        var list: [MoreAction] = [
-            MoreAction("New Tab", "plus.square") { actions?.newTab() },
-            MoreAction("Private Tab", "eyeglasses") { actions?.newPrivateTab() },
-            MoreAction("Reopen Closed", "arrow.uturn.backward") { actions?.reopenClosedTab() },
-            MoreAction("Pin Tab", "pin") { actions?.togglePin() },
-            MoreAction("Duplicate", "plus.square.on.square") { actions?.duplicateTab() },
-            MoreAction(library.isBookmarked(session.currentURL) ? "Unbookmark" : "Bookmark",
-                       library.isBookmarked(session.currentURL) ? "bookmark.slash" : "bookmark") { actions?.toggleBookmark() },
-            MoreAction("Library", "books.vertical") { actions?.showLibrary() },
-            MoreAction("Address…", "character.cursor.ibeam") { actions?.editAddress() },
-            MoreAction("Find", "text.magnifyingglass") { actions?.find() },
-        ]
-        if let url = session.currentURL {
-            list.append(MoreAction("Copy Link", "link") { Clipboard.copy(url) })
-            list.append(MoreAction("Safari", "safari") { openInBrowser(url) })
-        }
-        let desktop = session.effectivePresentation == .desktop
-        list += [
-            MoreAction(desktop ? "Mobile Site" : "Desktop Site", desktop ? "iphone" : "desktopcomputer") {
-                session.requestSite(desktop ? .mobile : .desktop) },
-            MoreAction("Zoom In", "plus.magnifyingglass") { session.zoom(by: 0.1) },
-            MoreAction("Zoom Out", "minus.magnifyingglass") { session.zoom(by: -0.1) },
-            MoreAction("\(Int((session.effectiveZoom * 100).rounded()))%", "1.magnifyingglass") { session.resetZoom() },
-            MoreAction("Reload", "arrow.clockwise") { session.reload() },
-            MoreAction("Force Refresh", "arrow.triangle.2.circlepath") { session.forceRefresh() },
-            MoreAction("Creator Tools", "slider.horizontal.3") { showingCreatorTools = true },
-            MoreAction("Download", "arrow.down.circle") { showingDownload = true },
-            // V19.2: extra browserfuncties.
-            MoreAction("Reader", "doc.plaintext") { session.toggleReader() },
-            // V21: media-extra's.
-            MoreAction(MediaExtras.shared.state(for: session).audioOnly ? "Show Video" : "Audio Only", "waveform") { MediaExtras.shared.toggleAudioOnly(on: session) },
-            MoreAction(MediaExtras.shared.state(for: session).loop ? "Loop Off" : "Loop", "repeat") { MediaExtras.shared.toggleLoop(on: session) },
-            MoreAction("Boost \(Int(MediaExtras.shared.state(for: session).boost * 100))%", "speaker.plus") {
-                let b = MediaExtras.shared.state(for: session).boost
-                MediaExtras.shared.setBoost(b >= 2.99 ? 1 : b + 0.5, on: session) },
-            MoreAction("Save Frame", "camera") { MediaExtras.shared.captureFrame(from: session) },
-            MoreAction("Save as PDF", "doc.richtext") { savePDF() },
-            // V29
-            MoreAction("All Tabs", "square.grid.2x2") { BrowserWorkspace.active?.toggleTabOverview() },
-            MoreAction("Note", "note.text") { BrowserWorkspace.active?.panel = .note },
-            MoreAction("Site", "lock") { BrowserWorkspace.active?.panel = .site },
-            MoreAction("Tidy Tabs", "wand.and.sparkles") { BrowserWorkspace.active?.tidyTabs() },
-            MoreAction("Search Tabs", "rectangle.and.text.magnifyingglass") { showingTabSearch = true },
-        ]
-        // V26: Arc/Dia-functies (alleen wat aan staat; Split View niet op de iPhone).
-        #if os(iOS)
-        if V26Prefs.splitEnabled() && UIDevice.current.userInterfaceIdiom != .phone {
-            list.append(MoreAction("Split View", "rectangle.split.2x1") { actions?.toggleSplit() })
-        }
-        #endif
-        if V26Prefs.assistantEnabled() { list.append(MoreAction("Assistant", "sparkles") { actions?.toggleAssistant() }) }
-        if V26Prefs.boostsEnabled() && session.boostSite != nil {
-            list.append(MoreAction("Boost", "paintbrush.pointed") { actions?.editBoost() })
-            list.append(MoreAction("Zap", "bolt") { actions?.zap() })
-        }
-        if V26Prefs.spacesEnabled() { list.append(MoreAction("New Space", "plus.square.on.square") { actions?.newSpace() }) }
-        list.append(MoreAction("Settings", "gearshape") { showSettings() })
-        #if os(macOS)
-        list.insert(MoreAction("Print…", "printer") { session.printPage() }, at: max(0, list.count - 1))
-        #endif
+        guard let ws = actions?.workspace ?? BrowserWorkspace.owner(of: session) else { return [] }
+        let context = ActionContext(ws)
+        var order: [BrowserAction] = [.newTab, .newPrivateTab, .reopenClosedTab, .showAllTabs, .bookmark, .openAddress, .findOnPage, .zoomIn, .zoomOut, .actualSize, .reload, .forceRefresh]
+        order += (BrowserAction.page.actions + BrowserAction.media.actions + BrowserAction.tab.actions + BrowserAction.allTabs.actions + BrowserAction.app.actions).filter { !order.contains($0) }
+        var list = order.filter { $0.isAvailable(context) }.map { action in MoreAction(action.shortTitle(context), action.symbol(context)) { action.run(ws) } }
+        list.append(MoreAction("Creator Tools", "slider.horizontal.below.rectangle") { showingCreatorTools = true })
+        list.append(MoreAction("Search Tabs", "rectangle.and.text.magnifyingglass") { showingTabSearch = true })
+        list.append(MoreAction(BrowserAction.settings.shortTitle(context), BrowserAction.settings.symbol) { showSettings() })
         return list
     }
 
@@ -418,78 +364,7 @@ struct PlayerControlBar: View {
     #else
     private var moreMenu: some View {
         Menu {
-            Section {
-                Button { actions?.newTab() } label: { Label("New Tab", systemImage: "plus.square") }
-                Button { actions?.newPrivateTab() } label: { Label("New Private Tab", systemImage: "eyeglasses") }
-                Button { actions?.reopenClosedTab() } label: { Label("Reopen Closed Tab", systemImage: "arrow.uturn.backward") }
-                Button { actions?.togglePin() } label: { Label("Pin / Unpin Tab", systemImage: "pin") }
-                Button { actions?.duplicateTab() } label: { Label("Duplicate Tab", systemImage: "plus.square.on.square") }
-            }
-            Section {
-                Button { actions?.toggleBookmark() } label: {
-                    Label(library.isBookmarked(session.currentURL) ? "Remove Bookmark" : "Add Bookmark",
-                          systemImage: library.isBookmarked(session.currentURL) ? "bookmark.slash" : "bookmark")
-                }
-                Button { actions?.showLibrary() } label: { Label("Bookmarks & History", systemImage: "books.vertical") }
-                Button { BrowserWorkspace.active?.saveForLater() } label: { Label("Save for Later", systemImage: "clock.badge.checkmark") }.disabled(session.currentURL == nil)   // V34.3
-            }
-            Section {
-                Button { actions?.editAddress() } label: { Label("Open Address…", systemImage: "character.cursor.ibeam") }
-                Button { actions?.find() } label: { Label("Find on Page", systemImage: "text.magnifyingglass") }
-                if let url = session.currentURL {
-                    ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
-                    Button { Clipboard.copy(url) } label: { Label("Copy Link", systemImage: "link") }
-                    Button { openInBrowser(url) } label: { Label("Open in Default Browser", systemImage: "safari") }
-                }
-            }
-            Section("Media") {
-                let extras = MediaExtras.shared.state(for: session)
-                Button { MediaExtras.shared.toggleAudioOnly(on: session) } label: {
-                    Label(extras.audioOnly ? "Show Video" : "Audio Only (hide video)", systemImage: extras.audioOnly ? "play.rectangle" : "waveform") }
-                Button { MediaExtras.shared.toggleLoop(on: session) } label: {
-                    Label(extras.loop ? "Stop Looping" : "Loop Video", systemImage: "repeat") }
-                Menu("Volume Boost (\(Int(extras.boost * 100))%)") {
-                    ForEach([1.0, 1.5, 2.0, 2.5, 3.0], id: \.self) { b in
-                        Button { MediaExtras.shared.setBoost(b, on: session) } label: {
-                            if abs(extras.boost - b) < 0.01 { Label("\(Int(b * 100))%", systemImage: "checkmark") } else { Text("\(Int(b * 100))%") }
-                        }
-                    }
-                }
-                Button { MediaExtras.shared.captureFrame(from: session) } label: { Label("Save Current Frame…", systemImage: "camera") }
-            }
-            // V26: Arc/Dia-functies.
-            Section("Spaces, Split View & Boosts") {
-                if V26Prefs.splitEnabled() {
-                    Button { actions?.toggleSplit() } label: { Label("Split View", systemImage: "rectangle.split.2x1") }
-                }
-                if V26Prefs.assistantEnabled() {
-                    Button { actions?.toggleAssistant() } label: { Label("Page Assistant", systemImage: "sparkles") }
-                }
-                if V26Prefs.boostsEnabled() && session.boostSite != nil {
-                    Button { actions?.editBoost() } label: { Label("Boost This Site…", systemImage: "paintbrush.pointed") }
-                    Button { actions?.zap() } label: { Label(session.isZapping ? "Stop Zapping" : "Zap Elements", systemImage: "bolt") }
-                }
-                if V26Prefs.spacesEnabled() {
-                    Button { actions?.newSpace() } label: { Label("New Space", systemImage: "plus.square.on.square") }
-                }
-            }
-            Section("Page") {
-                Button { session.requestSite(session.effectivePresentation == .desktop ? .mobile : .desktop) } label: {
-                    Label(session.effectivePresentation == .desktop ? "Request Mobile Website" : "Request Desktop Website",
-                          systemImage: session.effectivePresentation == .desktop ? "iphone" : "desktopcomputer")
-                }
-                if session.sitePresentationOverride != nil {
-                    Button { session.requestSite(nil) } label: { Label("Use Default Website Layout", systemImage: "arrow.uturn.left") }
-                }
-                Button { session.zoom(by: 0.1) } label: { Label("Zoom In", systemImage: "plus.magnifyingglass") }
-                Button { session.zoom(by: -0.1) } label: { Label("Zoom Out", systemImage: "minus.magnifyingglass") }
-                Button { session.resetZoom() } label: { Label("Actual Size (\(Int((session.effectiveZoom * 100).rounded()))%)", systemImage: "1.magnifyingglass") }
-                Button { session.reload() } label: { Label("Reload", systemImage: "arrow.clockwise") }
-                Button { session.forceRefresh() } label: { Label("Force Refresh (restart player)", systemImage: "arrow.triangle.2.circlepath") }
-            }
-            Section {
-                Button(action: showSettings) { Label("Settings…", systemImage: "gearshape") }
-            }
+            if let ws = actions?.workspace ?? BrowserWorkspace.owner(of: session) { MoreMenuContent(workspace: ws, session: session) }   // V34.4
         } label: {
             Image(systemName: "ellipsis.circle").themedIcon(theme, size: iconSize)
                 .frame(width: buttonSize, height: buttonSize).contentShape(Rectangle())
@@ -534,7 +409,7 @@ struct PlayerControlBar: View {
                 Button("Fullscreen", action: session.openFullscreenFallback)
                 Button("Show direct PiP fallback", action: session.showPiPFallback)
                     .disabled(!settings.pipFallbackEnabled)
-                Button("Reload page", action: session.reload)
+                Button(BrowserAction.reload.menuTitle, action: session.reload)
             }
         } label: {
             Image(systemName: "4k.tv").themedIcon(theme, size: iconSize)
@@ -602,7 +477,7 @@ struct MoreActionsPanel: View {
                 }
             }
             if let share {
-                ShareLink(item: share) { Label("Share…", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }
+                ShareLink(item: share) { BrowserAction.share.label().frame(maxWidth: .infinity) }
                     .buttonStyle(.bordered)
             }
         }

@@ -160,6 +160,10 @@ struct BrowserCommands: Commands {
     // @Environment leest een waarde uit de "omgeving" van SwiftUI; hier een
     // functie waarmee je een nieuw venster kan openen.
     @Environment(\.openWindow) private var openWindow
+    /// V34.4: naam, sneltoets en uitvoering komen uit de gedeelde lijst (`BrowserAction`), voor het venster dat je voor je hebt.
+    private func item(_ action: BrowserAction) -> some View {
+        action.menuItem(enabled: actions != nil) { if let ws = actions?.workspace ?? BrowserWorkspace.active { action.run(ws) } }
+    }
     var body: some Commands {
         // CommandGroup(replacing:) vervangt een bestaand systeemmenu-onderdeel
         // (hier: het standaard "Nieuw"-item) door onze eigen knoppen.
@@ -167,81 +171,80 @@ struct BrowserCommands: Commands {
             // Elke Button heeft een titel, een actie (wat er gebeurt bij een
             // klik) en een sneltoets. .disabled(actions == nil) zorgt dat de
             // knop grijs/niet-klikbaar is als er geen actief venster is.
-            Button("New Tab") { actions?.newTab() }.keyboardShortcut("t", modifiers: .command).disabled(actions == nil)
-            Button("New Private Tab") { actions?.newPrivateTab() }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(actions == nil)
-            Button("New Window") { openWindow(id: "main") }.keyboardShortcut("n", modifiers: .command)
-            Button("Reopen Closed Tab") { actions?.reopenClosedTab() }.keyboardShortcut("t", modifiers: [.command, .shift]).disabled(actions == nil)
+            item(.newTab)
+            item(.newPrivateTab)
+            BrowserAction.newWindow.menuItem { openWindow(id: "main") }   // werkt ook zonder open venster
+            item(.reopenClosedTab)
             // Divider tekent een scheidingslijntje tussen groepen menu-items.
             Divider()
-            Button("Open Location…") { actions?.editAddress() }.keyboardShortcut("l", modifiers: .command).disabled(actions == nil)
+            Button(BrowserAction.openAddress.menuTitle) { actions?.editAddress() }.keyboardShortcut("l", modifiers: .command).disabled(actions == nil)
             Divider()
-            Button("Close Tab") { actions?.closeTab() }.keyboardShortcut("w", modifiers: .command).disabled(actions == nil)
+            item(.closeTab)
             Button("Close Window") { actions?.closeWindow() }.keyboardShortcut("w", modifiers: [.command, .shift]).disabled(actions == nil)
         }
         // Vervangt het standaard "Instellingen"-menu-item.
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { actions?.openSettings() }.keyboardShortcut(",", modifiers: .command).disabled(actions == nil)
+            item(.settings)
         }
         // Voegt eigen items toe ná het bestaande "Nieuw"-menugroepje.
         CommandGroup(after: .newItem) {
-            Button("Reload Page") { actions?.reload() }.keyboardShortcut("r", modifiers: .command).disabled(actions == nil)
-            Button("Force Refresh (restart player)") { actions?.forceRefresh() }.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(actions == nil)
+            item(.reload)
+            item(.forceRefresh)
             // V28: basisfuncties van een browser.
             Divider()
-            Button("Reader View") { BrowserWorkspace.active?.selected.session.toggleReader() }.keyboardShortcut("r", modifiers: [.command, .option]).disabled(actions == nil)
-            #if os(macOS)
-            Button("Print…") { BrowserWorkspace.active?.selected.session.printPage() }.keyboardShortcut("p", modifiers: .command).disabled(actions == nil)
-            Button("Export as PDF…") { BrowserWorkspace.active?.selected.session.savePDFWithPanel() }.keyboardShortcut("p", modifiers: [.command, .shift]).disabled(actions == nil)
-            #endif
+            item(.readerView)
+            item(.readAloud)
+            item(.print)
+            item(.savePDF)
         }
         // Vervangt het standaard tekstbewerkingsmenu met onze eigen "Zoeken"
         // en "Open locatie" opties.
         CommandGroup(replacing: .textEditing) {
-            Button("Find on Page…") { actions?.find() }.keyboardShortcut("f", modifiers: .command).disabled(actions == nil)
-            Button("Open Location…") { actions?.editAddress() }.keyboardShortcut("k", modifiers: .command).disabled(actions == nil)
+            item(.findOnPage)
+            Button(BrowserAction.openAddress.menuTitle) { actions?.editAddress() }.keyboardShortcut("k", modifiers: .command).disabled(actions == nil)
         }
         // CommandMenu maakt een heel nieuw menu (met eigen naam) in de
         // menubalk, hier "History" (Geschiedenis).
         CommandMenu("History") {
-            Button("Back") { actions?.goBack() }.keyboardShortcut("[", modifiers: .command).disabled(actions == nil)
-            Button("Forward") { actions?.goForward() }.keyboardShortcut("]", modifiers: .command).disabled(actions == nil)
+            item(.back)
+            item(.forward)
             Divider()
-            Button("Show Bookmarks & History") { actions?.showLibrary() }.keyboardShortcut("y", modifiers: .command).disabled(actions == nil)
-            Button("Add / Remove Bookmark") { actions?.toggleBookmark() }.keyboardShortcut("d", modifiers: .command).disabled(actions == nil)
+            item(.library)
+            item(.bookmark)
             Divider()
-            Button("Save for Later") { BrowserWorkspace.active?.saveForLater() }.keyboardShortcut("l", modifiers: [.command, .shift]).disabled(actions == nil)   // V34.3
-            Button("Show Later") { actions?.showLater() }.disabled(actions == nil)
+            item(.saveForLater)   // V34.3
+            item(.later)
             Divider()
-            Button("Show Downloads") { BrowserWorkspace.active?.showDownloads = true }.keyboardShortcut("l", modifiers: [.command, .option]).disabled(actions == nil)   // V28
+            item(.downloads)   // V28
         }
         // Een apart menu voor alles wat met tabbladen te maken heeft.
         CommandMenu("Tabs") {
             Button("Show Next Tab") { actions?.nextTab() }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(actions == nil)
             Button("Show Previous Tab") { actions?.previousTab() }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(actions == nil)
-            Button("Show All Tabs") { BrowserWorkspace.active?.toggleTabOverview() }.keyboardShortcut("t", modifiers: [.command, .option]).disabled(actions == nil)   // V28
-            Button("Switch to Recent Tab") { actions?.recentTab() }.keyboardShortcut(.tab, modifiers: .option).disabled(actions == nil)
-            Button("Duplicate Tab") { actions?.duplicateTab() }.keyboardShortcut("d", modifiers: [.command, .shift]).disabled(actions == nil)
-            Button("Copy Link") { actions?.copyLink() }.keyboardShortcut("c", modifiers: [.command, .shift]).disabled(actions == nil)
-            Button("Pin / Unpin Tab") { actions?.togglePin() }.disabled(actions == nil)
-            Button("Mute / Unmute Tab") { BrowserWorkspace.active?.selected.session.toggleTabMuted() }.keyboardShortcut("m", modifiers: .control).disabled(actions == nil)   // V28
-            Button("Close Other Tabs") { if let ws = BrowserWorkspace.active { ws.closeOthers(ws.selected) } }.keyboardShortcut("w", modifiers: [.command, .option]).disabled(actions == nil)   // V28
+            item(.showAllTabs)   // V28
+            item(.recentTab)
+            item(.duplicateTab)
+            item(.copyLink)
+            item(.pinTab)
+            item(.muteTab)   // V28
+            item(.closeOtherTabs)   // V28
             // V29
             Group {
                 Divider()
-                Button("Rename Tab…") { if let ws = BrowserWorkspace.active { ws.panel = .rename(ws.selectedID) } }.keyboardShortcut("e", modifiers: [.command, .option]).disabled(actions == nil)
-                Button("Tidy Tabs by Site") { BrowserWorkspace.active?.tidyTabs() }.disabled(actions == nil)
-                Button("Close Duplicate Tabs") { BrowserWorkspace.active?.closeDuplicateTabs() }.disabled(actions == nil)
+                item(.renameTab)
+                item(.tidyTabs)
+                item(.closeDuplicateTabs)
                 Divider()
-                Button("Copy Link as Markdown") { BrowserWorkspace.active?.copyMarkdown() }.keyboardShortcut("c", modifiers: [.command, .option, .shift]).disabled(actions == nil)
-                Button("Copy Screenshot") { BrowserWorkspace.active?.selected.session.copyScreenshot() }.keyboardShortcut("2", modifiers: [.command, .shift]).disabled(actions == nil)
-                Button("Note for This Page…") { BrowserWorkspace.active?.panel = .note }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(actions == nil)
-                Button("Site Settings…") { BrowserWorkspace.active?.panel = .site }.disabled(actions == nil)
+                item(.copyMarkdown)
+                item(.copyScreenshot)
+                item(.note)
+                item(.siteSettings)
             }
             // V33: taakbeheer en slapen (⇧⎋ zoals in Chrome).
             Group {
                 Divider()
-                Button("Task Manager") { BrowserWorkspace.active?.panel = .tasks }.keyboardShortcut(.escape, modifiers: .shift).disabled(actions == nil)
-                Button("Sleep Idle Tabs") { BrowserWorkspace.active?.sleepIdleTabs() }.disabled(actions == nil)
+                item(.taskManager)
+                item(.sleepIdleTabs)
             }
             Divider()
             // ForEach herhaalt hetzelfde stuk UI voor elk getal in het bereik
@@ -256,19 +259,19 @@ struct BrowserCommands: Commands {
         }
         // V26: Spaces, Split View, Boosts en de pagina-assistent (Arc/Dia).
         CommandMenu("Spaces") {
-            Button("New Space") { actions?.newSpace() }.keyboardShortcut("n", modifiers: [.command, .control]).disabled(actions == nil)
-            Button("Next Space") { actions?.nextSpace() }.keyboardShortcut("]", modifiers: [.command, .control]).disabled(actions == nil)
-            Button("Previous Space") { actions?.previousSpace() }.keyboardShortcut("[", modifiers: [.command, .control]).disabled(actions == nil)
+            item(.newSpace)
+            item(.nextSpace)
+            item(.previousSpace)
             Divider()
             ForEach(1..<10) { number in
                 Button("Space \(number)") { actions?.selectSpace(number - 1) }
                     .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: .control).disabled(actions == nil)
             }
             Divider()
-            Button("Split View") { actions?.toggleSplit() }.keyboardShortcut("\\", modifiers: [.command, .shift]).disabled(actions == nil)
-            Button("Page Assistant") { actions?.toggleAssistant() }.keyboardShortcut("e", modifiers: .command).disabled(actions == nil)
-            Button("Boost This Site…") { actions?.editBoost() }.keyboardShortcut("b", modifiers: [.command, .option]).disabled(actions == nil)
-            Button("Zap Elements") { actions?.zap() }.keyboardShortcut("z", modifiers: [.command, .option]).disabled(actions == nil)
+            item(.splitView)
+            item(.assistant)
+            item(.boostSite)
+            item(.zap)
         }
         // V26: in één Group (CommandsBuilder accepteert hooguit 10 onderdelen; met het Spaces-menu waren het er 11).
         Group {
@@ -277,21 +280,24 @@ struct BrowserCommands: Commands {
             CommandGroup(replacing: .saveItem) {}
             // Eigen zoom-knoppen, toegevoegd ná de bestaande werkbalk-groep.
             CommandGroup(before: .toolbar) {
-                Button("Show / Hide Sidebar") { NotificationCenter.default.post(name: .joeToepToggleSidebar, object: nil) }
-                    .keyboardShortcut("s", modifiers: .command)
+                BrowserAction.sidebar.menuItem { NotificationCenter.default.post(name: .joeToepToggleSidebar, object: nil) }
             }
             CommandGroup(after: .toolbar) {
-                Button("Zoom In") { actions?.zoomIn() }.keyboardShortcut("+", modifiers: .command).disabled(actions == nil)
-                Button("Zoom Out") { actions?.zoomOut() }.keyboardShortcut("-", modifiers: .command).disabled(actions == nil)
-                Button("Actual Size") { actions?.resetZoom() }.keyboardShortcut("0", modifiers: .command).disabled(actions == nil)
+                item(.zoomIn)
+                item(.zoomOut)
+                item(.actualSize)
             }
         }
         // Een klein menu voor het aan/uitzetten van Picture in Picture.
         CommandMenu("Playback") {
-            Button("Toggle Picture in Picture") { actions?.pictureInPicture() }.keyboardShortcut("z", modifiers: .option).disabled(actions == nil)
+            item(.pictureInPicture)
+            item(.audioOnly)
+            item(.volumeBoost)
+            item(.saveFrame)
             Divider()
-            Button("Pause Everything") { MediaHub.shared.scan(); MediaHub.shared.pauseAll() }.keyboardShortcut(".", modifiers: [.command, .option])
-            Button("Loop Video") { if let s = BrowserWorkspace.active?.mediaTab.session { MediaExtras.shared.toggleLoop(on: s) } }.keyboardShortcut("l", modifiers: .option).disabled(actions == nil)   // V28
+            item(.sleepTimer)
+            Button(BrowserAction.pauseEverything.menuTitle) { MediaHub.shared.scan(); MediaHub.shared.pauseAll() }.keyboardShortcut(BrowserAction.pauseEverything.keys?.shortcut)
+            item(.loopVideo)   // V28
         }
         // V20: Spotify bedienen vanuit JoeToep (Mac: de desktopapp; iPhone/iPad: Spotify op je Mac).
         CommandMenu("Spotify") {
@@ -306,7 +312,7 @@ struct BrowserCommands: Commands {
             Button("Shuffle On/Off") { SpotifyController.shared.perform(.toggleShuffle) }
             Button("Repeat On/Off") { SpotifyController.shared.perform(.toggleRepeat) }
             Divider()
-            Menu("Sleep Timer") {
+            Menu(BrowserAction.sleepTimer.menuTitle) {
                 ForEach([15, 30, 45, 60, 90], id: \.self) { m in Button("\(m) minutes") { SpotifyCoordinator.shared.startSleepTimer(minutes: m) } }
                 Button("Off") { SpotifyCoordinator.shared.cancelSleepTimer() }
             }

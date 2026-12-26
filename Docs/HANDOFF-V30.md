@@ -132,3 +132,13 @@
 - **XCUITest**: ziet ook knoppen in verborgen tabs (gebruik `isHittable`), en tikt soms in een hoek van een knop als er iets onder ligt (`tik(_:)` in `V343PhoneTests` tikt in het midden).
 - **Voorproefjes van YouTube**: `WebSession.holdsPreviews` → `JoeToepMedia.holdPreviews` in `mediaCompatibility.js` (`playerBridge.js` mag zelf niets afspelen of pauzeren). Een `<video>` die geen "afspelen" is (`isFeedPreview`) wordt door `pauseForTabSwitch` niet geraakt; daar is dit voor. Gevonden doordat XCUITest een minuut op "idle" bleef wachten: dat is een teken dat er iets blijft bewegen. Getest met `test_v343_previews.cjs` en op echt YouTube.
 - **Nog niet op een echt toestel geprobeerd**: voorlezen met AirPods, op het vergrendelscherm en bij een telefoontje.
+
+## V34.4 (65) — 26-12-2026
+- **Eén functielijst: `Models/BrowserAction.swift`** (alleen Foundation, getest op Linux). Naam, symbool, sneltoets, zoekwoorden, "aan"-naam, en wanneer een functie bestaat (`isOffered`) of iets kan (`isAvailable`). Een nieuwe functie = één regel hier plus één `case` in `BrowserAction.run` (`Views/BrowserActionMenu.swift`). Dan staat hij vanzelf in het ⋯-menu, het iPhone-menu en de zoekbalk; alleen in de menubalk zet je zelf `item(.naam)`.
+- `ActionContext(workspace)` = de stand van de tab die je ziet. `ActionButton` = een menuregel, `MoreMenuContent` = het ⋯-menu op de Mac/iPad, `PhoneMenu` = de iPhone. Beide lopen over `BrowserAction.groups`.
+- **Sleep geen `WorkspaceActions` de werkruimte in** (kringverwijzing). Instellingen, bibliotheek, zijbalk en nieuw venster gaan via een bericht met het venster als `object`; zoeken op de pagina via `workspace.findRequests`.
+- `Models/SettingDevices.swift`: welke instelling hoort bij welk apparaat. `SettingToggle` verbergt zichzelf, `SettingHelp.search` filtert. `Scripts/check_settings_search.py` vergelijkt de lijsten met de `#if`-blokken.
+- **`Scripts/check_consistency.py`** (hangt aan `validate_project.py`): geen eigen naam voor een functie uit de lijst, elk SF Symbol bestaat op iOS 17/macOS 14, Brits Engels. Nieuw symbool gebruikt? Op een Mac `--update` draaien; hij weigert symbolen die te nieuw zijn.
+- Het venster waar je in klikt is nu meteen `BrowserWorkspace.active` (`WindowCloseObserver.onKey`).
+- Tests: `V344LogicTests` (Linux en Mac), `V344MacTests` (elke functie echt uitgevoerd, de echte menubalk uitgelezen), `V344PhoneTests` (GitHub-deel "menu"). Niet uitgevoerd in tests: afdrukken en PDF op de Mac (macOS-venster), standaardbrowser, Spotify, Pause Everything op de Mac.
+- Simulator lokaal: vlak na een herstart van de Mac zet het systeem soms de app zelf stil (status `T`, zwart scherm, "kAXErrorServerNotFound"). `kill -CONT` helpt; geen fout van JoeToep.

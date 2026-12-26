@@ -120,9 +120,9 @@ struct LibraryView: View {
             // .confirmationDialog toont een keuzemenu (actiesheet) zodra
             // confirmClear op true wordt gezet, om per ongeluk wissen te voorkomen.
             .confirmationDialog("Clear browsing history?", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("Last hour", role: .destructive) { library.clearHistory(since: Date().addingTimeInterval(-3600)) }
+                Button("Last Hour", role: .destructive) { library.clearHistory(since: Date().addingTimeInterval(-3600)) }
                 Button("Today", role: .destructive) { library.clearHistory(since: Calendar.current.startOfDay(for: Date())) }
-                Button("All history", role: .destructive) { library.clearHistory(); workspace.clearClosedTabs(); TabPreviewStore.shared.forgetAll() }   // V29: ook de gesloten tabs
+                Button("All History", role: .destructive) { library.clearHistory(); workspace.clearClosedTabs(); TabPreviewStore.shared.forgetAll() }   // V29: ook de gesloten tabs
                 Button("Cancel", role: .cancel) {}
             }
         }
@@ -175,7 +175,7 @@ struct LibraryView: View {
                 Button { if let i = library.later.waiting.firstIndex(where: { $0.id == item.id }) { withAnimation { library.moveLater(from: [i], to: 0) } } } label: { Label("Move to Top", systemImage: "arrow.up.to.line") }
             }
             Button { library.setLater(item, opened: item.opened == nil) } label: { Label(item.opened == nil ? "Mark as Opened" : "Mark as Not Opened", systemImage: item.opened == nil ? "checkmark.circle" : "circle") }
-            Button { Clipboard.copy(item.url) } label: { Label("Copy Link", systemImage: "link") }
+            Button { Clipboard.copy(item.url) } label: { BrowserAction.copyLink.label() }
             Button(role: .destructive) { library.removeLater(item) } label: { Label("Delete", systemImage: "trash") }
         }
         .swipeActions { Button(role: .destructive) { library.removeLater(item) } label: { Label("Delete", systemImage: "trash") } }
@@ -230,7 +230,7 @@ struct LibraryView: View {
         .contextMenu {
             Button { workspace.addTab(url: item.url); dismiss() } label: { Label("Open in New Tab", systemImage: "plus.square") }
             Button { workspace.addTab(url: item.url, activate: false) } label: { Label("Open in Background Tab", systemImage: "square.on.square") }
-            Button { Clipboard.copy(item.url) } label: { Label("Copy Link", systemImage: "link") }
+            Button { Clipboard.copy(item.url) } label: { BrowserAction.copyLink.label() }
             Button(role: .destructive, action: delete) { Label("Delete", systemImage: "trash") }
         }
         // .swipeActions voegt de veeg-om-te-verwijderen-knop toe (vooral op iOS).

@@ -81,7 +81,7 @@ enum TabAudioIcon {
     }
 }
 
-/// Instellingen voor het tab-icoontje (pagina "Tabs, sidebar & search bar").
+/// Instellingen voor het tab-icoontje (pagina "Tabs & search bar").
 struct TabAudioIconSettings: View {
     @AppStorage("tabIconActionV22") private var action = "playPause"
     @AppStorage("tabIconSwitchV22") private var switchOnPlay = true

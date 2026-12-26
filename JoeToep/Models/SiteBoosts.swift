@@ -30,7 +30,7 @@ enum BoostPreset: String, CaseIterable, Codable, Identifiable, Sendable {
         case .hideEndCards: "rectangle.on.rectangle.slash"
         case .hideLiveChat: "bubble.left.and.bubble.right"
         case .hideMerch: "bag"
-        case .hideHomeFeed: "house.slash"
+        case .hideHomeFeed: "eye.slash"
         case .hideHoverPreviews: "play.slash"
         case .hideBadges: "bell.slash"
         case .noAnimations: "figure.walk.motion"
@@ -98,7 +98,7 @@ enum BoostFilter: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .none: "None"
         case .dark: "Force dark (invert)"
-        case .grayscale: "Grayscale"
+        case .grayscale: "Greyscale"
         case .sepia: "Sepia"
         case .warm: "Warm (less blue light)"
         case .contrast: "Higher contrast"

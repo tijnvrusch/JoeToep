@@ -142,20 +142,20 @@ struct TabGrid: View {
                 icon("magnifyingglass", "Search tabs") { withAnimation(Motion.quick()) { searching = true }; searchFocused = true }
                 Menu {
                     Button { grid.start() } label: { Label("Select Tabs", systemImage: "checkmark.circle") }   // V34.3
-                    Button { withAnimation(Motion.quick()) { _ = workspace.tidyTabs() } } label: { Label("Tidy Tabs by Site", systemImage: "wand.and.sparkles") }
-                    Button { grid.closing(in: workspace) { withAnimation(Motion.quick()) { _ = workspace.closeDuplicateTabs() } } } label: { Label("Close Duplicate Tabs", systemImage: "square.on.square.dashed") }
+                    Button { withAnimation(Motion.quick()) { _ = workspace.tidyTabs() } } label: { BrowserAction.tidyTabs.label() }
+                    Button { grid.closing(in: workspace) { withAnimation(Motion.quick()) { _ = workspace.closeDuplicateTabs() } } } label: { BrowserAction.closeDuplicateTabs.label() }
                     // V34: ook hier slapen en taakbeheer.
-                    Button { workspace.sleepIdleTabs() } label: { Label("Sleep Idle Tabs", systemImage: "moon.zzz") }
-                    Button { workspace.panel = .tasks } label: { Label("Task Manager", systemImage: "gauge.with.dots.needle.33percent") }
-                    Button { workspace.reopenClosedTab(); dismiss() } label: { Label("Reopen Closed Tab", systemImage: "arrow.uturn.backward") }.disabled(workspace.closedTabs.isEmpty)
-                    Button { workspace.addPrivateTab(); dismiss() } label: { Label("New Private Tab", systemImage: "eyeglasses") }
+                    Button { workspace.sleepIdleTabs() } label: { BrowserAction.sleepIdleTabs.label() }
+                    Button { workspace.panel = .tasks } label: { BrowserAction.taskManager.label() }
+                    Button { workspace.reopenClosedTab(); dismiss() } label: { BrowserAction.reopenClosedTab.label() }.disabled(workspace.closedTabs.isEmpty)
+                    Button { workspace.addPrivateTab(); dismiss() } label: { BrowserAction.newPrivateTab.label() }
                     if spacesEnabled {
                         Divider()
                         Button { workspace.editingSpaceID = workspace.activeSpaceID } label: { Label("Edit This Space", systemImage: "pencil") }
-                        Button { withAnimation(Motion.quick()) { _ = workspace.addSpace() } } label: { Label("New Space", systemImage: "plus.square.on.square") }
+                        Button { withAnimation(Motion.quick()) { _ = workspace.addSpace() } } label: { BrowserAction.newSpace.label() }
                     }
                     Divider()
-                    Button(role: .destructive) { grid.closing(in: workspace) { withAnimation(Motion.quick()) { workspace.closeOthers(workspace.selected) } } } label: { Label("Close Other Tabs", systemImage: "xmark.square") }
+                    Button(role: .destructive) { grid.closing(in: workspace) { withAnimation(Motion.quick()) { workspace.closeOthers(workspace.selected) } } } label: { BrowserAction.closeOtherTabs.label() }
                 } label: { iconImage("ellipsis") }
                 .accessibilityLabel("Tab actions")
             }
@@ -198,7 +198,7 @@ struct TabGrid: View {
     // MARK: V34.3 — vasthouden op +, ongedaan maken en meerdere tabs kiezen
 
     @ViewBuilder private var plusMenu: some View {
-        Button { workspace.addPrivateTab(); dismiss() } label: { Label("New Private Tab", systemImage: "eyeglasses") }
+        Button { workspace.addPrivateTab(); dismiss() } label: { BrowserAction.newPrivateTab.label() }
         if !workspace.closedTabs.isEmpty {
             Section("Recently Closed") {
                 ForEach(Array(workspace.closedTabs.prefix(8).enumerated()), id: \.element.id) { index, saved in

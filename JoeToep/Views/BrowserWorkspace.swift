@@ -126,6 +126,8 @@ final class BrowserWorkspace: ObservableObject {
     func clearClosedTabs() { closedTabs = [] }
     /// V34.3: de bibliotheek opent op "Later" (menu, zoekbalk) in plaats van op de bladwijzers.
     @Published var libraryOpensLater = false
+    /// V34.4: elk menu kan "Find on Page" vragen; het venster opent dan de zoekbalk.
+    @Published var findRequests = 0
     /// V16: most-recently-used order for Ctrl+Tab.
     private var recent: [UUID] = []
     private var playbackObservers: [UUID: AnyCancellable] = [:]
@@ -1522,7 +1524,7 @@ final class BrowserWorkspace: ObservableObject {
     }
     func saveForLater(_ tab: BrowserTab? = nil) {
         let tab = tab ?? selected
-        guard let url = tab.currentURL else { return }
+        guard let url = tab.session.shownURL, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }   // V34.4: ook een pagina die niet laadde
         tab.session.saveForLater(title: tab.fullTitle, url: url)
     }
     /// Bewaren en meteen opruimen (zoals "archiveren" in Arc). Geeft terug hoeveel er bewaard zijn.
@@ -1954,6 +1956,8 @@ struct WorkspaceActions {
     var nextSpace: () -> Void = {}
     var previousSpace: () -> Void = {}
     var selectSpace: (Int) -> Void = { _ in }
+    /// V34.4: het venster waar deze acties bij horen.
+    var workspace: BrowserWorkspace? = nil
 }
 extension Notification.Name {
     /// Object: the WebSession whose tab should present Settings (Cmd+,).
@@ -2058,10 +2062,10 @@ struct PlayerShellView: View {
             newTab: workspace.requestNewTab, closeTab: { workspace.closeFront() },
             pictureInPicture: { workspace.selected.session.togglePictureInPicture() },
             closeWindow: { dismissWindow() }, reload: { workspace.selected.session.reload() },
-            openSettings: { workspace.showCommandBar = false; NotificationCenter.default.post(name: .joeToepOpenSettings, object: workspace.selected.session) },
+            openSettings: { act(.settings) },
             newPrivateTab: workspace.addPrivateTab, reopenClosedTab: workspace.reopenClosedTab,
-            editAddress: { if CommandBarPrefs.overlayForAddress || phoneBar { workspace.requestEditAddress() } else { editingAddress = true } }, find: showFind,
-            toggleBookmark: toggleBookmark, showLater: { workspace.libraryOpensLater = true; showingLibrary = true }, showLibrary: { workspace.libraryOpensLater = false; showingLibrary = true },
+            editAddress: { if CommandBarPrefs.overlayForAddress || phoneBar { workspace.requestEditAddress() } else { editingAddress = true } }, find: { act(.findOnPage) },
+            toggleBookmark: { act(.bookmark) }, showLater: { act(.later) }, showLibrary: { act(.library) },
             nextTab: workspace.selectNext, previousTab: workspace.selectPrevious,
             selectTab: { index in index >= 8 ? workspace.select(index: workspace.visibleTabs.count - 1) : workspace.select(index: index) },
             goBack: { workspace.selected.session.goBack() }, goForward: { workspace.selected.session.goForward() },
@@ -2069,36 +2073,30 @@ struct PlayerShellView: View {
             resetZoom: { workspace.selected.session.resetZoom() }, togglePin: { workspace.togglePin(workspace.selected) },
             recentTab: workspace.selectRecent, forceRefresh: { workspace.selected.session.forceRefresh() },
             duplicateTab: { workspace.duplicate(workspace.selected) },
-            copyLink: { if let url = workspace.selected.currentURL { Clipboard.copy(url) } },
-            toggleSplit: { if V26Prefs.splitEnabled() { withAnimation(Motion.quick(0.22)) { workspace.toggleSplit() } } },
-            toggleAssistant: { if V26Prefs.assistantEnabled() { withAnimation(Motion.quick()) { workspace.showAssistant.toggle() } } },
-            editBoost: { if workspace.selected.session.boostSite != nil { workspace.showBoostEditor = true } },
-            zap: { workspace.selected.session.isZapping ? workspace.selected.session.stopZap() : workspace.selected.session.startZap() },
-            newSpace: { if V26Prefs.spacesEnabled() { withAnimation(Motion.quick()) { _ = workspace.addSpace() } } },
+            copyLink: { act(.copyLink) }, toggleSplit: { act(.splitView) }, toggleAssistant: { act(.assistant) }, editBoost: { act(.boostSite) }, zap: { act(.zap) }, newSpace: { act(.newSpace) },
             nextSpace: { if V26Prefs.spaceShortcuts() { withAnimation(Motion.quick()) { workspace.switchToNeighbourSpace(1) } } },
             previousSpace: { if V26Prefs.spaceShortcuts() { withAnimation(Motion.quick()) { workspace.switchToNeighbourSpace(-1) } } },
-            selectSpace: { index in if V26Prefs.spaceShortcuts() { withAnimation(Motion.quick()) { workspace.switchSpace(index: index) } } })
+            selectSpace: { index in if V26Prefs.spaceShortcuts() { withAnimation(Motion.quick()) { workspace.switchSpace(index: index) } } }, workspace: workspace)
     }
+    #if os(iOS)
+    /// Sneltoetsen voor een toetsenbord aan de iPad of iPhone.
+    static let keyboardActions: [BrowserAction] = [.newTab, .newPrivateTab, .reopenClosedTab, .reload, .newWindow, .closeTab, .pictureInPicture, .settings, .openAddress, .findOnPage, .bookmark,
+                                                   .library, .recentTab, .forceRefresh, .back, .forward, .splitView, .assistant, .boostSite, .newSpace, .showAllTabs, .nextSpace, .previousSpace]
+    #endif
     /// V21: linker- of rechterdeel van de knoppen, voor de ene balk.
     private func oneBarPart(_ part: PlayerControlBar.Part) -> some View {
         PlayerControlBar(session: workspace.selected.session, settings: settings, availableWidth: 600, actions: actions,
                          showSettings: actions.openSettings, part: part, fixedButtonSize: LayoutPrefs.oneBarButtonSize, quietMedia: quietMediaButtons)
             .id(workspace.selectedID)
     }
-    private func toggleBookmark() {
-        let tab = workspace.selected
-        guard let url = tab.currentURL else { return }   // V34.1: lege tab meldde "Bookmark removed"
-        library.toggleBookmark(title: tab.fullTitle, url: url)
-        let saved = library.isBookmarked(url)
-        tab.session.showNotice(.success, saved ? "Bookmark added" : "Bookmark removed", tab.fullTitle)
-    }
-    private func showFind() { findVisible = true }
+    private func act(_ action: BrowserAction) { action.run(workspace) }   // V34.4
 
     var body: some View {
         let theme = settings.theme
         content(theme)
             #if os(macOS)
-            .background(WindowCloseObserver { [weak workspace] in workspace?.windowClosed() })
+            // V34.4: een klik in een venster maakt het meteen het actieve; dat gebeurde pas als je daar van tab wisselde.
+            .background(WindowCloseObserver(onKey: { [weak workspace] in if let workspace, !workspace.isClosed { BrowserWorkspace.active = workspace } }) { [weak workspace] in workspace?.windowClosed() })
             #endif
             .sheet(item: $offlineItem) { OfflinePlayer(item: $0) }
             .onReceive(NotificationCenter.default.publisher(for: DownloadManager.playOffline)) { note in
@@ -2164,7 +2162,7 @@ struct PlayerShellView: View {
             if !pageFloats { Rectangle().fill(theme.style.separator.opacity(0.4)).frame(width: 0.5) }
         }
         VStack(spacing: 0) {
-            // V20: tabbalk kan automatisch verbergen (Instellingen › Top bar auto-hide).
+            // V20: tabbalk kan automatisch verbergen (Instellingen › Auto-hide bars).
             if !useSidebar && !phoneBar && (!chrome.tabsHidden || editingAddress) {
                 TabBarView(workspace: workspace, settings: settings, editing: $editingAddress,
                            leading: oneBar && !chrome.buttonsHidden ? AnyView(oneBarPart(.leading)) : nil,
@@ -2404,9 +2402,10 @@ struct PlayerShellView: View {
             if V29Prefs.opensExternalInPeek, url.scheme?.lowercased() != "file", V26Prefs.peekEnabled() { workspace.openPeek(url, from: nil) }   // V29 (Arc: Little Arc)
             else { workspace.addTab(url: url) }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .joeToepShowLibrary)) { _ in   // V34: snelle actie; V34.3: ook de zoekbalk
-            if BrowserWorkspace.active === workspace { showingLibrary = true }
+        .onReceive(NotificationCenter.default.publisher(for: .joeToepShowLibrary)) { note in   // V34: snelle actie; V34.4: elk menu, voor zijn eigen venster
+            if (note.object as? BrowserWorkspace ?? BrowserWorkspace.active) === workspace { showingLibrary = true }
         }
+        .onChange(of: workspace.findRequests) { _, _ in findVisible = true }   // V34.4
         // V17.1: "Open in nieuw venster" — alleen het actieve venster opent het nieuwe venster.
         .onReceive(NotificationCenter.default.publisher(for: WindowOpener.notification)) { _ in
             guard BrowserWorkspace.active === workspace else { return }
@@ -2426,35 +2425,12 @@ struct PlayerShellView: View {
         .background {
             // Hardware-keyboard shortcuts on iPad (and iPhone with a keyboard).
             VStack {
-                Button("New Tab") { workspace.requestNewTab() }.keyboardShortcut("t", modifiers: .command)
-                Button("New Private Tab") { workspace.addPrivateTab() }.keyboardShortcut("n", modifiers: [.command, .shift])
-                Button("Reopen Closed Tab") { workspace.reopenClosedTab() }.keyboardShortcut("t", modifiers: [.command, .shift])
-                Button("Reload") { workspace.selected.session.reload() }.keyboardShortcut("r", modifiers: .command)
-                Button("New window") { openWindow(id: "main") }.keyboardShortcut("n", modifiers: .command)
-                Button("Close tab") { workspace.closeFront() }.keyboardShortcut("w", modifiers: .command)
-                Button("Close window") { dismissWindow() }.keyboardShortcut("w", modifiers: [.command, .shift])
-                Button("Picture in Picture") { workspace.selected.session.togglePictureInPicture() }.keyboardShortcut("z", modifiers: .option)
-                Button("Settings") { actions.openSettings() }.keyboardShortcut(",", modifiers: .command)
-                Button("Address") { actions.editAddress() }.keyboardShortcut("l", modifiers: .command)
-                Button("Find") { showFind() }.keyboardShortcut("f", modifiers: .command)
-                Button("Bookmark") { toggleBookmark() }.keyboardShortcut("d", modifiers: .command)
-                Button("Library") { showingLibrary = true }.keyboardShortcut("y", modifiers: .command)
-                // V17: Option (⌥) + Tab wisselt naar de vorige (recentste) tab, zoals ⌘+Tab bij apps.
-                Button("Recent tab") { workspace.selectRecent() }.keyboardShortcut(.tab, modifiers: .option)
-                Button("Recent tab (Ctrl)") { workspace.cycleRecent(); workspace.endRecentCycle() }.keyboardShortcut(.tab, modifiers: .control)
-                Button("Force refresh") { workspace.selected.session.forceRefresh() }.keyboardShortcut("r", modifiers: [.command, .shift])
-                Button("Next tab") { workspace.selectNext() }.keyboardShortcut("]", modifiers: [.command, .shift])
-                Button("Previous tab") { workspace.selectPrevious() }.keyboardShortcut("[", modifiers: [.command, .shift])
-                Button("Back") { workspace.selected.session.goBack() }.keyboardShortcut("[", modifiers: .command)
-                Button("Forward") { workspace.selected.session.goForward() }.keyboardShortcut("]", modifiers: .command)
-                // V26: Arc/Dia-sneltoetsen (iPad met toetsenbord).
-                Button("Split View") { actions.toggleSplit() }.keyboardShortcut("\\", modifiers: [.command, .shift])
-                Button("Page Assistant") { actions.toggleAssistant() }.keyboardShortcut("e", modifiers: .command)
-                Button("Boost") { actions.editBoost() }.keyboardShortcut("b", modifiers: [.command, .option])
-                Button("New Space") { actions.newSpace() }.keyboardShortcut("n", modifiers: [.command, .control])
-                Button("All Tabs") { workspace.toggleTabOverview() }.keyboardShortcut("t", modifiers: [.command, .option])
-                Button("Next Space") { actions.nextSpace() }.keyboardShortcut("]", modifiers: [.command, .control])
-                Button("Previous Space") { actions.previousSpace() }.keyboardShortcut("[", modifiers: [.command, .control])
+                // V34.4: naam en toets uit de gedeelde lijst, zodat ze gelijk blijven met de Mac.
+                ForEach(Self.keyboardActions) { action in action.menuItem { act(action) } }
+                Button("Close Window") { dismissWindow() }.keyboardShortcut("w", modifiers: [.command, .shift])
+                Button("Next Tab") { workspace.selectNext() }.keyboardShortcut("]", modifiers: [.command, .shift])
+                Button("Previous Tab") { workspace.selectPrevious() }.keyboardShortcut("[", modifiers: [.command, .shift])
+                Button("Recent Tab") { workspace.cycleRecent(); workspace.endRecentCycle() }.keyboardShortcut(.tab, modifiers: .control)
                 ForEach(1..<10) { number in
                     Button("Space \(number)") { actions.selectSpace(number - 1) }
                         .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: .control)
@@ -2472,12 +2448,14 @@ struct PlayerShellView: View {
 #if os(macOS)
 /// V22.3: meldt wanneer het venster van deze werkruimte echt sluit (rode knop of ⇧⌘W).
 struct WindowCloseObserver: NSViewRepresentable {
+    var onKey: () -> Void = {}
     let onClose: () -> Void
-    func makeNSView(context: Context) -> NSView { Probe(onClose: onClose) }
+    func makeNSView(context: Context) -> NSView { let p = Probe(onClose: onClose); p.onKey = onKey; return p }
     func updateNSView(_ view: NSView, context: Context) {}
     final class Probe: NSView {
         let onClose: () -> Void
-        private var token: NSObjectProtocol?
+        var onKey: () -> Void = {}
+        private var token: NSObjectProtocol?, keyToken: NSObjectProtocol?
         init(onClose: @escaping () -> Void) { self.onClose = onClose; super.init(frame: .zero) }
         required init?(coder: NSCoder) { return nil }
         private weak var lastWindow: NSWindow?
@@ -2486,6 +2464,7 @@ struct WindowCloseObserver: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if let token { NotificationCenter.default.removeObserver(token); self.token = nil }
+            if let keyToken { NotificationCenter.default.removeObserver(keyToken); self.keyToken = nil }
             guard let window else {
                 // SwiftUI haalt de inhoud soms al uit het venster vóór "willClose": kijk even later of het
                 // venster echt weg is (niet zichtbaar / niet meer in de app).
@@ -2501,8 +2480,11 @@ struct WindowCloseObserver: NSViewRepresentable {
             token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.fire() }
             }
+            keyToken = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.onKey() }
+            }
         }
-        deinit { if let token { NotificationCenter.default.removeObserver(token) } }
+        deinit { for t in [token, keyToken] { if let t { NotificationCenter.default.removeObserver(t) } } }
     }
 }
 #endif

@@ -18,15 +18,6 @@ final class V343PhoneTests: V341Robot {
         return zoek(alles).sorted { ($0.frame.minY.rounded(), $0.frame.minX) < ($1.frame.minY.rounded(), $1.frame.minX) }.map(\.label)
     }
     @MainActor private func sluit(_ naam: String) { app.buttons["Close " + naam].firstMatch.tap(); wacht("\(naam) hoort weg te gaan") { !kaart(naam).exists } }
-    /// Kiest een regel uit het paginamenu, en scrolt ernaartoe als dat nodig is.
-    @MainActor private func menu(_ regel: String, file: StaticString = #filePath, line: UInt = #line) {
-        app.buttons["phone.menu"].tap()
-        let lijst = app.descendants(matching: .any)["phone.menu.list"].firstMatch, knop = app.buttons[regel].firstMatch
-        XCTAssertTrue(lijst.waitForExistence(timeout: 5), file: file, line: line)
-        for _ in 0..<8 where !(knop.exists && knop.isHittable && knop.frame.maxY < app.frame.maxY - 30) { lijst.swipeUp(velocity: 700) }
-        XCTAssertTrue(knop.exists, "\(regel) hoort in het menu te staan", file: file, line: line); knop.tap()
-        wacht("Het menu hoort dicht te gaan", file: file, line: line) { !lijst.exists }
-    }
     @MainActor private var later: XCUIElementQuery { app.buttons.matching(identifier: "later.row") }
     @MainActor private func opent(_ naam: String, _ na: String, file: StaticString = #filePath, line: UInt = #line) {
         wacht("\(na) hoort \(naam) er te staan", tot: 20, file: file, line: line) { kop(naam).exists && scherm() == .pagina }
@@ -35,7 +26,7 @@ final class V343PhoneTests: V341Robot {
     /// V34.3.1: Site Settings noemt de site, ook na een tabwissel, en "Pause Everything" legt een film op een gewone site stil.
     @MainActor func testSiteInstellingenEnAllesPauzeren() throws {
         try start(["FilmA", "Appel"], gekozen: 1)
-        menu("Site Settings"); wacht("Het paneel hoort de site te noemen") { app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'appel.localhost'")).firstMatch.exists }
+        menu("Site Settings…"); wacht("Het paneel hoort de site te noemen") { app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'appel.localhost'")).firstMatch.exists }
         for _ in 0..<4 where !app.buttons["Clear Data for This Site…"].exists { app.swipeUp() }   // onderaan de lijst
         XCTAssertTrue(app.buttons["Clear Data for This Site…"].exists); app.buttons["Done"].firstMatch.tap()
         wacht("Het paneel hoort dicht te gaan") { !app.buttons["Clear Data for This Site…"].exists }

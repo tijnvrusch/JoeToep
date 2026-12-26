@@ -298,6 +298,24 @@ class V341Robot: XCTestCase {
         return "balk \(stand(tabsknop)) (\(tabsknop.exists ? tabsknop.label : "-"), \(adres.exists ? adres.label : "-")), overzicht \(stand(klaarknop)), " +
             "zoekbalk \(stand(app.textFields["commandBar.field"])), uitleg \(stand(app.descendants(matching: .any)["page.problem.action"])), pagina \(koppen)"
     }
+    /// Opent het paginamenu; geeft de lijst terug.
+    @MainActor @discardableResult func openMenu(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        app.buttons["phone.menu"].tap()
+        let lijst = app.descendants(matching: .any)["phone.menu.list"].firstMatch
+        XCTAssertTrue(lijst.waitForExistence(timeout: 8), "Het menu hoort open te gaan", file: file, line: line); return lijst
+    }
+    /// Zoekt een regel in het open menu, en scrolt ernaartoe als dat nodig is. In de lijst zelf: de onzichtbare sneltoetsen heten hetzelfde.
+    @MainActor func regel(_ naam: String, in lijst: XCUIElement) -> XCUIElement {
+        let knop = lijst.buttons[naam].firstMatch
+        for _ in 0..<8 where !(knop.exists && knop.isHittable && knop.frame.maxY < app.frame.maxY - 30) { lijst.swipeUp(velocity: 700) }
+        return knop
+    }
+    /// Kiest een regel uit het paginamenu.
+    @MainActor func menu(_ naam: String, file: StaticString = #filePath, line: UInt = #line) {
+        let lijst = openMenu(file: file, line: line), knop = regel(naam, in: lijst)
+        XCTAssertTrue(knop.exists, "\(naam) hoort in het menu te staan", file: file, line: line); XCTAssertTrue(knop.isEnabled, "\(naam) hoort te kunnen", file: file, line: line); knop.tap()
+        wacht("Het menu hoort dicht te gaan", file: file, line: line) { !lijst.exists }
+    }
     /// De balk blijft onder het overzicht in de schermboom staan (ook als "aanraakbaar"); het overzicht zelf is er alleen als het open is.
     @MainActor func scherm() -> Scherm { klaarknop.exists ? .overzicht : tabsknop.exists && tabsknop.isHittable ? .pagina : .geen }
     /// Wacht tot alles stilstaat met precies één scherm, en zegt welk.

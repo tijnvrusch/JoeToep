@@ -89,7 +89,7 @@ struct CommandBarOverlay: View {
         if token == nil {
             let isCommand = q.hasPrefix(">")
             let needle = (isCommand ? String(q.dropFirst()) : q).trimmingCharacters(in: .whitespaces).lowercased()
-            let matches = PaletteCommand.all.filter { c in
+            let matches = PaletteCommand.all(in: workspace).filter { c in
                 if needle.isEmpty { return isCommand }
                 if c.title.lowercased().contains(needle) || c.keywords.contains(where: { $0.hasPrefix(needle) }) { return true }
                 // V33: na ">" ook met losse woorden of een tikfout ("> tab sleep", "> duplciate").
@@ -324,7 +324,7 @@ struct CommandBarOverlay: View {
                             .foregroundStyle(customizing ? theme.accent : theme.secondary)
                     }
                     .buttonStyle(.plain)
-                    .help("Customize this overlay")
+                    .help("Customise this overlay")
                     .accessibilityIdentifier("commandBar.customize")
                 }
             }
@@ -555,27 +555,19 @@ struct PaletteCommand {
     let keywords: [String]
     let run: @MainActor (BrowserWorkspace) -> Void
 
-    @MainActor static var all: [PaletteCommand] { base + platformSpecific + deviceCommands + v26Commands }
-    /// V26: Split View, pagina-assistent, Boosts en Spaces ("> split", "summarise", "space work" …).
-    @MainActor private static var v26Commands: [PaletteCommand] {
+    /// V34.4: alles uit de gedeelde lijst dat nu iets kan, met de naam die bij de stand past ("Unpin Tab"). Voorheen stonden er
+    /// ook opdrachten die niets konden, zoals de zijbalk en Split View op de iPhone.
+    @MainActor static func all(in ws: BrowserWorkspace) -> [PaletteCommand] {
+        let context = ActionContext(ws)
+        let own = BrowserAction.commands.filter { $0.isAvailable(context) }.map { action in
+            PaletteCommand(title: action.title(context), symbol: action.symbol(context), keywords: action.keywords) { action.run($0) }
+        }
+        return own + deviceCommands + spaceCommands
+    }
+    /// V26: naar een Space, of de tab erheen ("space work" …).
+    @MainActor private static var spaceCommands: [PaletteCommand] {
         var list: [PaletteCommand] = []
-        if V26Prefs.splitEnabled() {
-            list.append(PaletteCommand(title: "Split View (Open / Close)", symbol: "rectangle.split.2x1", keywords: ["split", "side by side", "two tabs", "naast"]) {
-                $0.toggleSplit() })
-            list.append(PaletteCommand(title: "Swap Split View Panes", symbol: "arrow.left.arrow.right", keywords: ["swap", "split"]) { $0.swapSplitPanes() })
-        }
-        if V26Prefs.assistantEnabled() {
-            list.append(PaletteCommand(title: "Summarise Page (Page Assistant)", symbol: "sparkles",
-                                       keywords: ["summarise", "summarize", "summary", "assistant", "ask", "ai", "samenvatten"]) { $0.showAssistant = true })
-        }
-        if V26Prefs.boostsEnabled() {
-            list.append(PaletteCommand(title: "Boost This Site…", symbol: "paintbrush.pointed", keywords: ["boost", "css", "customise", "customize", "style"]) { ws in
-                if ws.selected.session.boostSite != nil { ws.showBoostEditor = true } })
-            list.append(PaletteCommand(title: "Zap Elements (hide parts of this page)", symbol: "bolt", keywords: ["zap", "hide", "remove element"]) {
-                $0.selected.session.startZap() })
-        }
         if V26Prefs.spacesEnabled() {
-            list.append(PaletteCommand(title: "New Space", symbol: "plus.square.on.square", keywords: ["space", "new space", "ruimte"]) { _ = $0.addSpace() })
             // V27: zelfde naam (bijv. hernoemd) → volgnummer erachter, zodat elk commando uniek blijft.
             var seenNames: [String: Int] = [:]
             for space in SpaceStore.load() {
@@ -608,57 +600,6 @@ struct PaletteCommand {
                 $0.takeOverFrom(device: id) },
         ] }
     }
-    @MainActor private static var platformSpecific: [PaletteCommand] {
-        #if os(macOS)
-        return [PaletteCommand(title: "Print Page", symbol: "printer", keywords: ["print"]) { $0.selected.session.printPage() }]
-        #else
-        return [PaletteCommand(title: "Find on Page", symbol: "text.magnifyingglass", keywords: ["find", "search page"]) { $0.selected.session.presentFind() }]
-        #endif
-    }
-    @MainActor private static let base: [PaletteCommand] = [
-        PaletteCommand(title: "Pin / Unpin Tab", symbol: "pin", keywords: ["pin", "unpin"]) { $0.togglePin($0.selected) },
-        // V29
-        PaletteCommand(title: "All Tabs", symbol: "square.grid.2x2", keywords: ["overview", "tabs", "grid"]) { $0.toggleTabOverview() },
-        PaletteCommand(title: "Tidy Tabs by Site", symbol: "wand.and.sparkles", keywords: ["tidy", "group", "sort", "opruimen"]) { $0.tidyTabs() },
-        PaletteCommand(title: "Close Duplicate Tabs", symbol: "square.on.square.dashed", keywords: ["duplicates", "double", "dubbel"]) { $0.closeDuplicateTabs() },
-        PaletteCommand(title: "Rename Tab…", symbol: "pencil", keywords: ["rename", "name", "hernoem"]) { $0.panel = .rename($0.selectedID) },
-        PaletteCommand(title: "Back to Pinned Page", symbol: "arrow.uturn.left", keywords: ["pinned", "reset"]) { $0.returnToPinnedPage($0.selected) },
-        PaletteCommand(title: "Note for This Page", symbol: "note.text", keywords: ["note", "notitie"]) { $0.panel = .note },
-        PaletteCommand(title: "Task Manager", symbol: "gauge.with.dots.needle.33percent", keywords: ["task", "memory", "cpu", "performance", "geheugen", "taakbeheer"]) { $0.panel = .tasks },   // V33
-        PaletteCommand(title: "Sleep Idle Tabs", symbol: "moon.zzz", keywords: ["sleep", "memory", "slaap", "suspend"]) { $0.sleepIdleTabs() },
-        PaletteCommand(title: "Site Settings", symbol: "slider.horizontal.3", keywords: ["site", "cookies", "permissions", "clear data"]) { $0.panel = .site },
-        PaletteCommand(title: "Copy as Markdown", symbol: "text.quote", keywords: ["markdown", "copy"]) { $0.copyMarkdown() },
-        PaletteCommand(title: "Copy Screenshot", symbol: "camera.viewfinder", keywords: ["screenshot", "capture"]) { $0.selected.session.copyScreenshot() },
-        PaletteCommand(title: "Downloads", symbol: "arrow.down.circle", keywords: ["downloads", "files"]) { $0.showDownloads = true },
-        PaletteCommand(title: "Mute / Unmute Tab", symbol: "speaker.slash", keywords: ["mute", "unmute", "dempen"]) { $0.selected.session.toggleTabMuted() },
-        PaletteCommand(title: "Duplicate Tab", symbol: "plus.square.on.square", keywords: ["duplicate", "copy tab"]) { $0.duplicate($0.selected) },
-        PaletteCommand(title: "Close Tab", symbol: "xmark", keywords: ["close"]) { $0.close($0.selected) },
-        PaletteCommand(title: "Clear Loose Tabs", symbol: "sparkles", keywords: ["clear", "clean"]) { $0.clearLooseTabs() },
-        PaletteCommand(title: "Reopen Closed Tab", symbol: "arrow.uturn.backward", keywords: ["reopen", "undo", "restore"]) { $0.reopenClosedTab() },
-        PaletteCommand(title: "New Private Tab", symbol: "eyeglasses", keywords: ["private", "incognito"]) { $0.addPrivateTab() },
-        PaletteCommand(title: "New Group with This Tab", symbol: "folder.badge.plus", keywords: ["group", "folder"]) { $0.newGroup(with: $0.selected) },
-        PaletteCommand(title: "Show / Hide Sidebar", symbol: "sidebar.left", keywords: ["sidebar", "vertical"]) { _ in
-            NotificationCenter.default.post(name: .joeToepToggleSidebar, object: nil) },
-        PaletteCommand(title: "Picture in Picture", symbol: "pip", keywords: ["pip", "picture", "float"]) { $0.selected.session.togglePictureInPicture() },
-        PaletteCommand(title: "Audio Only (hide video)", symbol: "waveform", keywords: ["audio", "hide video", "battery"]) { MediaExtras.shared.toggleAudioOnly(on: $0.selected.session) },
-        PaletteCommand(title: "Loop Video", symbol: "repeat", keywords: ["loop", "repeat"]) { MediaExtras.shared.toggleLoop(on: $0.selected.session) },
-        PaletteCommand(title: "Volume Boost 200%", symbol: "speaker.plus", keywords: ["boost", "louder", "volume"]) { MediaExtras.shared.setBoost(2, on: $0.selected.session) },
-        PaletteCommand(title: "Volume Boost Off", symbol: "speaker", keywords: ["boost off", "normal volume"]) { MediaExtras.shared.setBoost(1, on: $0.selected.session) },
-        PaletteCommand(title: "Save Current Frame", symbol: "camera", keywords: ["screenshot", "frame", "snapshot"]) { MediaExtras.shared.captureFrame(from: $0.selected.session) },
-        PaletteCommand(title: "Reader Mode", symbol: "doc.plaintext", keywords: ["reader", "read"]) { $0.selected.session.toggleReader() },
-        PaletteCommand(title: "Read This Page Aloud", symbol: "speaker.wave.2", keywords: ["read aloud", "listen", "voice", "speak"]) { $0.selected.session.readAloud() },   // V34.3
-        PaletteCommand(title: "Save for Later", symbol: "clock.badge.checkmark", keywords: ["later", "read later", "watch later", "save"]) { $0.saveForLater() },
-        PaletteCommand(title: "Show Later", symbol: "clock", keywords: ["later", "saved", "queue"]) { ws in
-            ws.libraryOpensLater = true; NotificationCenter.default.post(name: .joeToepShowLibrary, object: nil) },
-        PaletteCommand(title: "Reload Page", symbol: "arrow.clockwise", keywords: ["reload", "refresh"]) { $0.selected.session.reload() },
-        PaletteCommand(title: "Force Refresh Player", symbol: "arrow.triangle.2.circlepath", keywords: ["force", "restart"]) { $0.selected.session.forceRefresh() },
-        PaletteCommand(title: "Pause Everything", symbol: "pause.circle", keywords: ["pause all", "stop", "silence"]) { _ in MediaHub.shared.scan(); MediaHub.shared.pauseAll() },
-        PaletteCommand(title: "Spotify Play / Pause", symbol: "music.note", keywords: ["spotify", "music"]) { _ in SpotifyController.shared.perform(.playPause) },
-        PaletteCommand(title: "Sleep Timer 30 min", symbol: "moon.zzz", keywords: ["sleep", "timer"]) { _ in SpotifyCoordinator.shared.startSleepTimer(minutes: 30) },
-        PaletteCommand(title: "Copy Link", symbol: "link", keywords: ["copy", "url", "link"]) { ws in if let url = ws.selected.currentURL { Clipboard.copy(url) } },
-        PaletteCommand(title: "Settings", symbol: "gearshape", keywords: ["settings", "preferences", "options"]) { ws in
-            NotificationCenter.default.post(name: .joeToepOpenSettings, object: ws.selected.session) },
-    ]
 }
 
 

@@ -248,9 +248,9 @@ struct TabBarView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button { workspace.addTab() } label: { Label("New Tab", systemImage: "plus.square") }
-            Button { workspace.addPrivateTab() } label: { Label("New Private Tab", systemImage: "eyeglasses") }
-            Button { workspace.reopenClosedTab() } label: { Label("Reopen Closed Tab", systemImage: "arrow.uturn.backward") }
+            Button { workspace.addTab() } label: { BrowserAction.newTab.label() }
+            Button { workspace.addPrivateTab() } label: { BrowserAction.newPrivateTab.label() }
+            Button { workspace.reopenClosedTab() } label: { BrowserAction.reopenClosedTab.label() }
                 .disabled(workspace.closedTabs.isEmpty)
         }
         .dropDestination(for: String.self) { items, _ in
@@ -328,7 +328,7 @@ struct TabBarView: View {
         // V29: overal hetzelfde tabmenu, met hier de acties die alleen bij een tabbalk horen.
         TabMenu(workspace: workspace, tab: tab)
         Section {
-            Button { tab.session.reload() } label: { Label("Reload", systemImage: "arrow.clockwise") }
+            Button { tab.session.reload() } label: { BrowserAction.reload.label() }
             Button { workspace.closeToTheRight(of: tab) } label: { Label("Close Tabs to the Right", systemImage: "arrow.right.to.line") }
                 .disabled(workspace.tabs.last?.id == tab.id)
         }

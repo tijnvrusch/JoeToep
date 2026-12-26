@@ -53,9 +53,9 @@ final class JoeToepWebView: QuietWebView {
             peekItem.image = NSImage(systemSymbolName: "eye", accessibilityDescription: nil)
             menu.insertItem(peekItem, at: next); next += 1
         }
-        let laterItem = NSMenuItem(title: "Save for Later", action: #selector(saveItem(_:)), keyEquivalent: "")   // V34.3
+        let laterItem = NSMenuItem(title: BrowserAction.saveForLater.menuTitle, action: #selector(saveItem(_:)), keyEquivalent: "")   // V34.3
         laterItem.representedObject = url; laterItem.target = self
-        laterItem.image = NSImage(systemSymbolName: "clock.badge.checkmark", accessibilityDescription: nil)
+        laterItem.image = NSImage(systemSymbolName: BrowserAction.saveForLater.symbol, accessibilityDescription: nil)
         menu.insertItem(laterItem, at: next); next += 1
         menu.insertItem(.separator(), at: next)
     }

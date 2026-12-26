@@ -132,13 +132,13 @@ enum SettingHelp {
 
 extension SettingHelp {
     /// V26: alle instellingen van Spaces, Split View, Peek, Boosts en de pagina-assistent staan op één pagina.
-    static let v26Page = "Spaces, Split View & Boosts"
+    static let v26Page = "Spaces, Peek & Boosts"
     static let v26Texts: [String: String] = [
         "Spaces": "Separate sets of tabs (Home, Music, Work …), each with its own name, icon and colour, like Arc.",
         "Pinned tabs in every Space": "Pinned tabs work as favourites and stay visible in every Space. Off: each Space has its own pinned tabs.",
         "Space switcher in the sidebar": "Icons for every Space at the bottom of the vertical sidebar.",
         "Space name in the tab bar": "Shows the name of the current Space next to its icon in the tab bar.",
-        "Tint the sidebar with the Space colour": "The sidebar takes on a soft tint of the active Space's colour.",
+        "Tint with the Space colour": "The sidebar (Mac, iPad) or the tab overview (iPhone) takes on a soft tint of the active Space's colour.",
         "Keyboard shortcuts for Spaces (⌃1…⌃9)": "⌃1…⌃9 open a Space; ⌃⌘[ and ⌃⌘] go to the previous or next Space; ⌃⌘N makes a new one.",
         "Split View": "Two tabs side by side or stacked in one window (⌘⇧\\). Drag the divider to resize.",
         "Stack panes vertically by default": "New split views put the tabs above each other instead of side by side.",
@@ -167,7 +167,7 @@ extension SettingHelp {
     ]
 
     /// V28: tab-wisselaar, archiveren en browserfuncties.
-    static let v28Page = "Look, switcher & shortcuts"
+    static let v28Page = "Look & spacing"
     static let v28Texts: [String: String] = [
         "Interface spacing": "One slider for the room between elements in the sidebar and the new tab overlay.",
         "Floating page": "Shows the page as a card with rounded corners next to the sidebar (like Arc). Off: edge to edge.",
@@ -214,8 +214,8 @@ extension SettingHelp {
         "Keep playing when JoeToep reopens": "After restarting the app the last video continues by itself (off by default).",
         "Sync & devices": "Live tab sync, nearby devices, switching devices and the sync log.",
         "Vertical sidebar (like Arc)": "Vertical tabs with pinned tiles, groups and a Clear button. ⌘S hides it.",
-        "Search bar (⌘T / ⌘L)": "Floating search bar; type a platform name and press Tab to search there. Commands with >.",
-        "Liquid Glass (tabs, sidebar, panels)": "Glass effect for tabs, sidebar and panels.",
+        "Search bar": "Floating search bar; type a platform name and press Tab to search there. Commands with >.",
+        "Liquid Glass (tabs and panels)": "Glass effect for tabs, sidebar and panels.",
         "Put inactive tabs to sleep after": "Frees the memory of tabs you haven't used for a while (sleeping tabs, memory saver). They come back at the same place.",
         "One bar: tabs and buttons together": "Safari-style single bar: buttons and tabs in one row at the top.",
     ]
@@ -223,14 +223,14 @@ extension SettingHelp {
         // V22.2: titels = de echte labels op die pagina.
         "Spotify": "Music & Spotify", "When a video starts playing": "Music & Spotify", "Sleep timer": "Music & Spotify",
         "Now playing button": "Music & Spotify", "Also list paused tabs": "Music & Spotify",
-        "Hide automatically": "Top bar auto-hide", "What to hide": "Top bar auto-hide", "Hide after": "Top bar auto-hide",
-        "Show when the pointer reaches the top edge": "Top bar auto-hide",
+        "Hide automatically": "Auto-hide bars", "What to hide": "Auto-hide bars", "Hide after": "Auto-hide bars",
+        "Show when the pointer reaches the top edge": "Auto-hide bars",
         "Sections — drag to reorder": "New tab page", "My shortcuts": "New tab page", "Background": "New tab page",
         "Icons in the app": "Appearance", "App icon": "Appearance", "Put inactive tabs to sleep after": "Tabs",
         "Switch devices automatically": "Sync & devices", "Timing compensation": "Sync & devices",
         "Keep playing when JoeToep reopens": "Sync & devices", "Sync & devices": "Sync & devices",
-        "Vertical sidebar (like Arc)": "Tabs, sidebar & search bar", "Search bar (⌘T / ⌘L)": "Tabs, sidebar & search bar",
-        "Liquid Glass (tabs, sidebar, panels)": "Tabs, sidebar & search bar", "One bar: tabs and buttons together": "Menu bar & buttons",
+        "Vertical sidebar (like Arc)": "Tabs & search bar", "Search bar": "Tabs & search bar",
+        "Liquid Glass (tabs and panels)": "Tabs & search bar", "One bar: tabs and buttons together": "Menu bar & buttons",
     ]
     /// V22.2: deze instellingen staan in een AdvancedSection (of op "Internals & diagnostics") en zijn
     /// zonder Advanced mode onzichtbaar → dan ook niet in de zoekresultaten.
@@ -366,24 +366,17 @@ extension SettingHelp {
     ]
     /// Zoekt in de namen én de uitleg van alle instellingen (hoofdletters/accenten maken niet uit).
     /// V22.2: `advanced` uit → instellingen die alleen in Advanced mode zichtbaar zijn, overslaan.
-    static func search(_ query: String, advanced: Bool = UserDefaults.standard.bool(forKey: "advancedModeV22")) -> [(title: String, help: String, page: String)] {
+    static func search(_ query: String, advanced: Bool = UserDefaults.standard.bool(forKey: "advancedModeV22"), device: ActionContext.Device = .current) -> [(title: String, help: String, page: String)] {
         let q = query.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         guard !q.isEmpty else { return [] }
         let words = q.split(separator: " ").map(String.init)
         let all = texts.merging(v20Texts) { a, _ in a }.merging(v26Texts) { a, _ in a }.merging(v27Texts) { a, _ in a }.merging(v28Texts) { a, _ in a }.merging(v29Texts) { a, _ in a }
         return all.compactMap { title, help in
             if !advanced && advancedOnly.contains(title) { return nil }
-            // V34: de minispeler zit alleen in de iPhone-balk; Mac en iPad hebben de speler in de zijbalk.
+            // V34.4: alleen wat er op dit apparaat ook echt staat.
+            guard SettingDevices.isOffered(title, on: device) else { return nil }
             #if os(iOS)
-            if title == "Mini player above the bar", UIDevice.current.userInterfaceIdiom != .phone { return nil }
-            #else
-            if title == "Mini player above the bar" { return nil }
-            #endif
-            #if os(iOS)
-            if title == "Fullscreen speed" { return nil }   // V28: alleen op de Mac
-            // V29: op de iPhone verborgen (geen zijbalk, overlaybreedte of Ctrl-Tab).
-            if UIDevice.current.userInterfaceIdiom == .phone, ["Quiet sidebar", "Media buttons only on pages with media", "Overlay width", "Keyboard hints",
-                "Ctrl-Tab overview", "Preview size", "Tabs shown", "Swipe the sidebar to switch Spaces"].contains(title) { return nil }
+            if title == "What to hide", PhoneLayout.simple { return nil }   // de iPhone heeft maar één balk
             #endif
             let hay = (title + " " + help).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             guard words.allSatisfy({ hay.contains($0) }) else { return nil }
@@ -492,7 +485,8 @@ struct SettingToggle: View {
     let title: String
     @Binding var isOn: Bool
     init(_ title: String, isOn: Binding<Bool>) { self.title = title; self._isOn = isOn }
-    var body: some View { Toggle(isOn: $isOn) { SettingLabel(title: title) }.settingAnchor(title) }
+    /// V34.4: een schakelaar die op dit apparaat niets doet, is er niet.
+    var body: some View { if SettingDevices.isOffered(title, on: .current) { Toggle(isOn: $isOn) { SettingLabel(title: title) }.settingAnchor(title) } }
 }
 
 struct SettingPicker<Selection: Hashable, Content: View>: View {

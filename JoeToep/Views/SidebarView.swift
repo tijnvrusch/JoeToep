@@ -255,10 +255,10 @@ struct SidebarSpacePage: View {
                 Menu("Colour") {
                     ForEach(TabGroup.palette, id: \.self) { c in Button(c.capitalized) { workspace.recolorGroup(group.id, to: c) } }
                 }
-                Button("New tab in group") { workspace.addTab(url: nil); workspace.setGroup(workspace.selected, to: group.id) }
+                Button("New Tab in Group") { workspace.addTab(url: nil); workspace.setGroup(workspace.selected, to: group.id) }
                 Divider()
-                Button("Ungroup tabs") { workspace.removeGroup(group.id, closingTabs: false) }
-                Button("Close group", role: .destructive) { workspace.removeGroup(group.id, closingTabs: true) }
+                Button("Ungroup Tabs") { workspace.removeGroup(group.id, closingTabs: false) }
+                Button("Close Group", role: .destructive) { workspace.removeGroup(group.id, closingTabs: true) }
             }
             .background(RoundedRectangle(cornerRadius: 8).fill(dropTarget == group.id.uuidString ? group.swiftUIColor.opacity(0.2) : .clear))
             .dropDestination(for: String.self) { items, _ in
@@ -278,7 +278,7 @@ struct SidebarSpacePage: View {
                     .opacity(hovering || !quiet || !pinned.isEmpty || !workspace.groups(space: space).isEmpty ? 1 : 0)   // V29
                 Spacer()
                 if hovering && workspace.tabs(in: nil, space: space).count > 3 {
-                    Button { withAnimation(Motion.quick()) { _ = workspace.tidyTabs() } } label: { Image(systemName: "wand.and.sparkles") }
+                    Button { withAnimation(Motion.quick()) { _ = workspace.tidyTabs() } } label: { Image(systemName: "wand.and.stars") }
                         .buttonStyle(.plain).font(.caption).foregroundStyle(theme.secondary).help("Group these tabs by site")   // V29
                 }
                 Button("Clear") { withAnimation(Motion.quick()) { workspace.clearLooseTabs() } }
@@ -294,7 +294,7 @@ struct SidebarSpacePage: View {
                 workspace.setGroup(tab, to: nil); workspace.setPinned(tab, false); return true
             }
             Button { workspace.requestNewTab() } label: {
-                Label("New Tab", systemImage: "plus").font(.callout)
+                BrowserAction.newTab.label().font(.callout)
                     .foregroundStyle(theme.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10).frame(height: (compactRows ? 30 : 38) * air)

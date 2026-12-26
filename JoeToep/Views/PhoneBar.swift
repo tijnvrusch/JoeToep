@@ -9,6 +9,7 @@ enum PhoneLayout {
     static let key = "phoneSimpleBarV29"
     /// Alleen op de iPhone; iPad houdt zijn zijbalk of tabbalk.
     static func simple(_ setting: Bool) -> Bool { setting && UIDevice.current.userInterfaceIdiom == .phone }
+    static var simple: Bool { simple(UserDefaults.standard.object(forKey: key) as? Bool ?? true) }   // V34.4
 }
 
 /// V34.1: wat dit veeggebaar is; een klasse, zodat bijhouden de balk niet opnieuw tekent.
@@ -51,8 +52,8 @@ struct PhoneBar: View {
                     .disabled(!session.canGoBack && !settings.backClosesTab)
                     .opacity(session.canGoBack || settings.backClosesTab ? 1 : 0.35)
                     .contextMenu {
-                        Button { session.goHome() } label: { Label("Home", systemImage: "house") }
-                        if session.canGoForward { Button { session.goForward() } label: { Label("Forward", systemImage: "chevron.forward") } }
+                        Button { session.goHome() } label: { BrowserAction.home.label() }
+                        if session.canGoForward { Button { session.goForward() } label: { BrowserAction.forward.label() } }
                         ForEach(Array(session.webView.backForwardList.backList.suffix(8).reversed().enumerated()), id: \.offset) { _, item in
                             Button(item.title?.isEmpty == false ? item.title! : item.url.absoluteString) { session.webView.go(to: item) }
                         }
@@ -203,10 +204,8 @@ struct PhoneBar: View {
         // en bleef de pagina verkleind of half opzij staan.
         .onDisappear { letGo() }
         .contextMenu {
-            if let url = session.currentURL {
-                Button { Clipboard.copy(url) } label: { Label("Copy Link", systemImage: "link") }
-                ShareLink(item: url) { Label("Share…", systemImage: "square.and.arrow.up") }
-            }
+            let context = ActionContext(workspace)
+            if context.hasAddress { ActionButton(.copyLink, context, workspace); ActionButton(.share, context, workspace); ActionButton(.bookmark, context, workspace) }
             // Pas plakken als je tikt (iOS vraagt anders bij elk menu om toestemming).
             Button {
                 if let text = UIPasteboard.general.string, let url = MediaPlatform.directURL(text) ?? MediaPlatform.resolved("auto", engine: settings.searchEngine).url(for: text, webEngine: settings.searchEngine) {
@@ -237,11 +236,10 @@ struct PhoneBar: View {
         .buttonStyle(PressStyle()).foregroundStyle(theme.foreground)
         .offset(x: tabsNudge)   // V29.3: de knop schuift een stukje mee met je vinger
         .contextMenu {
-            Button { workspace.requestNewTab() } label: { Label("New Tab", systemImage: "plus") }
-            Button { workspace.addPrivateTab() } label: { Label("New Private Tab", systemImage: "eyeglasses") }
-            if !workspace.closedTabs.isEmpty { Button { workspace.reopenClosedTab() } label: { Label("Reopen Closed Tab", systemImage: "arrow.uturn.backward") } }
+            let context = ActionContext(workspace)
+            ForEach([BrowserAction.newTab, .newPrivateTab, .reopenClosedTab]) { ActionButton($0, context, workspace) }
             Divider()
-            Button(role: .destructive) { workspace.close(workspace.selected) } label: { Label("Close This Tab", systemImage: "xmark") }
+            ActionButton(.closeTab, context, workspace)
         }
         // V29.2: opzij vegen over de tabsknop = naar de vorige/volgende Space.
         .simultaneousGesture(DragGesture(minimumDistance: 16).onChanged { v in
@@ -283,82 +281,29 @@ struct PhoneMenu: View {
     let run: (@escaping () -> Void) -> Void
     @Environment(\.joeToepTheme) private var theme
 
-    private var tab: BrowserTab { workspace.selected }
-    private var hasMedia: Bool { session.isPlaying || session.isInPictureInPicture || NavigationPolicy.isPlaybackPage(session.currentURL) }
-
     var body: some View {
+        let context = ActionContext(workspace)
         List {
             Section {
                 HStack(spacing: 10) {
                     // V34.1: een tab zonder pagina (niet geladen, tegengehouden) heeft wél een adres om te delen of te bewaren.
-                    if let url = session.shownURL {
-                        ShareLink(item: url) { quickLabel("Share", "square.and.arrow.up") }.buttonStyle(.plain)
+                    ForEach(BrowserAction.quick) { action in
+                        if action != .share { quick(action, context) }
+                        else if context.hasAddress, let url = session.shownURL { ShareLink(item: url) { quickLabel(action, context) }.buttonStyle(.plain) }
                     }
-                    let saved = library.isBookmarked(session.shownURL)
-                    quick(saved ? "Saved" : "Bookmark", saved ? "bookmark.fill" : "bookmark", enabled: session.shownURL != nil) { actions.toggleBookmark() }
-                    quick("Find", "magnifyingglass", enabled: session.hasPage) { actions.find() }
-                    quick("Settings", "gearshape") { actions.openSettings() }
                 }
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
-            Section("Page") {
-                let desktop = session.effectivePresentation == .desktop, page = session.hasPage   // V34.1
-                row(session.isReaderActive ? "Close Reader" : "Reader View", "doc.plaintext", enabled: page) { session.toggleReader() }
-                row("Read Aloud", "speaker.wave.2", enabled: page) { session.readAloud() }   // V34.3
-                let waiting = library.isSavedForLater(session.shownURL)
-                row(waiting ? "Saved for Later" : "Save for Later", waiting ? "clock.fill" : "clock.badge.checkmark", enabled: page && !waiting) { workspace.saveForLater() }
-                row(desktop ? "Mobile Website" : "Desktop Website", desktop ? "iphone" : "desktopcomputer") { session.requestSite(desktop ? .mobile : .desktop) }
-                HStack {
-                    Label("Zoom", systemImage: "textformat.size").foregroundStyle(theme.foreground)
-                    Spacer()
-                    Button { session.zoom(by: -0.1) } label: { Image(systemName: "minus").frame(width: 34, height: 30).contentShape(Rectangle()) }.buttonStyle(.borderless)
-                    Button("\(Int((session.effectiveZoom * 100).rounded()))%") { session.resetZoom() }.buttonStyle(.borderless).monospacedDigit().frame(minWidth: 48)
-                    Button { session.zoom(by: 0.1) } label: { Image(systemName: "plus").frame(width: 34, height: 30).contentShape(Rectangle()) }.buttonStyle(.borderless)
+            // V34.4: dezelfde kopjes, namen en volgorde als het ⋯-menu op de Mac (`BrowserAction.groups`).
+            ForEach(BrowserAction.groups) { group in
+                if group != BrowserAction.media || context.hasMedia {
+                    Section(group.title) {
+                        ForEach(group.actions.filter { $0.isOffered(context) }) { action in
+                            row(action, context)
+                            if action == .siteLayout { zoomRow(context.hasPage) }
+                        }
+                    }
                 }
-                .tint(theme.foreground).disabled(!page).opacity(page ? 1 : 0.4)
-                row("Site Settings", "slider.horizontal.3") { workspace.panel = .site }
-                row("Note", "note.text") { workspace.panel = .note }
-                if V26Prefs.assistantEnabled() { row("Summarise Page", "sparkles", enabled: page) { actions.toggleAssistant() } }
-                if V26Prefs.boostsEnabled(), session.boostSite != nil {
-                    row("Boost This Site", "paintbrush.pointed") { actions.editBoost() }
-                    row("Zap Elements", "bolt", enabled: page) { actions.zap() }
-                }
-                row("Copy as Markdown", "text.quote", enabled: page) { workspace.copyMarkdown() }
-                row("Copy Screenshot", "camera.viewfinder", enabled: page) { session.copyScreenshot() }
-                row("Save as PDF", "doc.richtext", enabled: page) { session.sharePDF() }
-            }
-            if hasMedia {
-                let extras = MediaExtras.shared.state(for: session)
-                Section("Media") {
-                    row(extras.audioOnly ? "Show Video" : "Audio Only", "waveform") { MediaExtras.shared.toggleAudioOnly(on: session) }
-                    row(extras.loop ? "Stop Looping" : "Loop", "repeat") { MediaExtras.shared.toggleLoop(on: session) }
-                    row("Volume Boost (\(Int(extras.boost * 100))%)", "speaker.plus") { MediaExtras.shared.setBoost(extras.boost >= 2.99 ? 1 : extras.boost + 0.5, on: session) }
-                    row("Save Frame", "camera") { MediaExtras.shared.captureFrame(from: session) }
-                    row("Sleep Timer, 30 min", "moon.zzz") { SpotifyCoordinator.shared.startSleepTimer(minutes: 30) }
-                }
-            }
-            Section("Tab") {
-                row("New Private Tab", "eyeglasses") { workspace.addPrivateTab() }
-                row(session.isTabMuted ? "Unmute" : "Mute", session.isTabMuted ? "speaker.wave.2" : "speaker.slash") { session.toggleTabMuted() }
-                row(tab.pinned ? "Unpin" : "Pin", tab.pinned ? "pin.slash" : "pin") { workspace.togglePin(tab) }
-                if tab.leftPinnedPage { row("Back to Pinned Page", "arrow.uturn.left") { workspace.returnToPinnedPage(tab) } }
-                row("Rename", "pencil") { workspace.panel = .rename(tab.id) }
-                row("Duplicate", "plus.square.on.square") { workspace.duplicate(tab) }
-            }
-            // V34: wat de Mac in de menubalk heeft.
-            Section("All Tabs") {
-                row("Reopen Closed Tab", "arrow.uturn.backward", enabled: !workspace.closedTabs.isEmpty) { workspace.reopenClosedTab() }
-                row("Tidy Tabs by Site", "wand.and.sparkles") { workspace.tidyTabs() }
-                row("Close Duplicate Tabs", "square.on.square.dashed") { workspace.closeDuplicateTabs() }
-                row("Sleep Idle Tabs", "moon.zzz") { workspace.sleepIdleTabs() }
-                row("Task Manager", "gauge.with.dots.needle.33percent") { workspace.panel = .tasks }
-                row("Pause Everything", "pause.circle") { MediaHub.shared.scan(); MediaHub.shared.pauseAll() }
-            }
-            Section("JoeToep") {
-                row("Bookmarks & History", "books.vertical") { actions.showLibrary() }
-                row("Later", "clock") { actions.showLater() }   // V34.3
-                row("Downloads", "arrow.down.circle") { workspace.showDownloads = true }
-                row("Force Refresh", "arrow.triangle.2.circlepath") { session.forceRefresh() }
             }
         }
         .listStyle(.insetGrouped)
@@ -368,19 +313,31 @@ struct PhoneMenu: View {
         .accessibilityIdentifier("phone.menu.list")
     }
 
-    private func row(_ title: String, _ symbol: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
-        Button { run(action) } label: {
-            Label(title, systemImage: symbol).foregroundStyle(theme.foreground).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+    private func zoomRow(_ page: Bool) -> some View {
+        HStack {
+            Label("Zoom", systemImage: "textformat.size").foregroundStyle(theme.foreground)
+            Spacer()
+            Button { session.zoom(by: -0.1) } label: { Image(systemName: "minus").frame(width: 34, height: 30).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel(BrowserAction.zoomOut.menuTitle)
+            Button("\(Int((session.effectiveZoom * 100).rounded()))%") { session.resetZoom() }.buttonStyle(.borderless).monospacedDigit().frame(minWidth: 48)
+            Button { session.zoom(by: 0.1) } label: { Image(systemName: "plus").frame(width: 34, height: 30).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel(BrowserAction.zoomIn.menuTitle)
+        }
+        .tint(theme.foreground).disabled(!page).opacity(page ? 1 : 0.4)
+    }
+    private func row(_ action: BrowserAction, _ context: ActionContext) -> some View {
+        let enabled = action.isAvailable(context)
+        return Button { run { action.run(workspace) } } label: {
+            action.label(context).foregroundStyle(theme.foreground).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
     }
-    private func quick(_ title: String, _ symbol: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
-        Button { run(action) } label: { quickLabel(title, symbol) }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
+    private func quick(_ action: BrowserAction, _ context: ActionContext) -> some View {
+        let enabled = action.isAvailable(context)
+        return Button { run { action.run(workspace) } } label: { quickLabel(action, context) }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
     }
-    private func quickLabel(_ title: String, _ symbol: String) -> some View {
+    private func quickLabel(_ action: BrowserAction, _ context: ActionContext) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 18)).frame(height: 22)
-            Text(title).font(.caption).lineLimit(1)
+            Image(systemName: action.symbol(context)).font(.system(size: 18)).frame(height: 22)
+            Text(action.shortTitle(context)).font(.caption).lineLimit(1)
         }
         .foregroundStyle(theme.foreground)
         .frame(maxWidth: .infinity, minHeight: 68)

@@ -41,71 +41,27 @@ enum OverlaySection: String, CaseIterable, Codable, Identifiable {
 enum OverlayAction: String, CaseIterable, Codable, Identifiable {
     case pip, audioOnly, loop, boost, frame, privateTab, reopen, sidebar, pauseAll, sleep, copyLink, reload, settings, mute, reader, split, assistant, downloads
     var id: String { rawValue }
-    var title: String {
+    /// V34.4: naam, symbool en uitvoering komen uit de gedeelde lijst.
+    var action: BrowserAction {
         switch self {
-        case .pip: "PiP"
-        case .audioOnly: "Audio only"
-        case .loop: "Loop"
-        case .boost: "Boost"
-        case .frame: "Frame"
-        case .privateTab: "Private"
-        case .reopen: "Reopen"
-        case .sidebar: "Sidebar"
-        case .pauseAll: "Pause all"
-        case .sleep: "Sleep 30m"
-        case .copyLink: "Copy link"
-        case .reload: "Reload"
-        case .settings: "Settings"
-        case .mute: "Mute tab"
-        case .reader: "Reader"
-        case .split: "Split"
-        case .assistant: "Assistant"
-        case .downloads: "Downloads"
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .pip: "pip"
-        case .audioOnly: "waveform"
-        case .loop: "repeat"
-        case .boost: "speaker.plus"
-        case .frame: "camera"
-        case .privateTab: "eyeglasses"
-        case .reopen: "arrow.uturn.backward"
-        case .sidebar: "sidebar.left"
-        case .pauseAll: "pause.circle"
-        case .sleep: "moon.zzz"
-        case .copyLink: "link"
-        case .reload: "arrow.clockwise"
-        case .settings: "gearshape"
-        case .mute: "speaker.slash"
-        case .reader: "text.justify.left"
-        case .split: "rectangle.split.2x1"
-        case .assistant: "sparkles"
-        case .downloads: "arrow.down.circle"
-        }
-    }
-    @MainActor func run(_ ws: BrowserWorkspace) {
-        let s = ws.selected.session
-        switch self {
-        case .pip: s.togglePictureInPicture()
-        case .audioOnly: MediaExtras.shared.toggleAudioOnly(on: s)
-        case .loop: MediaExtras.shared.toggleLoop(on: s)
-        case .boost: MediaExtras.shared.setBoost(MediaExtras.shared.state(for: s).boost > 1 ? 1 : 2, on: s)
-        case .frame: MediaExtras.shared.captureFrame(from: s)
-        case .privateTab: ws.addPrivateTab()
-        case .reopen: ws.reopenClosedTab()
-        case .sidebar: NotificationCenter.default.post(name: .joeToepToggleSidebar, object: nil)
-        case .pauseAll: MediaHub.shared.scan(); MediaHub.shared.pauseAll()
-        case .sleep: SpotifyCoordinator.shared.startSleepTimer(minutes: 30)
-        case .copyLink: if let url = ws.selected.currentURL { Clipboard.copy(url) }
-        case .reload: s.reload()
-        case .settings: NotificationCenter.default.post(name: .joeToepOpenSettings, object: s)
-        case .mute: s.toggleTabMuted()
-        case .reader: s.toggleReader()
-        case .split: ws.toggleSplit()
-        case .assistant: ws.showAssistant = true
-        case .downloads: ws.showDownloads = true
+        case .pip: .pictureInPicture
+        case .audioOnly: .audioOnly
+        case .loop: .loopVideo
+        case .boost: .volumeBoost
+        case .frame: .saveFrame
+        case .privateTab: .newPrivateTab
+        case .reopen: .reopenClosedTab
+        case .sidebar: .sidebar
+        case .pauseAll: .pauseEverything
+        case .sleep: .sleepTimer
+        case .copyLink: .copyLink
+        case .reload: .reload
+        case .settings: .settings
+        case .mute: .muteTab
+        case .reader: .readerView
+        case .split: .splitView
+        case .assistant: .assistant
+        case .downloads: .downloads
         }
     }
 }
@@ -242,7 +198,7 @@ struct OverlayDashboard: View {
     private var editHeader: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Customize").font(.headline)
+                Text("Customise").font(.headline)
                 Spacer()
                 Toggle("Headings", isOn: $store.layout.headings).toggleStyle(.switch).controlSize(.mini).fixedSize()
                 Toggle("Labels", isOn: $store.layout.actionLabels).toggleStyle(.switch).controlSize(.mini).fixedSize()
@@ -425,17 +381,17 @@ struct OverlayDashboard: View {
     private var quickActions: some View {
         VStack(alignment: .leading, spacing: 6) {
             // V28: alleen ronde pictogrammen (naam bij aanwijzen); met tekst is een keuze.
-            let labels = editing || store.layout.actionLabels
+            let labels = editing || store.layout.actionLabels, context = ActionContext(workspace)   // V34.4
             let columns = [GridItem(.adaptive(minimum: labels ? (store.layout.compact ? 64 : 78) : 48), spacing: 10)]
             LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(editing ? OverlayAction.allCases : store.layout.actions) { a in
+                ForEach((editing ? OverlayAction.allCases : store.layout.actions).filter { $0.action.isOffered(context) }) { a in
                     let on = store.layout.actions.contains(a)
                     Button {
-                        if editing { store.toggleAction(a) } else { close(); DispatchQueue.main.async { a.run(workspace) } }
+                        if editing { store.toggleAction(a) } else { close(); DispatchQueue.main.async { a.action.run(workspace) } }
                     } label: {
                         VStack(spacing: 5) {
-                            Image(systemName: a.symbol).font(.system(size: 15, weight: .regular)).frame(height: 18)
-                            if labels { Text(a.title).font(.caption2).lineLimit(1) }
+                            Image(systemName: a.action.symbol(context)).font(.system(size: 15, weight: .regular)).frame(height: 18)
+                            if labels { Text(a.action.shortTitle(context)).font(.caption2).lineLimit(1) }
                         }
                         .frame(maxWidth: labels ? .infinity : 44, minHeight: labels ? 0 : 44).padding(.vertical, labels ? (store.layout.compact ? 6 : 10) : 0)
                         .background(RoundedRectangle(cornerRadius: labels ? 12 : 22, style: .continuous)
@@ -443,7 +399,7 @@ struct OverlayDashboard: View {
                         .opacity(editing && !on ? 0.5 : 1)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).help(a.title).accessibilityLabel(a.title)
+                    .buttonStyle(.plain).help(a.action.title(context)).accessibilityLabel(a.action.title(context))
                 }
             }
         }

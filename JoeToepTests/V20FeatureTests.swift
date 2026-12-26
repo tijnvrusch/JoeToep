@@ -94,7 +94,7 @@ final class V20FeatureTests: XCTestCase {
     func testV20SettingsAreSearchable() {
         for key in SettingHelp.v20Texts.keys { XCTAssertNotNil(SettingHelp.v20Pages[key], key) }
         XCTAssertTrue(SettingHelp.search("spotify").contains { $0.page == "Music & Spotify" })
-        XCTAssertTrue(SettingHelp.search("hide").contains { $0.page == "Top bar auto-hide" })
+        XCTAssertTrue(SettingHelp.search("hide").contains { $0.page == "Auto-hide bars" })
     }
 
     func testMediaHubSiteNames() {

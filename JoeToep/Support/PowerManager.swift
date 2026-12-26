@@ -82,7 +82,7 @@ final class PowerManager: ObservableObject {
     /// Voor de instellingenpagina: leesbare status.
     var statusLine: String {
         var parts: [String] = []
-        if let level = state.batteryLevel { parts.append("\(Int((level * 100).rounded())) %" + (state.charging ? " charging" : "")) }
+        if let level = state.batteryLevel { parts.append("\(Int((level * 100).rounded()))%" + (state.charging ? " charging" : "")) }
         else { parts.append(state.charging ? "on power" : "no battery") }
         if state.lowPowerMode { parts.append("Low Power Mode") }
         parts.append(["cool", "warm", "hot", "critical"][min(max(state.thermal, 0), 3)])

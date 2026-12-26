@@ -39,11 +39,12 @@ final class V21FeatureTests: XCTestCase {
     }
 
     func testPaletteCommandsAreUniqueAndFindable() {
-        let titles = PaletteCommand.all.map(\.title)
+        let all = PaletteCommand.all(in: BrowserWorkspace(store: TabSessionStore(defaults: UserDefaults(suiteName: "V21Palette")!)))   // V34.4: hangt af van de stand
+        let titles = all.map(\.title)
         XCTAssertEqual(Set(titles).count, titles.count, "dubbel: \(Dictionary(grouping: titles, by: { $0 }).filter { $0.value.count > 1 }.keys.sorted())")
-        XCTAssertTrue(PaletteCommand.all.contains { $0.keywords.contains("pin") })
-        XCTAssertTrue(PaletteCommand.all.contains { $0.keywords.contains("audio") })
-        XCTAssertGreaterThanOrEqual(PaletteCommand.all.count, 20)
+        XCTAssertTrue(all.contains { $0.keywords.contains("pin") })
+        XCTAssertTrue(BrowserAction.commands.contains { $0.keywords.contains("audio") })   // V34.4: in de zoekbalk zodra er een pagina is
+        XCTAssertGreaterThanOrEqual(all.count, 20)
     }
 
     func testTabGroupsRoundTripAndColours() throws {
