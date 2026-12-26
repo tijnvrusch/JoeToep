@@ -33,8 +33,15 @@ final class V3431ControlTests: V342MacCase {
     private func playing(_ body: String = "<video id=v loop style='width:400px;height:200px'></video>") async throws -> WebSession {
         let s = try await site(body)
         _ = await js(s, "{const film=\(Self.film);for(const m of document.querySelectorAll('video,audio'))m.src=film}v.play().catch(()=>{});1")
-        await until(45, "speelt") { await self.number(s, "v.currentTime") > 0 }
-        return s
+        // V34.4: op GitHub's Mac (geen videokaart) sluit WebKit soms zijn vastgelopen videoproces; de video is dan dood. Opnieuw laden, hooguit vier keer.
+        // Lukt dat niet, dan meteen stoppen: doorwachten kostte vier minuten, en dan kwam de herkansing nooit aan de beurt.
+        for _ in 1...4 {
+            let end = Date().addingTimeInterval(12)
+            while Date() < end { if await number(s, "v.currentTime") > 0 { return s }; try await Task.sleep(for: .milliseconds(100)) }
+            _ = await js(s, "for(const m of document.querySelectorAll('video,audio'))m.load();v.play().catch(()=>{});1")
+        }
+        struct VideoDoesNotStart: Error {}
+        throw VideoDoesNotStart()
     }
     /// YouTube zonder YouTube: hetzelfde adres en dezelfde speler-opdrachten. Net als de echte kent hij geen snelheid boven 2×.
     private func youtube() async throws -> WebSession {
