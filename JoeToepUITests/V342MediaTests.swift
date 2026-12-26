@@ -150,7 +150,7 @@ final class V342MediaTests: V341Robot {
         adres.tap()
         let veld = app.textFields["commandBar.field"].firstMatch
         XCTAssertTrue(veld.waitForExistence(timeout: 5)); veld.typeText("sleep timer")
-        let rij = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Sleep Timer 30 min'")).firstMatch
+        let rij = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Sleep Timer (30 min)'")).firstMatch
         XCTAssertTrue(rij.waitForExistence(timeout: 5), "de opdracht hoort in de zoekbalk te staan"); rij.tap()
         speelt("FilmA", "Vlak na het zetten van de slaaptimer")
         wacht("De slaaptimer (9 tellen) hoort de film te stoppen; \(stand("FilmA"))", tot: 20) { server.film("FilmA").last?.speelt == false }

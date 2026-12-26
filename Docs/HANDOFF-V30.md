@@ -144,4 +144,5 @@
 - `WebSession.siteMedia`: `linkBridge.js` meldt op elke site één keer dat er iets met geluid speelt (`siteMedia`), daarom staat Media ook buiten YouTube in het menu. Reset in `didCommit`. Test: `Scripts/test_v344_scripts.cjs`.
 - `DownloadsView` is de lijst (instellingen), `DownloadsSheet` hetzelfde als los venster met "Done".
 - Tests: `V344LogicTests` (Linux en Mac), `V344MacTests` (elke functie echt uitgevoerd, de echte menubalk uitgelezen), `V344PhoneTests` (GitHub-deel "menu"). Niet uitgevoerd in tests: afdrukken en PDF op de Mac (macOS-venster), standaardbrowser, Spotify, Pause Everything op de Mac.
+- Testrobot en toetsenbord: op de simulator komt het toetsenbord soms in twee stappen omhoog, dus wacht tot een knop stilstaat voor je tikt (`hernoem` in `V344PhoneTests`). Tik nooit rechtsonder terwijl een kaart met toetsenbord sluit: daar zit de microfoontoets, en dan houdt iOS de kaart open.
 - Simulator lokaal: vlak na een herstart van de Mac zet het systeem soms de app zelf stil (status `T`, zwart scherm, "kAXErrorServerNotFound"). `kill -CONT` helpt; geen fout van JoeToep.

@@ -97,7 +97,7 @@ final class V342PhoneTests: V341Robot {
     @MainActor func testNieuweTabPaginaPastOpHetScherm() throws {
         try start(["Appel"], extra: Self.nieuweTabMeteen)
         tabsknop.tap(); verwacht(.overzicht, "Na de tabsknop"); app.buttons["tabGrid.new"].tap()
-        let veld = app.textFields["newTab.search"].firstMatch, knop = app.buttons["Customize new tab page"].firstMatch
+        let veld = app.textFields["newTab.search"].firstMatch, knop = app.buttons["Customise new tab page"].firstMatch
         XCTAssertTrue(veld.waitForExistence(timeout: 5)); _ = rustigeFoto(); plaat("nieuwe tab")
         for deel in [veld, knop, app.buttons["Subscriptions"].firstMatch, app.buttons["Home"].firstMatch] {
             XCTAssertTrue(deel.exists && deel.frame.minX >= 8 && deel.frame.maxX <= app.frame.width - 8, "\(deel) valt buiten beeld: \(deel.frame)")
