@@ -32,6 +32,18 @@ final class V343PhoneTests: V341Robot {
         wacht("\(na) hoort \(naam) er te staan", tot: 20, file: file, line: line) { kop(naam).exists && scherm() == .pagina }
     }
 
+    /// V34.3.1: Site Settings noemt de site, ook na een tabwissel, en "Pause Everything" legt een film op een gewone site stil.
+    @MainActor func testSiteInstellingenEnAllesPauzeren() throws {
+        try start(["FilmA", "Appel"], gekozen: 1)
+        menu("Site Settings"); wacht("Het paneel hoort de site te noemen") { app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'appel.localhost'")).firstMatch.exists }
+        for _ in 0..<4 where !app.buttons["Clear Data for This Site…"].exists { app.swipeUp() }   // onderaan de lijst
+        XCTAssertTrue(app.buttons["Clear Data for This Site…"].exists); app.buttons["Done"].firstMatch.tap()
+        wacht("Het paneel hoort dicht te gaan") { !app.buttons["Clear Data for This Site…"].exists }
+        overzicht(); kaart("FilmA").tap(); opent("FilmA", "Na het kiezen van de kaart")
+        app.webViews.buttons["Speel"].firstMatch.tap(); wacht("De film hoort te spelen", tot: 20) { (server.film("FilmA").last?.tijd ?? 0) > 0.5 }
+        menu("Pause Everything"); wacht("De film hoort te stoppen", tot: 10) { server.film("FilmA").last?.speelt == false }
+    }
+
     // MARK: Tab-overzicht
 
     @MainActor func testSluitenOngedaanMaken() throws {

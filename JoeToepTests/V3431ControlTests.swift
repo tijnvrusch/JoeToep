@@ -32,7 +32,7 @@ final class V3431ControlTests: V342MacCase {
     /// Een gewone site met een spelende video. De app krijgt daar geen berichten van, dus we vragen het de pagina zelf.
     private func playing(_ body: String = "<video id=v loop style='width:400px;height:200px'></video>") async throws -> WebSession {
         let s = try await site(body)
-        _ = await js(s, "{const film=\(Self.film);for(const m of document.querySelectorAll('video'))m.src=film}v.play().catch(()=>{});1")
+        _ = await js(s, "{const film=\(Self.film);for(const m of document.querySelectorAll('video,audio'))m.src=film}v.play().catch(()=>{});1")
         await until(45, "speelt") { await self.number(s, "v.currentTime") > 0 }
         return s
     }
@@ -114,6 +114,14 @@ final class V3431ControlTests: V342MacCase {
         let from = await number(s, "v.currentTime"); widget.perform(WidgetCommand(action: .skipForward30)); await until(20, "widget: 30 verder") { abs(await self.number(s, "v.currentTime") - from - 30) < 0.3 }
         widget.perform(WidgetCommand(action: .skipBack)); await until(20, "widget: 10 terug") { abs(await self.number(s, "v.currentTime") - from - 20) < 0.3 }
         let tabs = ws.tabs.count; widget.perform(WidgetCommand(action: .open, url: url("/nieuw"))); XCTAssertEqual(ws.tabs.count, tabs + 1); XCTAssertEqual(ws.selected.currentURL, url("/nieuw"))
+    }
+    func testMusicWithoutPictureStopsToo() async throws {
+        let s = try await playing("<audio id=v loop controls></audio>")
+        s.pauseForTabSwitch(); try await Task.sleep(for: .milliseconds(300)); let on = await runs(s); XCTAssertTrue(on, "muziek mag doorspelen in een andere tab")
+        s.pauseForRemotePlayback(); await until(20, "pauze van een ander apparaat") { await !self.runs(s) }
+        s.remoteToggle(); await until(20, "weer spelen") { await self.runs(s) }; s.stepPlaybackRate(1); await until(20, "sneller") { s.playbackRate == 1.25 }
+        // Naar een andere pagina: de oude snelheid blijft niet in beeld staan.
+        _ = await js(s, "location.href='/volgende';1"); await until(20, "volgende pagina") { s.currentURL?.path == "/volgende" && !s.isLoading }; XCTAssertEqual(s.playbackRate, 1)
     }
     private func press(_ key: UInt16, _ text: String, _ flags: NSEvent.ModifierFlags) throws {
         NSApp.postEvent(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,

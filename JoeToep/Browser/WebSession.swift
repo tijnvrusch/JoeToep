@@ -1646,6 +1646,7 @@ final class WebSession: NSObject, ObservableObject {
         if isInPictureInPicture || isPiPRequesting || isNativePiPStarting { stopPiPAndPause(); return }
         // V34.3.1: van een andere site weet de app niet of er iets speelt; dan gewoon pauzeren (speelt er niets, dan gebeurt er niets).
         if isPlaying || (!isOnYouTube && currentURL != nil && !isAsleep) { recordLifecycle("sync: paused for other device"); pauseForTabSwitch() }
+        if !isOnYouTube && currentURL != nil && !isAsleep { webView.evaluateJavaScript("window.JoeToepCreator?.toggle(false);0", completionHandler: nil) }   // ook muziek zonder beeld
     }
 
     /// V18 — afspeelsnelheid met één klik (knoppen in de menubalk, en de Watch).
@@ -3442,6 +3443,7 @@ extension WebSession: WKNavigationDelegate {
         }
         hasPage = true; problem = nil
         readerDidClose()    // V34.3: hier, niet bij didFinish: wie hem al tijdens het laden opende, raakte de knoppen kwijt
+        rateRequest += 1; rateAskedAt = .distantPast; confirmedRate = 1; if playbackRate != 1 { playbackRate = 1 }   // V34.3.1: een nieuwe pagina begint gewoon; YouTube meldt zelf als het anders is
         isZapping = false   // V34.2: Zap hoort bij de pagina waar je hem aanzette; de balk bleef anders staan
         uncover(after: 0.35)           // V33: de eerste tekening volgt vlak na het vastleggen van de pagina
         navigatingAway = false

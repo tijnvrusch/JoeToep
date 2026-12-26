@@ -10,7 +10,8 @@
 - Heel snel tikken op + of − sloeg soms een stap over. Oorzaak: het antwoord van een vorige tik kwam er nog overheen. Alleen het laatste antwoord telt nu.
 
 **Knoppen werken op elke website**
-- De snelheidsknoppen en -toetsen, je Apple Watch en de widgets deden niets bij een video buiten YouTube. Oorzaak: die bediening bestond alleen op YouTube. Pauze, spelen, spoelen en snelheid werken nu overal.
+- De snelheidsknoppen en -toetsen, je Apple Watch en de widgets deden niets bij een video buiten YouTube. Oorzaak: die bediening bestond alleen op YouTube. Pauze, spelen, spoelen en snelheid werken nu overal, ook bij muziek zonder beeld.
+- Ging je naar een andere pagina, dan bleef de snelheid van de vorige video in de balk staan. Die begint nu weer op 1×.
 - Staat er ook een stil achtergrondfilmpje op de pagina, dan bedien je de video met geluid.
 - Stond "Picture in Picture on all websites" uit, dan speelde een video op een andere site door als je van tab wisselde. Nu pauzeert hij.
 
