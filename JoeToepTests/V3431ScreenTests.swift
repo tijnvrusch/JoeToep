@@ -8,6 +8,12 @@ import XCTest
 /// crasht, leeg blijft of zichzelf eindeloos opnieuw tekent, valt hier door de mand. Er komt geen venster in beeld.
 /// Plaatjes bewaren: `TEST_RUNNER_JT_PLATEN=1 xcodebuild test …`, daarna staan ze in het testresultaat.
 final class V3431ScreenTests: V342MacCase {
+    /// Met het beeldscherm uit maakt macOS geen enkele animatie af. Elk venster houdt dan een werkthread vast; na 64 staat de hele app stil
+    /// en mislukken ook alle tests hierna (stem, video omzetten, laden).
+    override func setUp() async throws {
+        try await super.setUp()
+        try XCTSkipIf(CGDisplayIsAsleep(CGMainDisplayID()) != 0, "Het beeldscherm staat uit; zet het aan voor de schermtests")
+    }
     private static let keep = ProcessInfo.processInfo.environment["JT_PLATEN"] != nil
     private var settings: AppSettings { AppSettings(defaults: store) }
     private var visualizer = VisualizerStyle.off
